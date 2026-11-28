@@ -17,7 +17,7 @@ const isDockerDev = process.env.DOCKER_DEV === "1";
 
 export default defineConfig({
   // Windows Hyper-V/WSL often reserves 5145–5244 (includes Vite default 5173 → EACCES).
-  // Host `pnpm dev` uses 3000; Docker compose maps host 3000 → container 5173.
+  // Host `pnpm dev` uses 3000; Docker compose maps host 3001 → container 5173.
   server: {
     host: isDockerDev ? "0.0.0.0" : "127.0.0.1",
     port: isDockerDev ? 5173 : 3000,
@@ -31,10 +31,9 @@ export default defineConfig({
       : undefined,
     hmr: isDockerDev
       ? {
-          // Browser talks to host:3000; without clientPort HMR opens :5173 and stalls.
+          // Reuse the page hostname for localhost / LAN clients; expose host:3001.
           protocol: "ws",
-          host: "localhost",
-          clientPort: 3000,
+          clientPort: 3001,
         }
       : undefined,
   },

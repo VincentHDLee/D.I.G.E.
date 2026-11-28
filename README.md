@@ -34,7 +34,7 @@ pnpm dev
 ```
 
 - 本机 `pnpm dev`：`http://localhost:3000`（5173 常被 Windows 保留，故改用 3000）
-- Docker 开发（热重载）：`docker compose -f docker-compose.dev.yml up --build`，宿主 3000 → 容器 5173
+- Docker 开发（热重载）：`docker compose -f docker-compose.dev.yml up --build`，宿主 3001 → 容器 5173；局域网真机可访问 `http://192.168.1.100:3001`
 - 生产镜像：`docker compose up --build -d`，`http://localhost:8080`
 
 > 注意：`http://127.0.0.1:3000` 可能被本机其他服务占用，请用 `http://localhost:3000`。

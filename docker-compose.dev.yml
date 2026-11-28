@@ -5,8 +5,9 @@ services:
       dockerfile: Dockerfile.dev
     container_name: dige-dev
     ports:
-      # Host 5173 is often reserved by Windows Hyper-V; map free host port 3000.
-      - "3000:5173"
+      # Host 5173 is often reserved by Windows Hyper-V; map free host port 3001.
+      # LAN access for device testing: http://192.168.1.100:3001
+      - "3001:5173"
     volumes:
       - .:/app
       # Anonymous volume: isolate container node_modules from host (esp. Windows)
