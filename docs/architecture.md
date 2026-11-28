@@ -119,6 +119,7 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 | 设备预算 | `deviceBudget = 48 − 池占用`，系统震荡分支枚举与排序都受此约束 |
 | 排序 | 分支候选先按设备占用、再按分流器数排序 |
 | 结果展示 | `avgPower` / `powerLog` / `poolPowerLog` 都会加回池功率；waste 口径不变 |
+| 拆分记录 | `solution.poolFeedSplit[]` 在全部候选的统一收口挂载：实际投料、单台满速、常驻台数、零头、设备占用 / 上限；无启用池则不写 |
 | 纯常驻方案 | 系统无震荡分支时，用池的周期（各段 LCM，封顶 600s）合成 `powerLog` / `batteryLog`，否则图表只有一条直线 |
 
 ### 分享码字段（尾部可选组）
@@ -147,7 +148,7 @@ base = max(1200, params.maxWaste)
 
 - 只在 `base < tier` 时尝试对应冗余档，不把放宽档和改变投料做笛卡尔积；不保证跨所有档位的全局最优。
 - 只调第一个活动池。原始候选为空、预检未剔光或预检因异常 fail-open 时不会进入。
-- 投料归一化到整数十分位并沿用 1.5/分实际上限，计划最多 17 步（另加 initial），避免异常大输入生成长数组或重复尝试同一有效配置。
+- 投料归一化到整数十分位，不截到 1.5/分；每满一台满速就多一条常驻带，零头继续震荡。升降档在当前满速带边界内有限尝试，计划最多 17 步（另加 initial），不让异常大输入生成长数组。
 - 降档 / 冗余放宽可套用参数，只标脏，不自动求解；升档仅提示成立条件。分享仍锁 `maxWaste = 1000`，本地 profile 透传保存。
 
 完整触发条件、预检公式、CI 与历史接口边界见 [池预检调整链语义](pool-adjust-chain.md)。
@@ -200,7 +201,7 @@ App.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、315 keys 同步
+pnpm run i18n translate                                    # 8 语言、318 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
