@@ -31,6 +31,7 @@
 2. 新断言 / 新自测脚本必须接入 `.github/workflows/ci.yml`。
 3. 本地跑一遍与 CI 相同的检查（typecheck / lint / 自测 / build，命令以 `ci.yml` 为准）以及 `pnpm run i18n translate`，全部通过才提交。
 4. 提交用 Conventional Commits（英文小写）。**代码改动和 `docs/` 改动尽量分开提交**：纯 docs 的提交会在过滤时被整条剔除，混合提交则只保留代码部分，但提交说明原样带到上游。
+5. **每完成一个功能 / 修复模块并通过对应检查，就立即同步现行开发文档，不等整轮结束。** 至少回写 [`handover.md`](handover.md) 的现行行为、待办和已知坑；行为或接口变化还要同步 [`architecture.md`](architecture.md)、[`pool-adjust-chain.md`](pool-adjust-chain.md) 等相关专章。任务书保存方案与验收证据，不能替代现行说明。这样后续模型或新话题可以直接从文档接手，不依赖当前会话上下文。
 
 ### 3. 收口并推 fork `main`
 
@@ -97,6 +98,7 @@ git branch -D _upr
 | 某个提交只改 `docs/` | 过滤时整条消失（`--prune-empty`），属于预期行为。因此 `main` 领先 `origin/main` 的提交数会多于 `upstream-pr` |
 | 误在 `upstream-pr` 上手工提交 | 不要推送；按第四步从 `main` 重新生成并覆盖本地分支 |
 | 过滤结果里出现 `docs/` 文件 | 停止推送，检查是否有提交把 `docs` 改成其他大小写或路径 |
+| 中途换模型 / 新话题接手 | 先读 `handover.md`、当前任务书、相关待议文档，再核对 `git status` 与基线 commit；有未提交实现但未写验收证据的，只能视为未完成。每个模块完成后即时回写文档，不能只把结论留在聊天里 |
 
 ## 四、一页速查
 

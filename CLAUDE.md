@@ -82,7 +82,7 @@ pnpm run i18n prune --write
 | 语言完整性 | 每个 key 必须同时提供 zh / en / ja / ko / ru / fr / de / id 八种翻译，缺一不可 |
 | 翻译质量 | 符合游戏（明日方舟：终末地）语境，简洁专业 |
 | 术语一致 | 保持各语言间术语统一（如 震荡发电 → Oscillating → 振動 → 진동） |
-| Key 命名 | camelCase，语义清晰，如 `fuelConsumption`、`minBatteryPercent` |
+| Key 命名 | camelCase，语义清晰；同义候选优先保留信息更完整、更易懂的名字，如 `hudRecenterPicker`（重新将选择盘居中）优于 `hudPickerCenter` |
 | 文件格式 | 扁平 key-value JSON，禁止嵌套结构 |
 
 ### 禁止事项
@@ -158,6 +158,12 @@ changelog 结构：`changelog.sections[].items` 为字符串数组，按版本�
 ---
 
 ## 通用开发规范
+
+### 开发文档与会话交接（强制）
+
+- **每完成一个功能 / 修复模块并通过对应检查，立即同步项目开发文档，不等整轮任务结束。** 更新 `docs/handover.md` 的现行行为、待办和已知坑；涉及结构或接口时，同步 `docs/architecture.md`、`docs/pool-adjust-chain.md` 等对应专章，并在当前任务书记录改动与验收证据。
+- 文档必须区分「已有代码」「已批准但未实施」「已验证」，不得因有未提交实现就标为已验收；交接时补充当前分支、基线、未提交改动与下一步。
+- 后续模型或新话题以现行文档、当前任务书和 `git status` 为准，不依赖上一条会话的记忆。完整流程见 [`docs/dev-workflow.md`](docs/dev-workflow.md)。
 
 ### 代码风格
 
