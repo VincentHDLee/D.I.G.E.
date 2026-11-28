@@ -74,7 +74,7 @@ Sidebar 精简参数
     → { solutions, matrix, defaultSelection }
   → SolutionList
        PC: 左 3×3 + 右 Dashboard；滚过 sentinel 后 38px StickyHud + Popover
-       Mobile: 顶部 sticky HUD（67d44b6）+ 居中 Modal（面板拖动 / 非阻断遮罩仍待第 13 项）
+       Mobile: 常驻 sticky HUD（67d44b6）+ 可拖动毛玻璃非模态决策盘（200084f）
 ```
 
 ## 五、关键接口
@@ -143,7 +143,7 @@ pnpm build                                          # 产物 dist/
 | `selftest-solve-timeout.mjs` | worker 超时、取消与 App 接线 |
 | `selftest-pool-adjust-chain.mjs` | 固定冗余档、升降档、真实窗口与投料边界 |
 
-`src/utils/` 的 `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 五个 `.test.ts` 也已用 `tsx --test` 接入 CI。
+`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共六个 `.test.ts` 也已用 `tsx --test` 接入 CI。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -172,7 +172,7 @@ pnpm build                                          # 产物 dist/
 | 3 | 超时提示修正 | 低至中 / 中 | **本轮不做**：玩家瓦数需求集中在四号谷地 4–6k、武陵 5–9k，分布集中，很快有解，超时基本不出现 |
 | 4 | 周期图表拨档开关 | 中 / 高 | **下一功能轮预计 v1.12.1.0**：主拨档「周期显示 / 时间显示」，仅时间档显示时间窗口小拉条；仍待细化[待议文档](dev-history/2026-11-27_周期图表拨档开关_待议.md)中的 4 个问题 |
 | 5 | 决策盘「重置位置」入口 | 低 / 低 | **代码完成，自动检查通过，真机待验**：黄按钮右、白字左放绿色「决策盘居中」，移动端显示居中图标。提交 `f1dfea4`。方案第三节 |
-| 6 | 移动端决策盘悬浮化 | 中 / 低至中 | **分模块推进**：HUD 滑动置顶已完成 `67d44b6`，自动检查通过、真机待验；非阻断毛玻璃遮罩与标题栏拖动按已批准 A 方案待第 13 项实施。方案第七、八节 |
+| 6 | 移动端决策盘悬浮化 | 中 / 低至中 | **代码完成，真机待验**：HUD 滑动置顶 `67d44b6`；非阻断毛玻璃遮罩、标题栏拖动与共用 hook 已在 `200084f` 实现。方案第七、八节 |
 | 7 | `unsimulated` 导致 `requiredWaste=0` 却报「富余不足」 | 中 / 中 | **仍待用户选择 A / B / C**：白话解释与选项见方案第五节，未获得选择前不动 |
 | 8 | 多池预检的保守近似（可能误删相位错开的可行解） | 高 / 中 | **暂缓立项**：需游戏内或独立仿真的相位对照，不能用相同口径自测互相证明。见[边界待议](dev-history/2026-11-27_池预检调整链边界_待议.md) |
 | 9 | 多池联合调参 | 高 / 中 | **方向已确认，另出方案**：首个有效解后，继续按取货数与冗余电量扩展出解、调整表头排序，后台继续直到求解结束再正常显示；须先卡住求解开销 |
@@ -220,6 +220,6 @@ pnpm build                                          # 产物 dist/
 2. **第 5 项已提交、真机待验**：`SolutionList.tsx` 已有绿色「决策盘居中」按钮，8 个 locale JSON 已有 `hudRecenterPicker`，移动端为居中图标；提交 `f1dfea4`，i18n / Biome / typecheck / build 通过。真实手机上的布局与点击效果尚未复核。
 3. **第 6 项已提交、环境已验证**：运行中容器已是 `0.0.0.0:3001 → 5173`，无需重复重建。`vite.config.ts` 原先把 HMR 写死 `localhost:3000`，手机会连自己；已改为沿用页面 hostname + `clientPort=3001`。HTTP 200、实际客户端参数和 WebSocket 均已验证，提交 `89724b2`。上游同步默认排除该提交（含根目录 README 变化），不能照旧无条件带入。
 4. **第 12 项已提交、真机待验**：移动端 `StickyHud` 已增加常驻 `sticky top-0 z-20` 容器，提交 `67d44b6`，Biome / typecheck / build 通过。打开页面滑到下方后，HUD 应贴在 App 顶栏下沿；真实手机效果尚未复核。
-5. **第 13 项已批准 A、尚未编码**：`DecisionMatrixModal.tsx` 仍会锁 body 滚动并由全屏按钮遮罩截获触摸，面板不可拖动。后续决策盘周围区域可滑动，遮罩改毛玻璃且不截获触摸，空白点击不关闭；标题栏可拖动。抽取 `useDraggablePanel` 供 `FloatingPanel` 与 `DecisionMatrixModal` 共用，移动端位置不持久化，绿色按钮仍可重新居中。
+5. **第 13 项已提交、真机待验**：`200084f` 引入共用 `useDraggablePanel`，桌面 `FloatingPanel` 与移动端 `DecisionMatrixModal` 共用拖动、居中、边界钳制和可选位置记忆。移动端毛玻璃遮罩不截获触摸，不锁 body，可拖标题栏，黄色按钮切换开关；4 条边界单测已接入 CI，typecheck / build 通过。真实手机触摸及桌面鼠标交互尚未人工验收。
 6. **长期约定**：i18n 同义 key 取信息更完整、更易懂的名称，本次保留 `hudRecenterPicker`；每完成一个模块就同步本文与相关现行专章。规范已写入[项目 CLAUDE.md](../CLAUDE.md)和[开发流程](dev-workflow.md)，后续模型不得依赖聊天记忆判脏或判验收。
-7. **当前边界**：用户已批准恢复开发，按「5 → 12 → 6 → 13 → 2 → 1」逐模块执行、检查并回写；前三项已提交，下一项为 13。第 7 项仍待拍板，第 4 / 8 / 9 项另出方案或等待实测数据，不混入本轮当前修改。
+7. **当前边界**：用户已批准恢复开发，按「5 → 12 → 6 → 13 → 2 → 1」逐模块执行、检查并回写；前四项已提交，下一项为 2（投料拆分）。第 7 项仍待拍板，第 4 / 8 / 9 项另出方案或等待实测数据，不混入本轮当前修改。

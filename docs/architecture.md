@@ -185,7 +185,8 @@ App.tsx
  │   ├─ SolutionChart.tsx       周期图表（电量 / 功率 / 池功率 / 燃烧状态）
  │   └─ SolutionDiagram/        流程图、池分带图、蓝图 PNG 导出
  ├─ overlays/                   加载 / 参数改动 / 分享状态 / 更新提示
- └─ modals/                     公告 / 分享 / 导入 / 存档 / FAQ / 隐私 / 自定义燃料
+ ├─ modals/                     公告 / 分享 / 导入 / 存档 / FAQ / 隐私 / 自定义燃料
+ └─ ui/useDraggablePanel.ts     桌面/移动端共用的拖动、居中、越界钳制与可选位置记忆
 ```
 
 主题走 `useTheme.ts`（`dige_theme`，未手动覆盖时按 6:00–18:00 切白天）。切换主题后 Chart.js 必须强制重绘，只改 CSS class 不够。
@@ -199,17 +200,17 @@ App.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、314 keys 同步
+pnpm run i18n translate                                    # 8 语言、315 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
 pnpm exec tsx scripts/selftest-gate-burst.mjs              # 准入口与池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs       # 调整链与限幅 / 真实窗口
-pnpm exec tsx --test src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 以及上述 5 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+全部 12 个 `scripts/selftest-*.mjs` 以及上述 6 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 
