@@ -14,6 +14,7 @@
 | 本项目 | `https://github.com/VincentHDLee/D.I.G.E.` |
 | `package.json` | `dige@1.12.0` |
 | 演示站 | Cloudflare Pages 静态部署，构建命令 `pnpm build`，产物 `dist` |
+| Docker 开发环境 | 宿主 `3001` → 容器 `5173`；本开发机真机入口 `http://192.168.1.100:3001`；本机 `pnpm dev` 仍为 3000。提交 `89724b2` |
 
 分支：
 
@@ -216,8 +217,9 @@ pnpm build                                          # 产物 dist/
 ## 十三、当前轮次与跨话题交接快照（2026-11-28）
 
 1. **接手入口**：当前分支 `main`，代码基线 `f423084`；主任务书为 [v1.12.0.2 修复小包方案](dev-history/2026-11-28_v1.12.0.2修复小包方案.md)。步骤、验收和完整需求顺序分别在任务书第九节和本文第九节。接手时仍须重新查询 `git status`，不能把这个日期快照当成实时工作区状态。
-2. **第 5 项已提交、真机待验**：`SolutionList.tsx` 已有绿色「决策盘居中」按钮，8 个 locale JSON 已有 `hudRecenterPicker`，移动端为居中图标；提交 `f1dfea4`，i18n / Biome / typecheck / build 通过。`docker-compose.dev.yml` 的 `3001:5173` 仍是未提交改动，尚不能确认开发容器已按 3001 重建或 HMR / 防火墙可用，真机复核尚未完成。
-3. **第 12 项已提交、真机待验**：移动端 `StickyHud` 已增加常驻 `sticky top-0 z-20` 容器，提交 `67d44b6`，Biome / typecheck / build 通过。打开页面滑到下方后，HUD 应贴在 App 顶栏下沿；真实手机效果尚未复核。
-4. **第 13 项已批准 A、尚未编码**：`DecisionMatrixModal.tsx` 仍会锁 body 滚动并由全屏按钮遮罩截获触摸，面板不可拖动。后续决策盘周围区域可滑动，遮罩改毛玻璃且不截获触摸，空白点击不关闭；标题栏可拖动。抽取 `useDraggablePanel` 供 `FloatingPanel` 与 `DecisionMatrixModal` 共用，移动端位置不持久化，绿色按钮仍可重新居中。
-5. **长期约定**：i18n 同义 key 取信息更完整、更易懂的名称，本次保留 `hudRecenterPicker`；每完成一个模块就同步本文与相关现行专章。规范已写入[项目 CLAUDE.md](../CLAUDE.md)和[开发流程](dev-workflow.md)，后续模型不得依赖聊天记忆判脏或判验收。
-6. **当前边界**：用户已批准恢复开发，按「5 → 12 → 6 → 13 → 2 → 1」逐模块执行、检查并回写；第 7 项仍待拍板，第 4 / 8 / 9 项另出方案或等待实测数据，不混入本轮当前修改。
+2. **第 5 项已提交、真机待验**：`SolutionList.tsx` 已有绿色「决策盘居中」按钮，8 个 locale JSON 已有 `hudRecenterPicker`，移动端为居中图标；提交 `f1dfea4`，i18n / Biome / typecheck / build 通过。真实手机上的布局与点击效果尚未复核。
+3. **第 6 项已提交、环境已验证**：运行中容器已是 `0.0.0.0:3001 → 5173`，无需重复重建。`vite.config.ts` 原先把 HMR 写死 `localhost:3000`，手机会连自己；已改为沿用页面 hostname + `clientPort=3001`。HTTP 200、实际客户端参数和 WebSocket 均已验证，提交 `89724b2`。上游同步默认排除该提交（含根目录 README 变化），不能照旧无条件带入。
+4. **第 12 项已提交、真机待验**：移动端 `StickyHud` 已增加常驻 `sticky top-0 z-20` 容器，提交 `67d44b6`，Biome / typecheck / build 通过。打开页面滑到下方后，HUD 应贴在 App 顶栏下沿；真实手机效果尚未复核。
+5. **第 13 项已批准 A、尚未编码**：`DecisionMatrixModal.tsx` 仍会锁 body 滚动并由全屏按钮遮罩截获触摸，面板不可拖动。后续决策盘周围区域可滑动，遮罩改毛玻璃且不截获触摸，空白点击不关闭；标题栏可拖动。抽取 `useDraggablePanel` 供 `FloatingPanel` 与 `DecisionMatrixModal` 共用，移动端位置不持久化，绿色按钮仍可重新居中。
+6. **长期约定**：i18n 同义 key 取信息更完整、更易懂的名称，本次保留 `hudRecenterPicker`；每完成一个模块就同步本文与相关现行专章。规范已写入[项目 CLAUDE.md](../CLAUDE.md)和[开发流程](dev-workflow.md)，后续模型不得依赖聊天记忆判脏或判验收。
+7. **当前边界**：用户已批准恢复开发，按「5 → 12 → 6 → 13 → 2 → 1」逐模块执行、检查并回写；前三项已提交，下一项为 13。第 7 项仍待拍板，第 4 / 8 / 9 项另出方案或等待实测数据，不混入本轮当前修改。

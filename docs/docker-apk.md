@@ -24,8 +24,11 @@ docker run --rm -p 8080:80 dige:local
 
 ```bash
 docker compose -f docker-compose.dev.yml up --build
-# http://localhost:3000  （宿主机映射；容器内仍为 5173。本机 pnpm dev 同为 3000）
+# http://localhost:3001  （宿主机 3001 → 容器 5173）
+# 本开发机局域网真机测试：http://192.168.1.100:3001
 ```
+
+本机直接运行 `pnpm dev` 仍走 `http://localhost:3000`，与 Docker 端口是两个独立入口。Docker HMR 固定客户端端口 3001，主机名跟随当前页面，因此电脑用 `localhost`、手机用局域网 IP 都能连接到正确地址；无需额外调整 `server.hmr.host`。
 
 VS Code / Cursor：Reopen in Container（`.devcontainer/devcontainer.json`）。
 源码挂载 + 匿名卷 `/app/node_modules`，避免 Windows 与 Linux 依赖冲突。
