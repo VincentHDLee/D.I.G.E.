@@ -156,7 +156,7 @@ pnpm exec tsx scripts/selftest-matrix-7665.mjs
 - 4.4 → 2 条 + 1.4、3.0 → 2 条无零头、源矿 10 → 1 条 + 2.5；8/分的多条常驻可正常出解；
 - 1.5 / 1.6 / 10 / 100 / 极大投料输入仍有界（计划最多 17 步），预算耗尽前不越过常驻带下界；
 - 超时、fail-open、关池、其他池仍在时的预检、建盘标签；
-- `useDraggablePanel`、`poolPulseRegression`、`poolOverSupplyRegression` 等 6 个 TypeScript 回归文件均接入 CI。
+- `failureDiagnose` 覆盖各分支推断与异常优先级，并断言 `requiredWaste=0` 不冒认零头原因；`useDraggablePanel`、`poolPulseRegression`、`poolOverSupplyRegression` 等 7 个 TypeScript 回归文件均接入 CI。
 
 固定阶梯 **1200 → 2000 → 3000 已获用户确认够用**。本页没有授权设计更高冗余档、动态公式、多池全局组合、超时模型重构或分享协议扩展。
 

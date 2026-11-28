@@ -2,7 +2,7 @@
 
 应用规范版本：v1.12.0（社区维护分支；游戏 1.7 口径）
 本轮开发文档：v1.12.0.2｜更新日期：2026-11-28｜[版本规则](dev-history/VERSIONING.md)（不自动改包版本）
-当前阶段：开发中，按实现难度与意见清晰度逐模块推进；完成状态以第九节及当前任务书为准，未写明验收证据的模块仍视为未完成。代码基线 `f423084`。上一轮 v1.12.0.1 已验收并推送，过程见[任务文档](dev-history/2026-11-27_CI修复与池调整语义固化方案.md)。
+当前阶段：v1.12.0.2 六项代码与本地自动检查已完成，待真机复核；完成状态以第九节及当前任务书为准。代码基线 `f423084`。上一轮 v1.12.0.1 已验收并推送，过程见[任务文档](dev-history/2026-11-27_CI修复与池调整语义固化方案.md)。
 
 本文给后续维护者：产品与代码现状、关键接口、设计取舍与已知坑。
 
@@ -93,6 +93,10 @@ Sidebar 精简参数
 
 `src/utils/decisionMatrix.ts`：浪费 5W 容差 → 分流器数 → 分支数 → 副燃料震荡速率 → 方差；右上 (0,2) 纯常驻特权格；右下 (2,2) 永不填。
 
+### 无解诊断
+
+`src/utils/failureDiagnose.ts`：`diagnoseNoSolution(params, t, precheck, adjustmentError?)` 仍返回原来的 `primaryHint / secondaryHints`，另加可选 `inferredCause`，只根据参数与预检报告推断用户可能做过的操作（零头投料、池供电超过目标、关闭自动常驻、燃料与分支上限、电量不足、综合约束）。`ErrorState` 先显示推断，再显示原主提示；`poolAdjust.error` 另行展示为可选中复制的等宽原文。本字段不改变 fail-open 或 `unsimulated` 删除逻辑，`requiredWaste=0` 的第 7 项仍待议。
+
 ### 分享码
 
 `src/utils/shareParams.ts`
@@ -113,7 +117,7 @@ Sidebar 精简参数
 ## 六、测试与检查
 
 ```bash
-pnpm run i18n translate                             # 8 语言同步（318 keys）
+pnpm run i18n translate                             # 8 语言同步（327 keys）
 pnpm run typecheck                                  # 两套 tsconfig 均 0 错
 pnpm run lint                                       # Biome 0 错
 pnpm exec tsx scripts/selftest-matrix-7665.mjs      # 7665W 九宫格回归
@@ -143,7 +147,7 @@ pnpm build                                          # 产物 dist/
 | `selftest-solve-timeout.mjs` | worker 超时、取消与 App 接线 |
 | `selftest-pool-adjust-chain.mjs` | 固定冗余档、升降档、真实窗口与投料边界 |
 
-`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共六个 `.test.ts` 也已用 `tsx --test` 接入 CI。
+`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共七个 `.test.ts` 也已用 `tsx --test` 接入 CI。当前总断言数为 67（2026-11-28，随用例扩展以 CI 实际输出为准）。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -167,7 +171,7 @@ pnpm build                                          # 产物 dist/
 
 | 原顺序 | 需求 | 难度 / 体验收益 | 当前处理与决策追溯 |
 | --- | --- | --- | --- |
-| 1 | 错误页显示 `summary.error` | 低 / 中高 | **v1.12.0.2 做**：先推断用户可能做过什么，再显示提示；补技术错误原文。方案第一节 |
+| 1 | 错误页显示 `summary.error` | 低 / 中高 | **已完成本地验收 `d931a75`**：先推断用户可能做过什么，再显示主提示；trace 下附可复制的 `poolAdjust.error`，8 组诊断测试入 CI。方案第一节 |
 | 2 | 原设想：投料限到 1.5/分或提示截断 | 低 / 中 | **已完成本地验收 `8ef5072`**：不加输入上限；多条满速常驻 + 零头震荡 + UI 拆分与设备预算提示；调整链不拆已有常驻带。方案第二节 |
 | 3 | 超时提示修正 | 低至中 / 中 | **本轮不做**：玩家瓦数需求集中在四号谷地 4–6k、武陵 5–9k，分布集中，很快有解，超时基本不出现 |
 | 4 | 周期图表拨档开关 | 中 / 高 | **下一功能轮预计 v1.12.1.0**：主拨档「周期显示 / 时间显示」，仅时间档显示时间窗口小拉条；仍待细化[待议文档](dev-history/2026-11-27_周期图表拨档开关_待议.md)中的 4 个问题 |
@@ -224,4 +228,5 @@ pnpm build                                          # 产物 dist/
 5. **第 13 项已提交、真机待验**：`200084f` 引入共用 `useDraggablePanel`，桌面 `FloatingPanel` 与移动端 `DecisionMatrixModal` 共用拖动、居中、边界钳制和可选位置记忆。移动端毛玻璃遮罩不截获触摸，不锁 body，可拖标题栏，黄色按钮切换开关；4 条边界单测已接入 CI，typecheck / build 通过。真实手机触摸及桌面鼠标交互尚未人工验收。
 6. **长期约定**：i18n 同义 key 取信息更完整、更易懂的名称，本次保留 `hudRecenterPicker`；每完成一个模块就同步本文与相关现行专章。规范已写入[项目 CLAUDE.md](../CLAUDE.md)和[开发流程](dev-workflow.md)，后续模型不得依赖聊天记忆判脏或判验收。
 7. **第 2 项已完成本地验收**：提交 `8ef5072`，支持多条满速常驻 + 零头震荡，调整链只在当前满速带附近有限尝试，方案统一挂 `poolFeedSplit`。59 条单测、12 个 CI 自测、i18n 318 keys、全仓 lint、typecheck、build 全过。手动 UI 待看提示；高投料超过目标功率时应按实际供给诊断，不沿用旧截断后解数。
-8. **当前边界**：用户已批准恢复开发，按「5 → 12 → 6 → 13 → 2 → 1」逐模块执行、检查并回写；前五项已提交，下一项为 1（错误页推断）。第 7 项仍待拍板，第 4 / 8 / 9 项另出方案或等待实测数据，不混入本轮当前修改。
+8. **第 1 项已完成本地验收**：提交 `d931a75`。`DiagnosisResult.inferredCause` 由已有参数 / 预检推断，用户先看可能原因再看主提示，随后可复制 `poolAdjust.error` 原文。8 个原文 / 标题 key 已补齐 8 语言（总 327 keys）；`failureDiagnose.test.ts` 8 组入 CI，全部 67 条单测通过。第 7 项保持未拍板，`requiredWaste=0` 不冒认零头原因。
+9. **当前边界**：六项代码已按「5 → 12 → 6 → 13 → 2 → 1」全部提交。整轮进行自动复核和真机验收，不把待做的触摸 / 复制验收冒称为已经完成。第 7 项仍待拍板，第 4 / 8 / 9 项另出方案或等待实测数据，不混入本轮修改。上游同步默认排除第 6 项的 `89724b2`。
