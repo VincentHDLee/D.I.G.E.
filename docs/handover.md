@@ -19,6 +19,8 @@
 
 ## 渐进 worker / 客户端生命周期（已实现并完成本轮浏览器验证）
 
+- 阶段功能提交：`c2003f0 feat(search): deliver bounded progressive results`。当前仍在本地 `integrate/upstream-v1.12.1`，未推送或发布。
+
 - 本轮在 `integrate/upstream-v1.12.1` 继续 v1.12.1.2 的有限扩展。12 个自测脚本、15 个 TypeScript 回归文件 **109/109（27 suites）**，两套 TypeScript、Biome、语言同步和生产构建通过；真实 worker 与 390×844 浏览器页面已验证首解、增量、取消和空解。手机真机与游戏对照仍未完成。
 - `progressiveRunClient.ts` 独立于 React，接收旧单次 `result` 和新的 `first_result / update_result / search_complete`，校验预算、批次、同批引用与签名。空首解直接结束，后续错误保留已到达首解；完成只合入受限增量，不恢复默认格来抢占用户选择。
 - App 以每个新 worker 作为请求代次，使用实时 `selectedIndexRef` 保持用户格位。首解到达即隐藏加载遮罩，但整轮 promise 不在 that first_result 就 resolve；只有完成、取消、错误或 timeout 才进入统一 finally 并终止 worker。
