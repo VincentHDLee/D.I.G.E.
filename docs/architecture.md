@@ -198,7 +198,7 @@ App.tsx
 - 每个系列最多 **1000** 点，不把整个 7 天按周期实体复制。电量取桶内最低观察值，功率与池功率取离散样本均值，燃烧序列保留桶内有燃烧的信号。窗口是**稳态周期平铺 / 聚合近似**，不是逐时游戏回放；周期未知（P=0）与单点日志走保护回落，不虚构未知周期。
 - 精确值开关仍读 `logSecondsPerPoint` 等现有字段。模式、窗口或周期变化时复位缩放；切换主题 / 精确值时保持当前选择。蓝图导出仍画单周期，本次没有改导出或协议。
 
-- **时间档概览取点**：`src/utils/chartOverview.ts` 对电量与主功率做 LTTB 形状采样，并补入电量低点、功率极值、池 / 燃烧跳变的原索引。概览只映射这些**已有数据点**到各系列，以直线连接；不插值伪造新点，不改底层日志。局部缩放恢复完整点集，周期档保持详细展示；它来自 2026-11-29 用户对过密曲线的真实反馈，不是游戏原始采样算法的承诺。
+- **不再采用取点拟合或额外均值概览**：用户否决后，原有选点拟合 `638d5eb` 已由 `8f4f5da` 完整撤销，整周期均值 `08a7b03` 也由 `d03f46c` 撤销；后续区间均值原型未提交并已丢弃。`SolutionChart` 直接使用上述窗口结果，不再有全周期常量替换、区间桶二次聚合，或按时间桶坐标过滤整数下标的二次选点。上述窗口自身的稳态聚合近似边界仍如实保留，不能冒称游戏逐时回放。
 
 主题走 `useTheme.ts`（`dige_theme`，未手动覆盖时按 6:00–18:00 切白天）。切换主题后 Chart.js 必须强制重绘，只改 CSS class 不够。
 
@@ -217,11 +217,11 @@ pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回�
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
 pnpm exec tsx scripts/selftest-gate-burst.mjs              # 准入口与池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs       # 调整链与限幅 / 真实窗口
-pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/chartOverview.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 以及上述 9 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+全部 12 个 `scripts/selftest-*.mjs` 以及上述 8 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 

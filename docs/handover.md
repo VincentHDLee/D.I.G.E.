@@ -123,7 +123,7 @@ pnpm run lint                                       # Biome 0 错
 pnpm exec tsx scripts/selftest-matrix-7665.mjs      # 7665W 九宫格回归
 pnpm exec tsx scripts/selftest-gate-burst.mjs       # 准入口格位 + 池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs # 调整链、真实窗口与投料边界
-pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/chartOverview.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build                                          # 产物 dist/
 ```
 
@@ -147,7 +147,7 @@ pnpm build                                          # 产物 dist/
 | `selftest-solve-timeout.mjs` | worker 超时、取消与 App 接线 |
 | `selftest-pool-adjust-chain.mjs` | 固定冗余档、升降档、真实窗口与投料边界 |
 
-`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `chartWindow` / `chartOverview` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共九个 `.test.ts` 已用 `tsx --test` 接入 CI。当前总断言数为 80（2026-11-29，随用例扩展以 CI 实际输出为准）。
+`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `chartWindow` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共八个 `.test.ts` 已用 `tsx --test` 接入 CI。2026-11-29 拟合回退后实测合计 **75/75**，总断言数以最新 CI 输出为准。取点拟合专用的 `chartOverview` 源文件与测试已随用户放弃该项而撤销，没有继续保留未使用的入口。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -164,6 +164,7 @@ pnpm build                                          # 产物 dist/
 7. 高功率燃料（高容武陵 6400W）在「目标落在两台之间」时只能出硬顶解（例：7300W → 2×6400+200 = 13000W），属物理限制，不是 bug。
 8. Biome：仓库历史代码是双引号 + 80 列，配置已按此对齐；不要单方面改成单引号，否则全仓 diff 爆炸。
 9. 新脚本要接 CI、开发文档要记日期与四位版本；待议文件不是开工批准。详见[版本规则](dev-history/VERSIONING.md)和[边界待议](dev-history/2026-11-27_池预检调整链边界_待议.md)。
+10. **无头浏览器配置不要放进项目根目录**：Docker 开发 Vite 以 300ms 轮询项目目录，本次临时浏览器 profile 在项目内引发持续变化并阻塞 Vite，主机与容器内部 HTTP 都超时；关闭测试浏览器并将 profile 移到项目外后即恢复，无需重启容器。调试脚本、缓存、图片也不能因“临时”而混入被扫描的产品目录，正式文档只保留明确对应已验证现状的有效证据。
 
 ## 九、需求排序与后续计划
 
@@ -174,7 +175,7 @@ pnpm build                                          # 产物 dist/
 | 1 | 错误页显示 `summary.error` | 低 / 中高 | **已完成本地验收 `d931a75`**：先推断用户可能做过什么，再显示主提示；trace 下附可复制的 `poolAdjust.error`，8 组诊断测试入 CI。方案第一节 |
 | 2 | 原设想：投料限到 1.5/分或提示截断 | 低 / 中 | **已完成本地验收 `8ef5072`**：不加输入上限；多条满速常驻 + 零头震荡 + UI 拆分与设备预算提示；调整链不拆已有常驻带。方案第二节 |
 | 3 | 超时提示修正 | 低至中 / 中 | **本轮不做**：玩家瓦数需求集中在四号谷地 4–6k、武陵 5–9k，分布集中，很快有解，超时基本不出现 |
-| 4 | 周期图表拨档开关 | 中 / 高 | **当前功能轮 v1.12.1.1，均值概览实施中**：两档切换、全景概览、放大详情及双指恢复均已验证。带池实测另外证实“全部跳变保留”仍会使全景过密，需用户决定是否允许均值近似，见[池脉冲待议](dev-history/2026-11-29_概览池脉冲与均值近似_待议.md)。**不把单一默认曲线当作全部工况验收完成**，未发布 |
+| 4 | 周期图表拨档开关 | 中 / 高 | **当前功能轮 v1.12.1.1，撤销拟合、保留基础周期 / 时间窗口**：按用户明确要求放弃取点拟合。整周期均值实现已用 `d03f46c` 回退，原概览选点 `638d5eb` 已用 `8f4f5da` 完整撤销，未提交的区间均值试验同时丢弃；原有的周期/时间两档、缩放、拖动、双指和精确值保留。回退后同一 2h 示例有 67 个电量 100% 点，精确值 104 个；不把这一实例扩成全部工况已验收，未发布 |
 | 5 | 决策盘「重置位置」入口 | 低 / 低 | **真机通过**：黄按钮右、白字左的绿色「决策盘居中」和移动端图标工作正常。提交 `f1dfea4` |
 | 6 | 移动端决策盘悬浮化 | 中 / 低至中 | **小窗真机验收通过**：HUD 置顶 `67d44b6`；拖动、窗外滑动与空白不关闭 `200084f`；取消毛玻璃 `46e3399`，用户确认全部小窗预期已达到。HUD 状态第二行修补 `1ddfd1e` 也已通过观感确认 |
 | 7 | `unsimulated` 导致 `requiredWaste=0` 却报「富余不足」 | 中 / 中 | **等待可复现素材**：已确认评估方向。只有证实全部由 `unsimulated` 删除，才按文档 A 调整文案；没有证实前保持现状，不大胆放宽剔除规则 |
@@ -219,7 +220,7 @@ pnpm build                                          # 产物 dist/
 | [#2](https://github.com/djkcyl/D.I.G.E./issues/2) 回灌分流 / 能量泄漏 | 用 loopback 实现任意 1/x 精度 | **上游 OPEN，暂缓实现**：2026-11-29 再次核验；不是已关闭或已完成。调研与取舍记录在 [`docs/upstream-issue-2-loopback.md`](upstream-issue-2-loopback.md) |
 | [#9](https://github.com/djkcyl/D.I.G.E./issues/9) 赞助渠道 | 想赞助项目 | 不属于代码范畴，未处理 |
 
-## 十三、当前轮次与跨话题交接快照（2026-11-28）
+## 十三、当前轮次与跨话题交接快照（2026-11-28；最新修订至 2026-11-29）
 
 1. **接手入口**：当前分支 `main`，代码基线 `f423084`。已验收任务书为 [v1.12.0.2 修复小包方案](dev-history/2026-11-28_v1.12.0.2修复小包方案.md)，当前发布办理入口为 [v1.12.1.0 发布与上游同步方案](dev-history/2026-11-29_v1.12.1.0_发布与上游同步方案.md)。需求历史见第九节。接手时仍须重新查询 `git status` 和分支推送状态，不能把本页快照当成实时线上状态。
 2. **第 5 项已提交且真机通过**：`SolutionList.tsx` 的绿色「决策盘居中」按钮与移动端居中图标已被用户实际操作确认正常。提交 `f1dfea4`，8 个 locale JSON 使用 `hudRecenterPicker`，i18n / Biome / typecheck / build 通过。
@@ -230,3 +231,4 @@ pnpm build                                          # 产物 dist/
 7. **第 2 项已完成本地验收**：提交 `8ef5072`，支持多条满速常驻 + 零头震荡，调整链只在当前满速带附近有限尝试，方案统一挂 `poolFeedSplit`。59 条单测、12 个 CI 自测、i18n 318 keys、全仓 lint、typecheck、build 全过。多组真人输入已确认拆分提示正常；高投料超过目标功率时按实际供给诊断，不沿用旧截断后解数。后续 9 个诊断 key 加入后总语言键数为 327。
 8. **第 1 项已完成本地验收**：提交 `d931a75`。`DiagnosisResult.inferredCause` 由已有参数 / 预检推断，用户先看可能原因再看主提示，随后可复制 `poolAdjust.error` 原文。8 个原文 / 标题 key 已补齐 8 语言（总 327 keys）；`failureDiagnose.test.ts` 8 组入 CI，全部 67 条单测通过。第 7 项保持未拍板，`requiredWaste=0` 不冒认零头原因。
 9. **本轮已验收（本地）**：六项代码已按「5 → 12 → 6 → 13 → 2 → 1」全提交。`46e3399` 去掉毛玻璃后，用户确认手机小窗全部预期实现；`1ddfd1e` 将状态文字改到第二行后，用户又确认观感可接受。自动测试 / lint / typecheck / 67 条单测 / build 全过。上游发布尚未做，仍只 commit、未 push、未动 PR。后续明确待办为第 4 项图表拨档（另开功能方案及 4 待决问题）、第 7 项选择 A/B/C、第 8 项多池相位实测、第 9 项联合调参细化；图表黄色池曲线还缺游戏内人工对照。第 3 项不做，第 10 项搁置，不是欠开发项。
+10. **取点拟合已被用户明确要求放弃并回退（2026-11-29）**：`d03f46c` 撤销全域均值，`8f4f5da` 撤销原有概览取点；未提交的区间均值及临时调试属性也全部丢弃。基础的周期 / 时间窗口、缩放、拖动、双指与精确值交互保留。实际浏览器数据中，2h 的时间档为 901 点，67 个电量点达到 100%；精确值为 601 点，104 个达到 100%。完整 **12 个自测脚本 + 75/75 单测 + 8 语言同步 + typecheck + lint + build** 通过。以上均为本地回退与自动验证，未更新应用 v1.12.1.0，也未推送或发布；不得继续按照已删除的均值待议开工。
