@@ -87,7 +87,7 @@ export default function DecisionMatrixModal({
         tabIndex={-1}
         role="dialog"
         aria-label={title}
-        className="fixed z-[61] flex flex-col bg-endfield-gray border border-endfield-yellow/45 p-3 shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
+        className="fixed z-40 flex flex-col bg-endfield-gray border border-endfield-yellow/45 p-3 shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
         style={{
           left: position.x,
           top: position.y,

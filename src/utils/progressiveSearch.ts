@@ -245,6 +245,9 @@ export async function runProgressiveSearch(
         out.secondaryId ?? undefined,
       );
       if (matrix.solutions.length > 0) {
+        for (const solution of matrix.solutions) {
+          solution.effectiveParams = variant.params;
+        }
         const changes = difference(state, matrix);
         if (changes.length > 0) {
           const merged = mergeProgressiveDelta(state, changes, out.secondaryId);

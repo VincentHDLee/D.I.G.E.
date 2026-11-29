@@ -298,7 +298,7 @@ export default function SolutionDiagram({
     for (const pool of params.oscPools ?? []) {
       if (!pool || pool.enabled === false) continue;
       if (!pool.fuelId || pool.fuelId === "none") continue;
-      const fuel = resolveFuel(pool.fuelId);
+      const fuel = resolveFuel(pool.fuelId, params.fuelOverrides);
       const perMin = Number(pool.maxPerMin) || 0;
       if (!fuel || !(perMin > 0)) continue;
       const rated = poolPowerForRate(fuel, perMin, {
@@ -313,7 +313,8 @@ export default function SolutionDiagram({
       rows.push({
         id: pool.id,
         watt: rated.watt,
-        perMinute: perMin,
+        perMinute:
+          (rated.bands.generators * 60) / fuel.burnTime + rated.remainderPerMin,
         fullBands: rated.bands.generators,
         bandsSummary:
           rated.bands.generators > 0
@@ -372,7 +373,7 @@ export default function SolutionDiagram({
       });
     }
     return rows;
-  }, [params.oscPools, solution?.excludeBelt, t]);
+  }, [params.oscPools, params.fuelOverrides, solution?.excludeBelt, t]);
 
   const canExportBlueprint = mode === "blueprint" && hasOscillating;
 

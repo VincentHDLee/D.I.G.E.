@@ -391,6 +391,7 @@ export function solveWithPoolAdjustChain(
       }
     }
     const result = build(kept, out?.secondaryId);
+    for (const solution of result.solutions) solution.effectiveParams = p;
     const entry: PoolAdjustAttempt = {
       index: trace.length + 1,
       kind,
@@ -445,7 +446,10 @@ export function solveWithPoolAdjustChain(
           lastStep: trace[trace.length - 1] ?? null,
         });
       }
-      const p = withPoolRate(params, poolIndex, step.tenths, step.maxWaste);
+      const p =
+        step.kind === "wasteRelax"
+          ? { ...params, maxWaste: step.maxWaste }
+          : withPoolRate(params, poolIndex, step.tenths, step.maxWaste);
       const doPrecheck = !(step.tenths === 0 && skipPrecheckAtZero);
       const r = runAttempt(
         step.kind,

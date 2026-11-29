@@ -96,7 +96,7 @@ export default function OscillationPoolField({
   const deviceLimit = normalizeDeviceLimit(active?.deviceLimit);
   const maxPerMin = active?.maxPerMin ?? 0;
   const feed = splitPoolFeed(
-    active?.fuelId || "none",
+    active?.fuelId ?? "none",
     maxPerMin,
     params.fuelOverrides,
   );
@@ -117,7 +117,10 @@ export default function OscillationPoolField({
       (sum, line) => sum + Math.max(0, Number(line.count) || 0) * fullSpeed,
       0,
     );
-    return basePerMin + maxPerMin;
+    return (
+      basePerMin +
+      (rated ? rated.bands.generators * fullSpeed + rated.remainderPerMin : 0)
+    );
   })();
 
   const commit = (next: typeof pools) => {
@@ -364,6 +367,11 @@ export default function OscillationPoolField({
                 />
                 {rated ? (
                   <div className="space-y-0.5 text-xs text-endfield-text/70">
+                    {!rated.feasible && (
+                      <p className="text-red-400">
+                        {t("oscPoolInvalidBudget")}
+                      </p>
+                    )}
                     <div className="flex justify-between">
                       <span>{t("oscPoolDerived")}</span>
                       <span className="text-endfield-text-light">

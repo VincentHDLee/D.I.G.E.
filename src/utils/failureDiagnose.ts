@@ -144,6 +144,18 @@ export function diagnoseNoSolution(
   /** 调整链内部错误；只用于补充推断，不改变原主诊断与 fail-open 语义 */
   adjustmentError?: string | null,
 ): DiagnosisResult {
+  for (const pool of params.oscPools ?? []) {
+    if (pool.enabled === false || !pool.maxPerMin || pool.fuelId === "none")
+      continue;
+    const fuel = resolveFuel(pool.fuelId, params.fuelOverrides);
+    if (!fuel) continue;
+    const plan = poolPowerForRate(fuel, pool.maxPerMin, {
+      deviceLimit: pool.deviceLimit,
+    });
+    if (!plan.feasible) {
+      return { primaryHint: t("oscPoolInvalidBudget"), secondaryHints: [] };
+    }
+  }
   const rawAdjustmentError =
     typeof adjustmentError === "string" ? adjustmentError.trim() : "";
   const adjustmentCause = rawAdjustmentError

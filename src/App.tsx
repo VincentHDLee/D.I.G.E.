@@ -316,7 +316,7 @@ function AppContent({
         if (workerRef.current === worker) {
           workerRef.current = null;
         }
-        if (solveRunRef.current?.isSettled()) {
+        if (workerRef.current === null && solveRunRef.current?.isSettled()) {
           solveRunRef.current = null;
         }
       }
@@ -393,8 +393,11 @@ function AppContent({
   );
 
   const handleOpenShareModal = useCallback(() => {
-    const nextUrl = buildShareUrl(params as ShareParams);
-    const nextCode = buildGridCode(params as ShareParams);
+    const shareParams = !paramsDirty
+      ? (solutions[selectedIndex]?.effectiveParams ?? params)
+      : params;
+    const nextUrl = buildShareUrl(shareParams as ShareParams);
+    const nextCode = buildGridCode(shareParams as ShareParams);
     if (!nextUrl && !nextCode) {
       showShareStatus(t("shareFailed"));
       return;
@@ -408,7 +411,7 @@ function AppContent({
     }
     setShareGridCode(nextCode || "");
     setShareModalOpen(true);
-  }, [params, showShareStatus, t]);
+  }, [params, paramsDirty, solutions, selectedIndex, showShareStatus, t]);
 
   const handleCloseShareModal = useCallback(() => {
     setShareModalOpen(false);

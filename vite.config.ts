@@ -12,7 +12,6 @@ const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
 const sentryProject = process.env.SENTRY_PROJECT;
 const sentryEnabled = Boolean(sentryAuthToken && sentryOrg && sentryProject);
-
 const isDockerDev = process.env.DOCKER_DEV === "1";
 
 export default defineConfig({
@@ -83,7 +82,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "/index.html",
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,json}"],
+        globPatterns: ["**/*.{js,css,html,ico,png,webp,svg,woff2,json}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         skipWaiting: true,

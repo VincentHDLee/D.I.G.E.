@@ -63,7 +63,8 @@ jobs:
             src/utils/poolAdjustChain.test.ts \
             src/utils/poolChartSegments.test.ts \
             src/utils/poolPulseRegression.test.ts \
-            src/utils/poolOverSupplyRegression.test.ts
+            src/utils/poolOverSupplyRegression.test.ts \
+            src/utils/poolDeviceBudget.test.ts
 
       - name: Build
         run: pnpm build
