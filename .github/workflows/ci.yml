@@ -58,6 +58,7 @@ jobs:
             src/utils/progressiveSearchBudget.test.ts \
             src/utils/progressiveSearchPlan.test.ts \
             src/utils/progressiveSearch.test.ts \
+            src/utils/progressiveRunClient.test.ts \
             src/utils/progressiveMatrix.test.ts \
             src/utils/poolFeedSplit.test.ts \
             src/utils/poolAdjustChain.test.ts \

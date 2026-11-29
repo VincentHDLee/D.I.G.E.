@@ -38,6 +38,11 @@ import {
   saveProfilesStorage,
 } from "./utils/profileStorage";
 import {
+  createProgressiveRunClient,
+  ProgressiveClientError,
+  type ProgressiveRunSnapshot,
+} from "./utils/progressiveRunClient";
+import {
   buildShareUrl,
   getShareParamsFromUrl,
   type ShareParams,
@@ -130,6 +135,13 @@ function AppContent({
   const [defaultSelection, setDefaultSelection] =
     useState<MatrixSelection | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const selectedIndexRef = useRef(0);
+  const paramsVersionRef = useRef(0);
+  const currentParamsRef = useRef(params);
+  if (currentParamsRef.current !== params) {
+    currentParamsRef.current = params;
+    paramsVersionRef.current += 1;
+  }
   const [isLoading, setIsLoading] = useState(false);
   const [showError, setShowError] = useState(false);
   const [lastDiagnosis, setLastDiagnosis] = useState<DiagnosisResult | null>(
@@ -172,6 +184,11 @@ function AppContent({
     },
     [],
   );
+
+  const handleSelectSolution = useCallback((index: number) => {
+    selectedIndexRef.current = index;
+    setSelectedIndex(index);
+  }, []);
 
   /** 调整提示条「套用到参数」：放宽后的冗余上限 */
   const handleApplyMaxWaste = useCallback(
@@ -219,23 +236,62 @@ function AppContent({
       workerRef.current = worker;
 
       try {
-        type SolveResult = Extract<WorkerResponse, { type: "result" }>;
-        const run = runWithSolveTimeout<SolveResult>(
+        const client = createProgressiveRunClient();
+        const requestedParamsVersion = paramsVersionRef.current;
+        let hasShownFirst = false;
+        const present = (view: ProgressiveRunSnapshot, isFirst: boolean) => {
+          selectedIndexRef.current = view.selectedIndex;
+          setSelectedIndex(view.selectedIndex);
+          setSolutions(view.solutions);
+          setMatrix(view.matrix);
+          setDefaultSelection(view.defaultSelection);
+          if (isFirst) {
+            setLastDiagnosis(null);
+            setLastPoolAdjust(view.poolAdjust ?? null);
+            setShowError(false);
+            if (paramsVersionRef.current === requestedParamsVersion) {
+              setParamsDirty(false);
+              setShowDirtyOverlay(false);
+              setDirtyDismissed(false);
+            }
+            // 即使后来扩展改了参数，也保留用户请求这次搜索的实际输入。
+            lastCalcParamsRef.current = { ...calcParams };
+          }
+          // 首批数据先可见，不能让加载遮罩挡住它；总 promise 和计时器尚未结束。
+          setIsLoading(false);
+        };
+        const run = runWithSolveTimeout<ProgressiveRunSnapshot | null>(
           (resolve, reject) => {
             worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-              const data = event.data;
-              if ("message" in data) {
-                reject(new Error(data.message));
-              } else if (data.type === "result") {
-                resolve(data);
-              } else {
-                reject(new Error(`Unsupported worker message: ${data.type}`));
+              // 每次事件都验证 worker 所有权。新 worker 本身就是本轮请求代次。
+              if (workerRef.current !== worker) return;
+              try {
+                const receipt = client.receive(
+                  event.data,
+                  selectedIndexRef.current,
+                );
+                if (receipt.kind === "unchanged") return;
+                const view = receipt.snapshot;
+                if (view && view.solutions.length > 0) {
+                  const isFirst = !hasShownFirst;
+                  hasShownFirst = true;
+                  present(view, isFirst);
+                }
+                // 只有完成/可恢复错误可以结清；first_result 不在这里 resolve。
+                if (receipt.kind === "complete") resolve(view);
+              } catch (error) {
+                reject(error);
               }
             };
             worker.onerror = (error) => {
+              if (workerRef.current !== worker) return;
               reject(new Error(error.message || "Worker error"));
             };
-            worker.postMessage({ type: "solve", params: calcParams });
+            worker.postMessage({
+              type: "solve",
+              params: calcParams,
+              progressive: true,
+            });
           },
           {
             timeoutMs: SOLVE_TIMEOUT_MS,
@@ -245,44 +301,47 @@ function AppContent({
         );
         solveRunRef.current = run as SolveRun<unknown>;
         const payload = await run.promise;
-
+        if (workerRef.current !== worker) return;
         setIsLoading(false);
 
-        if (!payload.solutions || payload.solutions.length === 0) {
+        if (payload?.reason === "cancelled") {
+          // 已取消不是“没有找到解”；保留用户已有的有效数据。
+          return;
+        }
+        if (payload?.reason === "deadline" && payload.solutions.length === 0) {
+          setLastDiagnosis({
+            title: t("solveTimeoutTitle"),
+            primaryHint: t("diagSolveTimeout", {
+              seconds: Math.round(SOLVE_TIMEOUT_MS / 1000),
+            }),
+            secondaryHints: [],
+          });
+          setShowError(true);
+          return;
+        }
+        if (!payload || payload.solutions.length === 0) {
           const diagnosis = diagnoseNoSolution(
             calcParams,
             t,
-            payload.poolPrecheck ?? null,
-            payload.poolAdjust?.error,
+            payload?.poolPrecheck ?? null,
+            payload?.poolAdjust?.error,
           );
           setLastDiagnosis(diagnosis);
-          setLastPoolAdjust(payload.poolAdjust ?? null);
+          setLastPoolAdjust(payload?.poolAdjust ?? null);
           setShowError(true);
           setSolutions([]);
-          setMatrix(payload.matrix ?? null);
-          setDefaultSelection(payload.defaultSelection ?? null);
+          setMatrix(payload?.matrix ?? null);
+          setDefaultSelection(payload?.defaultSelection ?? null);
+          selectedIndexRef.current = 0;
+          setSelectedIndex(0);
           return;
         }
 
-        setLastDiagnosis(null);
-        setLastPoolAdjust(null);
-        setSolutions(payload.solutions);
-        setMatrix(payload.matrix);
-        setDefaultSelection(payload.defaultSelection);
-        const defaultSol =
-          payload.defaultSelection && payload.matrix
-            ? payload.matrix[payload.defaultSelection.row]?.[
-                payload.defaultSelection.col
-              ]
-            : null;
-        const defaultIdx = defaultSol
-          ? payload.solutions.indexOf(defaultSol)
-          : 0;
-        setSelectedIndex(defaultIdx >= 0 ? defaultIdx : 0);
-        setParamsDirty(false);
-        setShowDirtyOverlay(false);
-        setDirtyDismissed(false);
-        lastCalcParamsRef.current = { ...calcParams };
+        if (payload.error) {
+          // 扩展失败时留下已到首解，不能再进入会清空它的初始错误兜底。
+          console.warn("Progressive expansion stopped:", payload.error);
+        }
+        // 每批已接受数据已在 onmessage 中展示；不要为了 summary 再覆盖用户选择。
       } catch (error) {
         if (isSolveCancelledError(error)) {
           // 被新一轮取代：状态由新一轮负责，这里什么都不动
@@ -301,6 +360,12 @@ function AppContent({
             secondaryHints: [],
           });
           setShowError(true);
+          return;
+        }
+        if (error instanceof ProgressiveClientError && error.recoverable) {
+          // 首解或后续增量已通过校验，扩展错误不再返回清空解的通用路径。
+          console.warn("Progressive expansion rejected:", error.message);
+          setIsLoading(false);
           return;
         }
         console.error("Calculation failed:", error);
@@ -326,6 +391,7 @@ function AppContent({
 
   useEffect(() => {
     return () => {
+      solveRunRef.current?.cancel();
       workerRef.current?.terminate();
     };
   }, []);
@@ -751,7 +817,7 @@ function AppContent({
             <SolutionList
               solutions={solutions}
               selectedIndex={selectedIndex}
-              onSelectSolution={setSelectedIndex}
+              onSelectSolution={handleSelectSolution}
               params={params}
               diagnosis={lastDiagnosis}
               onApplyMaxWaste={handleApplyMaxWaste}

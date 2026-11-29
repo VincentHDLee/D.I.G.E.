@@ -17,6 +17,16 @@
 
 后续在专用整合文档中核对选择、未采用项及继续开发事项；不得把本分支默认冒称可推送的主干或新的 PR。
 
+## 渐进 worker / 客户端生命周期（已实现并完成本轮浏览器验证）
+
+- 本轮在 `integrate/upstream-v1.12.1` 继续 v1.12.1.2 的有限扩展。12 个自测脚本、15 个 TypeScript 回归文件 **109/109（27 suites）**，两套 TypeScript、Biome、语言同步和生产构建通过；真实 worker 与 390×844 浏览器页面已验证首解、增量、取消和空解。手机真机与游戏对照仍未完成。
+- `progressiveRunClient.ts` 独立于 React，接收旧单次 `result` 和新的 `first_result / update_result / search_complete`，校验预算、批次、同批引用与签名。空首解直接结束，后续错误保留已到达首解；完成只合入受限增量，不恢复默认格来抢占用户选择。
+- App 以每个新 worker 作为请求代次，使用实时 `selectedIndexRef` 保持用户格位。首解到达即隐藏加载遮罩，但整轮 promise 不在 that first_result 就 resolve；只有完成、取消、错误或 timeout 才进入统一 finally 并终止 worker。
+- 输入对象追踪版本。a run 期间用户再次编辑时，旧批结果不能把新的 dirty 状态清掉；同一输入版本仍保留原来正常 clear-dirty 的效果。取消只结算被取消 run，不覆盖新的 worker。
+- worker 仍是共享 8 秒 / 总共最多 18 次（含原链），每条新变体各从这里扣除；并且一 worker 只负责一次完整搜索，没有并发搜索池。普通 `progressive` 未显式开启时，仍按原来单次 `result` 返回。
+- 展示与分享继续跟随 `effectiveParams`，matrix 的排序、右上纯常驻特权和右下死格不变。没有恢复取点或均值拟合的图表逻辑，没有新增移动端常驻按钮。
+- 真实 worker 已确认 legacy 单条 result、首解先行、受限增量、`cancelled` 和 `no_solution`；页面在 390×844 视口实际完成计算后隐藏加载遮罩。取消按 attempt 粒度检查，进行中的同步求解可以完成，不能承诺精确墙钟中断。后续仍需实际手机手势、真实离线更新和游戏曲线对照，不把桌面视口或自测数据当成真机/游戏验证。
+
 ## 一、仓库状态
 
 | 项 | 值 |

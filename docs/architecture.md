@@ -165,7 +165,8 @@ base = max(1200, params.maxWaste)
 
 - `progressiveMatrix.ts` 只接受每格经过规范签名校验的候选和最多 8 个有效解引用，沿用矩阵排序、纯常驻右上特权及右下死格，并从用户原坐标重映射 sorting 后的 index，不把跨消息对象当同一指针。
 - `progressiveSearchPlan.ts` 产生有限变体，保留首选池首次有效参数，其他池使用各自投料/满速带基线；`progressiveSearch.ts` 使用同一个绝对 deadline 和累计尝试数，不重置独立批次预算。
-- `factoryDesigner.worker.ts` 已具备可选 `progressive=true` 的 `first_result` 与 `update_result` 消息、预算/错误收尾；缺省仍走旧的单次 `result`，App 目前也只发旧请求。**首解先发不等于已完成整体生命周期；App 的持续计时、完成、取消和选择保持仍待接入与真实通道验证。**
+- `factoryDesigner.worker.ts` 保持可选 `progressive=true` 的 `first_result / update_result / search_complete`；普通调用仍返回单次 `result`。App 已显式开启渐进请求，并在接收层 `progressiveRunClient.ts` 维护单轮消息状态、预算、同批引用和完成/取消的错误边界：首解即发可见，完成才结清，取消或错误不破坏现有有效结果。
+- App 以每个新 worker 作为一轮身份，途中所有事件先校验 worker 身份；实时 `selectedIndexRef` 保留用户格坐标。输入版本变更后，旧结果不能把新输入的 dirty 状态清除。后台扩展中首解即收起遮罩，但 `runWithSolveTimeout` 直到完整结束才 resolve，默认 10 秒超时与新一代 cancel/terminate 语义保持。
 - 初次调整链和渐进批次分别把实际采用的 `effectiveParams` 附给最终保留的方案，后续池图、蓝图、分享沿用该参数，不用旧输入冒充调整后的方案。`wasteRelax` 不改变池投料原值。
 - 余量预算先扣满速带，`remaining > 0` 才搜索零头支路，并复核 `bands.cost + remainder.cost <= deviceLimit`。没有采用尚未获得游戏证据的跨分支总设备 48 扣减；复产回归包含 5965W 池蓄电数据及原来的 7665W 矩阵、1274 候选和 8 个格位解。
 
