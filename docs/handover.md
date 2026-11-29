@@ -8,7 +8,7 @@
 
 ## 当前优先：upstream v1.12.1 整合（2026-11-30）
 
-- 正在专用本地分支 `integrate/upstream-v1.12.1` 合并正式发布 `21c2a0a1f1b98ebe5f494ee8cff756c40d770f79`（PR #20）。#18 实际为 CLOSED，不是直接 MERGED；功能另有 #19 整合。
+- 已在专用本地分支 `integrate/upstream-v1.12.1` 完成合并，本地提交 `2d40e80`；吸收的是正式发布 `21c2a0a1f1b98ebe5f494ee8cff756c40d770f79`（PR #20）。#18 实际为 CLOSED，不是直接 MERGED；功能另有 #19 整合。
 - 未完成渐进工作先保存在 `a7a60e2 wip: checkpoint bounded search before upstream merge`，原 `main` 在 `e1c4d38`。这不是完成渐进功能或发布的承诺，未改 `fork/upstream-pr`。
 - 已完成按功能的冲突融合：采用上游高精度分享编码、实际调整参数、旧请求清理保护、移动分享层级、离线更新和依赖升级；保留我方多池拆分、原始周期/精确日志、负相位、联合候选签名、共享 8 秒/18 次预算、本机端口/Docker/Capacitor 和 canonical 地址。
 - 新增单池剩余预算校验：零余量不能经过归一化恢复成 48，零头结束后也复核总费用。没有绝对采信上游跨分支 48 总预算；其核心在同组 5965W 参数下直接求解为 0，具体详见[整合差异与实测](dev-history/2026-11-30_upstream_v1.12.1_代码整合与差异核验.md)。跨分支总量约束待游戏证据再定。

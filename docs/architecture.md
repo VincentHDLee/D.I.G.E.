@@ -161,6 +161,14 @@ base = max(1200, params.maxWaste)
 - `src/utils/candidateSignature.ts` 把原 `FactoryDesigner._buildOutputSignature()` 的字段组合实现抽成共享纯函数，私有入口仅作薄委托，保留分支燃料兜底、限速缺失、排序字段与一位小数口径。缺省不改变求解、池预检或原始候选顺序。签名字段是既有候选去重口径，不是全局最优证明。
 - **限制**：预算判定不调度搜索；一次同步 `FactoryDesigner.solveCandidates()` 依然不能在内部被取消。跨 `postMessage` 的方案对象引用不属于同一引用域，后续增量必须以消息内部引用及矩阵槽位处理，不能跨批次 `indexOf` 比指针。
 
+### 当前渐进 helper 与普通生产入口（2026-11-30 整合状态）
+
+- `progressiveMatrix.ts` 只接受每格经过规范签名校验的候选和最多 8 个有效解引用，沿用矩阵排序、纯常驻右上特权及右下死格，并从用户原坐标重映射 sorting 后的 index，不把跨消息对象当同一指针。
+- `progressiveSearchPlan.ts` 产生有限变体，保留首选池首次有效参数，其他池使用各自投料/满速带基线；`progressiveSearch.ts` 使用同一个绝对 deadline 和累计尝试数，不重置独立批次预算。
+- `factoryDesigner.worker.ts` 已具备可选 `progressive=true` 的 `first_result` 与 `update_result` 消息、预算/错误收尾；缺省仍走旧的单次 `result`，App 目前也只发旧请求。**首解先发不等于已完成整体生命周期；App 的持续计时、完成、取消和选择保持仍待接入与真实通道验证。**
+- 初次调整链和渐进批次分别把实际采用的 `effectiveParams` 附给最终保留的方案，后续池图、蓝图、分享沿用该参数，不用旧输入冒充调整后的方案。`wasteRelax` 不改变池投料原值。
+- 余量预算先扣满速带，`remaining > 0` 才搜索零头支路，并复核 `bands.cost + remainder.cost <= deviceLimit`。没有采用尚未获得游戏证据的跨分支总设备 48 扣减；复产回归包含 5965W 池蓄电数据及原来的 7665W 矩阵、1274 候选和 8 个格位解。
+
 ---
 
 ## 四、分享与存档
