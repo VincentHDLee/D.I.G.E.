@@ -123,7 +123,7 @@ pnpm run lint                                       # Biome 0 错
 pnpm exec tsx scripts/selftest-matrix-7665.mjs      # 7665W 九宫格回归
 pnpm exec tsx scripts/selftest-gate-burst.mjs       # 准入口格位 + 池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs # 调整链、真实窗口与投料边界
-pnpm exec tsx --test src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build                                          # 产物 dist/
 ```
 
@@ -174,7 +174,7 @@ pnpm build                                          # 产物 dist/
 | 1 | 错误页显示 `summary.error` | 低 / 中高 | **已完成本地验收 `d931a75`**：先推断用户可能做过什么，再显示主提示；trace 下附可复制的 `poolAdjust.error`，8 组诊断测试入 CI。方案第一节 |
 | 2 | 原设想：投料限到 1.5/分或提示截断 | 低 / 中 | **已完成本地验收 `8ef5072`**：不加输入上限；多条满速常驻 + 零头震荡 + UI 拆分与设备预算提示；调整链不拆已有常驻带。方案第二节 |
 | 3 | 超时提示修正 | 低至中 / 中 | **本轮不做**：玩家瓦数需求集中在四号谷地 4–6k、武陵 5–9k，分布集中，很快有解，超时基本不出现 |
-| 4 | 周期图表拨档开关 | 中 / 高 | **下一功能轮预计 v1.12.1.0**：主拨档「周期显示 / 时间显示」，仅时间档显示时间窗口小拉条；仍待细化[待议文档](dev-history/2026-11-27_周期图表拨档开关_待议.md)中的 4 个问题 |
+| 4 | 周期图表拨档开关 | 中 / 高 | **功能模块版本未分配，开工时补齐四位**（若紧接当前 v1.12.1.0 则评估为 v1.12.2.0）：主拨档「周期显示 / 时间显示」，仅时间档显示时间窗口小拉条；仍待细化[待议文档](dev-history/2026-11-27_周期图表拨档开关_待议.md)中的 4 个问题 |
 | 5 | 决策盘「重置位置」入口 | 低 / 低 | **真机通过**：黄按钮右、白字左的绿色「决策盘居中」和移动端图标工作正常。提交 `f1dfea4` |
 | 6 | 移动端决策盘悬浮化 | 中 / 低至中 | **小窗真机验收通过**：HUD 置顶 `67d44b6`；拖动、窗外滑动与空白不关闭 `200084f`；取消毛玻璃 `46e3399`，用户确认全部小窗预期已达到。HUD 状态第二行修补 `1ddfd1e` 也已通过观感确认 |
 | 7 | `unsimulated` 导致 `requiredWaste=0` 却报「富余不足」 | 中 / 中 | **仍待用户选择 A / B / C**：白话解释与选项见方案第五节，未获得选择前不动 |
@@ -216,7 +216,7 @@ pnpm build                                          # 产物 dist/
 | [#16](https://github.com/djkcyl/D.I.G.E./issues/16) 希望增加一个主燃料多选功能 | 想让常驻/震荡同时吃多种电池 | **已由「自定义常驻热能池」实现**：多行、每行独立选电池与台数，配合「自定义震荡热能池」可再指定一种电池做震荡 |
 | [#13](https://github.com/djkcyl/D.I.G.E./issues/13) max Fuel/hr 与第三燃料 | 想限制每小时耗料、并加第三种燃料 | **已由「自定义常驻 + 自定义震荡热能池」实现**：主/副/自定义常驻/自定义震荡可同时存在，投料量按个/分钟直接设定 |
 | [#14](https://github.com/djkcyl/D.I.G.E./issues/14) 常驻燃料上限 | 想把基础供电限制成指定的燃料与台数 | **已由「自定义常驻热能池」实现**：每行独立指定燃料与台数，例如「基础只放 1× 高容谷地」直接照排即可 |
-| [#2](https://github.com/djkcyl/D.I.G.E./issues/2) 回灌分流 / 能量泄漏 | 用 loopback 实现任意 1/x 精度 | **暂不实现**：调研与取舍记录在 [`docs/upstream-issue-2-loopback.md`](upstream-issue-2-loopback.md) |
+| [#2](https://github.com/djkcyl/D.I.G.E./issues/2) 回灌分流 / 能量泄漏 | 用 loopback 实现任意 1/x 精度 | **上游 OPEN，暂缓实现**：2026-11-29 再次核验；不是已关闭或已完成。调研与取舍记录在 [`docs/upstream-issue-2-loopback.md`](upstream-issue-2-loopback.md) |
 | [#9](https://github.com/djkcyl/D.I.G.E./issues/9) 赞助渠道 | 想赞助项目 | 不属于代码范畴，未处理 |
 
 ## 十三、当前轮次与跨话题交接快照（2026-11-28）
