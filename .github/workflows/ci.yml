@@ -56,6 +56,8 @@ jobs:
             src/utils/candidateSignature.test.ts \
             src/utils/chartWindow.test.ts \
             src/utils/progressiveSearchBudget.test.ts \
+            src/utils/progressiveSearchPlan.test.ts \
+            src/utils/progressiveSearch.test.ts \
             src/utils/progressiveMatrix.test.ts \
             src/utils/poolFeedSplit.test.ts \
             src/utils/poolAdjustChain.test.ts \

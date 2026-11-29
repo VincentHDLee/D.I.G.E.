@@ -224,10 +224,12 @@ function AppContent({
           (resolve, reject) => {
             worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
               const data = event.data;
-              if (data.type === "result") {
+              if ("message" in data) {
+                reject(new Error(data.message));
+              } else if (data.type === "result") {
                 resolve(data);
               } else {
-                reject(new Error(data.message));
+                reject(new Error(`Unsupported worker message: ${data.type}`));
               }
             };
             worker.onerror = (error) => {
