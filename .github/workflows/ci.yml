@@ -54,7 +54,6 @@ jobs:
             src/components/ui/useDraggablePanel.test.ts \
             src/utils/failureDiagnose.test.ts \
             src/utils/chartWindow.test.ts \
-            src/utils/chartOverview.test.ts \
             src/utils/poolFeedSplit.test.ts \
             src/utils/poolAdjustChain.test.ts \
             src/utils/poolChartSegments.test.ts \

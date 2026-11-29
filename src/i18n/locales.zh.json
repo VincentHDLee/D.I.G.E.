@@ -33,7 +33,7 @@
   "chartDataDesc": "数据：功率 / 目标线 / 电量",
   "chartModeCycle": "周期显示",
   "chartModeTime": "时间显示",
-  "chartTiledHint": "按周期平铺；概览抽取关键点拉直，放大后查看详细曲线",
+  "chartTiledHint": "按周期平铺；长窗口为聚合近似曲线",
   "chartTimeWindow": "时间窗口",
   "chartWindow10min": "10分钟",
   "chartWindow12h": "12小时",

@@ -10,10 +10,9 @@ import {
   Title,
   Tooltip,
 } from "chart.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Line } from "react-chartjs-2";
 import { useI18n } from "../../i18n";
-import { selectOverviewIndices } from "../../utils/chartOverview";
 import {
   buildChartWindow,
   type ChartDisplayMode,
@@ -125,8 +124,6 @@ export default function SolutionChart({
     max: 0,
     isCustom: false,
   });
-  // 只有用户的局部缩放才触发详细点集；全窗口概览仍只读同一批真实数据。
-  const [isZoomed, setIsZoomed] = useState(false);
 
   const source = useMemo(() => {
     const sourceBatteryLog = preciseValues
@@ -359,31 +356,6 @@ export default function SolutionChart({
     (seconds: number) => poolWattAtSeconds(poolSegments, seconds),
     [poolSegments],
   );
-  const poolPoints = useMemo<{ x: number; y: number }[]>(() => {
-    if (poolTotalWatt <= 0) return [];
-    return xValues.map((x, i) => ({
-      x,
-      y: poolData?.[i] ?? poolWattAt(toSeconds(i)),
-    }));
-  }, [poolTotalWatt, xValues, poolData, poolWattAt, toSeconds]);
-  const overviewIndices = useMemo(() => {
-    if (displayMode !== "time" || isZoomed) return xValues;
-    return selectOverviewIndices({
-      xValues,
-      batteryPercent,
-      power: powerData.map((value) => value ?? null),
-      pool: poolPoints.map((point) => point.y),
-      burn: burnStateData,
-    });
-  }, [
-    displayMode,
-    isZoomed,
-    xValues,
-    batteryPercent,
-    powerData,
-    poolPoints,
-    burnStateData,
-  ]);
   const powerLineColor = isLight ? "#D97706" : "#d4ff00";
   const poolLineColor = isLight ? "#B45309" : "#ffd60a";
   const batteryLineColor = isLight ? "#0891B2" : "#4ecdc4";
@@ -413,32 +385,28 @@ export default function SolutionChart({
     yAxisID: "y2",
   }));
 
-  const data = useMemo(() => {
-    const isOverview = displayMode === "time" && !isZoomed;
-    const overviewSet = isOverview ? new Set(overviewIndices) : null;
-    const pickPoints = <T,>(points: T[]): T[] =>
-      overviewSet
-        ? points.filter((_, index) => overviewSet.has(index))
-        : points;
-
-    return {
+  const data = useMemo(
+    () => ({
       datasets: [
         {
           label: t("currentPower"),
-          data: pickPoints(powerPoints),
+          data: powerPoints,
           borderColor: powerLineColor,
           backgroundColor: powerFillColor,
           borderWidth: 1.5,
           pointRadius: 0,
           fill: true,
-          tension: isOverview ? 0 : 0.1,
+          tension: 0.1,
           yAxisID: "y",
         },
         ...(poolTotalWatt > 0
           ? [
               {
                 label: t("oscPoolPowerLine"),
-                data: pickPoints(poolPoints),
+                data: xValues.map((x, i) => ({
+                  x,
+                  y: poolData?.[i] ?? poolWattAt(toSeconds(i)),
+                })),
                 borderColor: poolLineColor,
                 borderWidth: 1.2,
                 borderDash: [2, 3],
@@ -451,7 +419,7 @@ export default function SolutionChart({
           : []),
         {
           label: t("targetPowerLine"),
-          data: pickPoints(targetPoints),
+          data: targetPoints,
           borderColor: targetLineColor,
           borderWidth: 1,
           borderDash: [4, 4],
@@ -461,13 +429,13 @@ export default function SolutionChart({
         },
         {
           label: t("batteryLevel"),
-          data: pickPoints(batteryPoints),
+          data: batteryPoints,
           borderColor: batteryLineColor,
           backgroundColor: batteryFillColor,
           borderWidth: 1.5,
           pointRadius: 0,
           fill: true,
-          tension: isOverview ? 0 : 0.1,
+          tension: 0.1,
           yAxisID: "y1",
         },
         ...(minBatteryThresholdValue === null
@@ -475,7 +443,7 @@ export default function SolutionChart({
           : [
               {
                 label: minBatteryThresholdLabel,
-                data: pickPoints(minBatteryThresholdPoints),
+                data: minBatteryThresholdPoints,
                 borderColor: minBatteryLineColor,
                 borderWidth: 1,
                 borderDash: [6, 4],
@@ -484,34 +452,32 @@ export default function SolutionChart({
                 yAxisID: "y1",
               },
             ]),
-        ...burnStateDatasets.map((dataset) => ({
-          ...dataset,
-          data: pickPoints(dataset.data),
-        })),
+        ...burnStateDatasets,
       ],
-    };
-  }, [
-    t,
-    displayMode,
-    isZoomed,
-    overviewIndices,
-    powerPoints,
-    targetPoints,
-    batteryPoints,
-    minBatteryThresholdLabel,
-    minBatteryThresholdPoints,
-    minBatteryThresholdValue,
-    burnStateDatasets,
-    powerLineColor,
-    powerFillColor,
-    poolTotalWatt,
-    poolPoints,
-    poolLineColor,
-    targetLineColor,
-    batteryLineColor,
-    batteryFillColor,
-    minBatteryLineColor,
-  ]);
+    }),
+    [
+      t,
+      powerPoints,
+      targetPoints,
+      batteryPoints,
+      minBatteryThresholdLabel,
+      minBatteryThresholdPoints,
+      minBatteryThresholdValue,
+      burnStateDatasets,
+      powerLineColor,
+      powerFillColor,
+      poolTotalWatt,
+      poolWattAt,
+      poolData,
+      toSeconds,
+      poolLineColor,
+      xValues,
+      targetLineColor,
+      batteryLineColor,
+      batteryFillColor,
+      minBatteryLineColor,
+    ],
+  );
 
   const options = useMemo(() => {
     const gridColor = isLight ? "#E5E7EB" : "#1A1A1A";
@@ -666,7 +632,6 @@ export default function SolutionChart({
     if (previousViewKeyRef.current !== viewResetKey) {
       previousViewKeyRef.current = viewResetKey;
       zoomRangeRef.current.isCustom = false;
-      setIsZoomed(false);
     }
   }, [viewResetKey]);
 
@@ -690,7 +655,6 @@ export default function SolutionChart({
       max: toSeconds(next.max),
       isCustom: stored.isCustom ? !full : false,
     };
-    setIsZoomed(stored.isCustom ? !full : false);
     xOptions.min = next.min;
     xOptions.max = next.max;
     chart.update("none");
@@ -729,7 +693,6 @@ export default function SolutionChart({
         max: toSeconds(next.max),
         isCustom: !full,
       };
-      setIsZoomed(!full);
       chart.update("none");
     };
 
