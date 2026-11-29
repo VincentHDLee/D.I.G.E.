@@ -156,6 +156,10 @@ const tenthsToRate = (t: number) => t / 10;
 /** 投料尝试预算；加两个冗余档后，计划仍最多 17 步（另加 initial）。 */
 const MAX_RATE_STEPS = 15;
 
+/** 首轮 + 原调整步数的共享上限；扩展不能另开一份计数预算。 */
+export const POOL_ADJUST_ATTEMPT_LIMIT =
+  MAX_WASTE_RELAX_TIERS_W.length + MAX_RATE_STEPS + 1;
+
 /** 归一化绝对十分位档位，不再把多台常驻输入截成一台满速。 */
 function normalizeAdjustTenths(value: unknown): number {
   const n = Number(value);

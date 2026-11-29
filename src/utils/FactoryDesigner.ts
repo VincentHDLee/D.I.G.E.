@@ -14,6 +14,7 @@ import {
   SEARCH_MAX_WASTE,
   type SudokuDecisionMatrix,
 } from "../types/matrix";
+import { buildCandidateSignature } from "./candidateSignature";
 import type { Fuel } from "./constants";
 import {
   CONSTANTS,
@@ -2202,30 +2203,7 @@ export class FactoryDesigner {
   }
 
   private _buildOutputSignature(solution: SolutionResult): string {
-    const round = (value: number, digits: number): number => {
-      const factor = 10 ** digits;
-      return Math.round(value * factor) / factor;
-    };
-    const branchKey = (solution.oscillating || [])
-      .map((b) => {
-        const fid =
-          b.fuelId ?? solution.oscillatingFuel?.id ?? solution.fuel.id;
-        const lim =
-          b.limiterSpeed == null || !Number.isFinite(b.limiterSpeed)
-            ? "n"
-            : String(b.limiterSpeed);
-        return `${fid}:${b.denominator}:${lim}`;
-      })
-      .join(",");
-    return [
-      solution.isMixed ? "mix" : "mono",
-      round(solution.baseConfig.totalPower, 1),
-      solution.baseDetails?.autoBaseCount ?? 0,
-      branchKey,
-      solution.branchCount,
-      round(solution.avgPower, 1),
-      round(solution.waste, 1),
-    ].join("|");
+    return buildCandidateSignature(solution);
   }
 
   /**
