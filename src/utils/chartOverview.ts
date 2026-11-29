@@ -1,16 +1,13 @@
 /**
- * 时间窗口概览：形状选点只作真实索引，不插值制造新点。
- * 均值近似单独明确标记，只从已有周期日志派生展示估计值；不重跑仿真。
- * LTTB 保留代表拐点；细粒度燃烧与瞬时曲线在缩放 / 精确值模式返回。
+ * 时间窗口概览的点集简化：只用真实索引做形状保留采样，不插值、不造新值。
+ * LTTB（最大三角形面积）每类先选代表拐点，再合并真正的低谷和脉冲边界。
  */
-
-import type { ChartWindowData } from "./chartWindow";
 
 export const OVERVIEW_SAMPLES_PER_SERIES = 64;
 
 export interface OverviewSource {
   xValues: number[];
-  /** 已转换为百分比的电池剩余电量 */
+  /** 已转换为百分比的电池功耗曲线 */
   batteryPercent: number[];
   power?: Array<number | null>;
   /** 已按同时间轴回填缺失日志的池功率 */
@@ -168,83 +165,4 @@ export function selectOverviewIndices(
   }
   if (pool.length > 0) addTransitions(indices, pool, (value) => value);
   return [...indices].sort((a, b) => a - b);
-}
-
-export interface TimeOverviewInput {
-  /** 当前记录的完整周期；未知 / 非正数时不套用均值近似 */
-  period: number;
-  /** 这一段周期的主功率日志；缺省值只代表缺失，不默认是 0W */
-  power: Array<number | null>;
-  /** 已有池日志，或由现有 poolSegments 按原采样间隔生成的日志 */
-  pool?: Array<number | null>;
-  frame: ChartWindowData;
-  batteryCapacity?: number;
-  /** 时间概览且未缩放、非精确值时才启用。周期档及详细模式必须传 false */
-  enabled: boolean;
-}
-
-export interface TimeOverviewSeries
-  extends Pick<ChartWindowData, "powerData" | "poolData" | "burnStateData"> {
-  indices: number[];
-}
-
-function finiteMean(values: Array<number | null> | undefined): number | null {
-  if (!values) return null;
-  let sum = 0;
-  let count = 0;
-  for (const value of values) {
-    if (value !== null && Number.isFinite(value)) {
-      sum += value;
-      count += 1;
-    }
-  }
-  return count > 0 ? sum / count : null;
-}
-
-/**
- * 均值概览：值来自现有周期日志，而不是重新仿真或补造未知时间段。
- * 原始燃烧短线不在此层重画；放大 / 精确值仍由调用方返回原详细数据。
- */
-export function buildTimeOverview(
-  input: TimeOverviewInput,
-): TimeOverviewSeries {
-  const { period, power, pool, frame, enabled } = input;
-  if (frame.xValues.length === 0) {
-    return {
-      powerData: frame.powerData,
-      poolData: frame.poolData,
-      burnStateData: frame.burnStateData,
-      indices: [],
-    };
-  }
-  if (!enabled || !Number.isFinite(period) || period <= 0) {
-    return {
-      powerData: frame.powerData,
-      poolData: frame.poolData,
-      burnStateData: frame.burnStateData,
-      indices: [...frame.xValues],
-    };
-  }
-
-  const powerMean = finiteMean(power);
-  const poolMean = finiteMean(pool);
-  const powerData =
-    powerMean === null ? frame.powerData : frame.xValues.map(() => powerMean);
-  const poolData =
-    poolMean === null ? frame.poolData : frame.xValues.map(() => poolMean);
-
-  // 电量仍取真实观测值，只对功率层做经用户确认的周期均值近似。
-  const batteryPercent = frame.batteryData.map((energy) => {
-    const capacity = input.batteryCapacity || 100000;
-    return Math.min(100, Math.max(0, (energy / capacity) * 100));
-  });
-  const indices = selectOverviewIndices({
-    xValues: frame.xValues,
-    batteryPercent,
-    power: powerData,
-    pool: poolData,
-    // 概览明确省略细粒度燃烧脉冲，避免以长间隔伪造真实燃烧时长。
-    burn: [],
-  });
-  return { powerData, poolData, burnStateData: [], indices };
 }

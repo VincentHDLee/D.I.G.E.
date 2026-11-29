@@ -33,7 +33,7 @@
   "chartDataDesc": "Données : puissance / objectif / batterie",
   "chartModeCycle": "Cycles",
   "chartModeTime": "Temps",
-  "chartTiledHint": "La puissance moyenne est affichée sur une période. Zoomez ou utilisez les valeurs précises pour la courbe détaillée.",
+  "chartTiledHint": "Les périodes sont répétées. L’aperçu relie les points clés ; zoomez pour la courbe détaillée.",
   "chartTimeWindow": "Fenêtre temporelle",
   "chartWindow10min": "10 min",
   "chartWindow12h": "12 h",

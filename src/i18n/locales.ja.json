@@ -33,7 +33,7 @@
   "chartDataDesc": "データ: 電力 / 目標線 / バッテリー",
   "chartModeCycle": "周期表示",
   "chartModeTime": "時間表示",
-  "chartTiledHint": "概覧は周期平均です。拡大・詳細値で元のパルスを表示。",
+  "chartTiledHint": "周期データを並べて表示。概略図は代表的な点を結び、拡大で詳細曲線を表示。",
   "chartTimeWindow": "時間幅",
   "chartWindow10min": "10分",
   "chartWindow12h": "12時間",

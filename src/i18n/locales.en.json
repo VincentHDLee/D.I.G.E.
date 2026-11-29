@@ -33,7 +33,7 @@
   "chartDataDesc": "Data: power / target line / battery",
   "chartModeCycle": "Cycle view",
   "chartModeTime": "Time view",
-  "chartTiledHint": "Power is averaged over a period in overview; zoom in or use precise values for raw detail.",
+  "chartTiledHint": "Steady-period overview: key points are connected; zoom in for full detail.",
   "chartTimeWindow": "Time window",
   "chartWindow10min": "10 minutes",
   "chartWindow12h": "12 hours",

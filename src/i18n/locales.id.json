@@ -33,7 +33,7 @@
   "chartDataDesc": "Data: daya / garis target / baterai",
   "chartModeCycle": "Tampilan siklus",
   "chartModeTime": "Tampilan waktu",
-  "chartTiledHint": "Daya diringkas sebagai rata-rata periode; perbesar atau gunakan nilai presisi untuk melihat kurva asli.",
+  "chartTiledHint": "Ikhtisar menghubungkan titik utama; perbesar untuk melihat kurva terperinci.",
   "chartTimeWindow": "Jendela waktu",
   "chartWindow10min": "10 menit",
   "chartWindow12h": "12 jam",

@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  buildTimeOverview,
   OVERVIEW_SAMPLES_PER_SERIES,
   type OverviewSource,
   selectOverviewIndices,
 } from "./chartOverview";
-import type { ChartWindowData } from "./chartWindow";
 
 const indicesFor = (source: OverviewSource, budget?: number) =>
   selectOverviewIndices(source, budget);
@@ -98,89 +96,6 @@ describe("概览选点", () => {
           power: [1, 2, 3],
         }),
       /inconsistent log lengths/,
-    );
-  });
-});
-
-function meanFrame(): ChartWindowData {
-  return {
-    batteryData: [12000, 18000, 11475, 21000, 20000],
-    powerData: [12100, 4600, 5700, 6400, 3500],
-    poolData: [6400, 0, 6400, 0, 0],
-    burnStateData: [[1, 0, 1, 0, 1]],
-    xValues: [0, 1, 2, 3, 4],
-    secondsPerPoint: 8,
-    timeOffsetSeconds: 0,
-    maxX: 4,
-    minVisibleSpanPoints: 8,
-  };
-}
-
-describe("周期均值概览", () => {
-  it("均值来自周期日志，保留真实最低电量，并隐藏概览内细粒度燃烧", () => {
-    const frame = meanFrame();
-    const before = structuredClone(frame);
-    const mean = (12100 + 4600 + 5700) / 3;
-    const result = buildTimeOverview({
-      period: 5760,
-      power: [12100, 4600, 5700],
-      pool: [6400, 0, 6400, 0],
-      frame,
-      batteryCapacity: 100000,
-      enabled: true,
-    });
-
-    assert.ok(result.powerData.every((value) => Math.abs(value - mean) < 1e-9));
-    assert.ok(result.poolData?.every((value) => value === 3200));
-    assert.deepEqual(result.burnStateData, []);
-    assert.ok(
-      result.indices.includes(2),
-      "必须保留原始 11475 / 100000 的最低电量位置",
-    );
-    assert.deepEqual(frame, before, "不能改写原始窗口和燃烧日志");
-  });
-
-  it("关闭近似与未知周期时都保留原始数据", () => {
-    const frame = meanFrame();
-    const disabled = buildTimeOverview({
-      period: 5760,
-      power: [100, 200],
-      frame,
-      enabled: false,
-    });
-    const unknownPeriod = buildTimeOverview({
-      period: 0,
-      power: [500],
-      frame,
-      enabled: true,
-    });
-    for (const result of [disabled, unknownPeriod]) {
-      assert.deepEqual(result.powerData, frame.powerData);
-      assert.deepEqual(result.poolData, frame.poolData);
-      assert.equal(result.burnStateData, frame.burnStateData);
-      assert.deepEqual(result.indices, frame.xValues);
-    }
-  });
-
-  it("没有有效平均源时回落到原始功率，不把缺省当作 0W", () => {
-    const frame = meanFrame();
-    const result = buildTimeOverview({
-      period: 5760,
-      power: [null, Number.NaN],
-      pool: [null, Number.NaN],
-      frame,
-      enabled: true,
-    });
-    assert.deepEqual(result.powerData, frame.powerData);
-    assert.deepEqual(result.poolData, frame.poolData);
-    assert.deepEqual(
-      buildTimeOverview({
-        period: 0,
-        power: [],
-        frame: { ...frame, batteryData: [], powerData: [], xValues: [] },
-        enabled: true,
-      }).indices,
-      [],
     );
   });
 });
