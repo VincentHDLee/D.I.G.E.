@@ -33,7 +33,7 @@
   "chartDataDesc": "Daten: Leistung / Ziellinie / Batterie",
   "chartModeCycle": "Zyklusansicht",
   "chartModeTime": "Zeitansicht",
-  "chartTiledHint": "Die Übersicht verbindet Schlüsselpunkte direkt; beim Vergrößern erscheinen die Details.",
+  "chartTiledHint": "Die Leistung ist in der Übersicht periodisch gemittelt; Detailwerte sind beim Vergrößern oder als Präzisewerte sichtbar.",
   "chartTimeWindow": "Zeitfenster",
   "chartWindow10min": "10 Minuten",
   "chartWindow12h": "12 Std.",

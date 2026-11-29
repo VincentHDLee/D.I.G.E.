@@ -13,7 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Line } from "react-chartjs-2";
 import { useI18n } from "../../i18n";
-import { selectOverviewIndices } from "../../utils/chartOverview";
+import { buildTimeOverview } from "../../utils/chartOverview";
 import {
   buildChartWindow,
   type ChartDisplayMode,
@@ -250,20 +250,18 @@ export default function SolutionChart({
     };
   }, [solution, preciseValues]);
 
+  const frame = useMemo(
+    () => buildChartWindow(source, displayMode, windowSeconds),
+    [source, displayMode, windowSeconds],
+  );
   const {
     batteryData,
-    powerData,
-    poolData,
-    burnStateData,
     xValues,
     secondsPerPoint,
     maxX,
     minVisibleSpanPoints,
     timeOffsetSeconds,
-  } = useMemo(
-    () => buildChartWindow(source, displayMode, windowSeconds),
-    [source, displayMode, windowSeconds],
-  );
+  } = frame;
 
   const hasData = !!(solution && batteryData.length > 0);
   const toSeconds = useCallback(
@@ -339,7 +337,6 @@ export default function SolutionChart({
   const batteryPercent = batteryData.map((v) =>
     Math.min(100, Math.max(0, (v / (batteryCapacity || 100000)) * 100)),
   );
-  const powerPoints = xValues.map((x, i) => ({ x, y: powerData[i] ?? null }));
   const targetPoints = xValues.map((x) => ({ x, y: targetPower }));
   const batteryPoints = xValues.map((x, i) => ({ x, y: batteryPercent[i] }));
   const minBatteryThresholdValue = Number.isFinite(minBatteryThreshold)
@@ -359,6 +356,38 @@ export default function SolutionChart({
     (seconds: number) => poolWattAtSeconds(poolSegments, seconds),
     [poolSegments],
   );
+  const {
+    powerData,
+    poolData,
+    burnStateData,
+    indices: overviewIndices,
+  } = useMemo(
+    () =>
+      buildTimeOverview({
+        period: source.period,
+        power: source.power,
+        pool:
+          poolTotalWatt > 0
+            ? (source.pool ??
+              source.power.map((_, i) =>
+                poolWattAt(i * source.secondsPerPoint),
+              ))
+            : undefined,
+        frame,
+        batteryCapacity,
+        enabled: displayMode === "time" && !isZoomed && !preciseValues,
+      }),
+    [
+      source,
+      frame,
+      poolTotalWatt,
+      poolWattAt,
+      batteryCapacity,
+      displayMode,
+      isZoomed,
+      preciseValues,
+    ],
+  );
   const poolPoints = useMemo<{ x: number; y: number }[]>(() => {
     if (poolTotalWatt <= 0) return [];
     return xValues.map((x, i) => ({
@@ -366,24 +395,7 @@ export default function SolutionChart({
       y: poolData?.[i] ?? poolWattAt(toSeconds(i)),
     }));
   }, [poolTotalWatt, xValues, poolData, poolWattAt, toSeconds]);
-  const overviewIndices = useMemo(() => {
-    if (displayMode !== "time" || isZoomed) return xValues;
-    return selectOverviewIndices({
-      xValues,
-      batteryPercent,
-      power: powerData.map((value) => value ?? null),
-      pool: poolPoints.map((point) => point.y),
-      burn: burnStateData,
-    });
-  }, [
-    displayMode,
-    isZoomed,
-    xValues,
-    batteryPercent,
-    powerData,
-    poolPoints,
-    burnStateData,
-  ]);
+  const powerPoints = xValues.map((x, i) => ({ x, y: powerData[i] ?? null }));
   const powerLineColor = isLight ? "#D97706" : "#d4ff00";
   const poolLineColor = isLight ? "#B45309" : "#ffd60a";
   const batteryLineColor = isLight ? "#0891B2" : "#4ecdc4";
@@ -414,7 +426,7 @@ export default function SolutionChart({
   }));
 
   const data = useMemo(() => {
-    const isOverview = displayMode === "time" && !isZoomed;
+    const isOverview = displayMode === "time" && !isZoomed && !preciseValues;
     const overviewSet = isOverview ? new Set(overviewIndices) : null;
     const pickPoints = <T,>(points: T[]): T[] =>
       overviewSet
@@ -494,6 +506,7 @@ export default function SolutionChart({
     t,
     displayMode,
     isZoomed,
+    preciseValues,
     overviewIndices,
     powerPoints,
     targetPoints,

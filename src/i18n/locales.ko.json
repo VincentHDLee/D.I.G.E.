@@ -33,7 +33,7 @@
   "chartDataDesc": "데이터: 전력 / 목표선 / 배터리",
   "chartModeCycle": "주기 표시",
   "chartModeTime": "시간 표시",
-  "chartTiledHint": "주기를 이어 표시합니다. 개요에서는 주요 지점을 직선으로 연결하고, 확대하면 상세 곡선을 봅니다.",
+  "chartTiledHint": "개요에서는 주기 평균을 표시합니다. 확대 또는 정밀 값에서 원시 곡선을 봅니다.",
   "chartTimeWindow": "시간 범위",
   "chartWindow10min": "10분",
   "chartWindow12h": "12시간",
