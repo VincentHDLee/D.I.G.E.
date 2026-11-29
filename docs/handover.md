@@ -123,7 +123,7 @@ pnpm run lint                                       # Biome 0 错
 pnpm exec tsx scripts/selftest-matrix-7665.mjs      # 7665W 九宫格回归
 pnpm exec tsx scripts/selftest-gate-burst.mjs       # 准入口格位 + 池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs # 调整链、真实窗口与投料边界
-pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/chartOverview.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build                                          # 产物 dist/
 ```
 
@@ -147,7 +147,7 @@ pnpm build                                          # 产物 dist/
 | `selftest-solve-timeout.mjs` | worker 超时、取消与 App 接线 |
 | `selftest-pool-adjust-chain.mjs` | 固定冗余档、升降档、真实窗口与投料边界 |
 
-`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `chartWindow` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共八个 `.test.ts` 已用 `tsx --test` 接入 CI。当前总断言数为 75（2026-11-29，随用例扩展以 CI 实际输出为准）。
+`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `chartWindow` / `chartOverview` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共九个 `.test.ts` 已用 `tsx --test` 接入 CI。当前总断言数为 80（2026-11-29，随用例扩展以 CI 实际输出为准）。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -174,7 +174,7 @@ pnpm build                                          # 产物 dist/
 | 1 | 错误页显示 `summary.error` | 低 / 中高 | **已完成本地验收 `d931a75`**：先推断用户可能做过什么，再显示主提示；trace 下附可复制的 `poolAdjust.error`，8 组诊断测试入 CI。方案第一节 |
 | 2 | 原设想：投料限到 1.5/分或提示截断 | 低 / 中 | **已完成本地验收 `8ef5072`**：不加输入上限；多条满速常驻 + 零头震荡 + UI 拆分与设备预算提示；调整链不拆已有常驻带。方案第二节 |
 | 3 | 超时提示修正 | 低至中 / 中 | **本轮不做**：玩家瓦数需求集中在四号谷地 4–6k、武陵 5–9k，分布集中，很快有解，超时基本不出现 |
-| 4 | 周期图表拨档开关 | 中 / 高 | **已实现并通过本地自动检查（v1.12.2.0）**：周期 / 时间两档、六时间窗口、负时间刻度、8 语言与 390px 宽度无溢出，真实无头浏览器交互及截图已核实。**仍需实体手机触控与游戏 10min / 2h 报告对照**，见[正式任务书](dev-history/2026-11-29_v1.12.2.0_周期与时间图表方案.md)；尚未发布 |
+| 4 | 周期图表拨档开关 | 中 / 高 | **已按试用反馈完成展示返修并自动检查（v1.12.2.0）**：周期 / 时间两档 + 时间概览取点拉直 + 局部缩放恢复细节。80/80 单测、12 个脚本、构建和真实无头浏览器验证通过。见[方案与对照截图](dev-history/2026-11-29_v1.12.2.0_周期与时间图表方案.md)；**等用户确认是否接近游戏图例，实体手机操作 / 黄色池对照仍待验收**，未发布 |
 | 5 | 决策盘「重置位置」入口 | 低 / 低 | **真机通过**：黄按钮右、白字左的绿色「决策盘居中」和移动端图标工作正常。提交 `f1dfea4` |
 | 6 | 移动端决策盘悬浮化 | 中 / 低至中 | **小窗真机验收通过**：HUD 置顶 `67d44b6`；拖动、窗外滑动与空白不关闭 `200084f`；取消毛玻璃 `46e3399`，用户确认全部小窗预期已达到。HUD 状态第二行修补 `1ddfd1e` 也已通过观感确认 |
 | 7 | `unsimulated` 导致 `requiredWaste=0` 却报「富余不足」 | 中 / 中 | **等待可复现素材**：已确认评估方向。只有证实全部由 `unsimulated` 删除，才按文档 A 调整文案；没有证实前保持现状，不大胆放宽剔除规则 |
