@@ -123,7 +123,7 @@ pnpm run lint                                       # Biome 0 错
 pnpm exec tsx scripts/selftest-matrix-7665.mjs      # 7665W 九宫格回归
 pnpm exec tsx scripts/selftest-gate-burst.mjs       # 准入口格位 + 池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs # 调整链、真实窗口与投料边界
-pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/candidateSignature.test.ts src/utils/chartWindow.test.ts src/utils/progressiveSearchBudget.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build                                          # 产物 dist/
 ```
 
@@ -147,7 +147,7 @@ pnpm build                                          # 产物 dist/
 | `selftest-solve-timeout.mjs` | worker 超时、取消与 App 接线 |
 | `selftest-pool-adjust-chain.mjs` | 固定冗余档、升降档、真实窗口与投料边界 |
 
-`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `chartWindow` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共八个 `.test.ts` 已用 `tsx --test` 接入 CI。2026-11-29 拟合回退后实测合计 **75/75**，总断言数以最新 CI 输出为准。取点拟合专用的 `chartOverview` 源文件与测试已随用户放弃该项而撤销，没有继续保留未使用的入口。
+`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `candidateSignature` / `chartWindow` / `progressiveSearchBudget` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共十个 `.test.ts` 已用 `tsx --test` 接入 CI。2026-11-29 原拟合回退后为 75 条；v1.12.1.2 阶段一增加共享预算与签名测试后，实测合计 **82/82**。取点拟合专用的 `chartOverview` 源文件与测试已随用户放弃该项而撤销。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -180,7 +180,7 @@ pnpm build                                          # 产物 dist/
 | 6 | 移动端决策盘悬浮化 | 中 / 低至中 | **小窗真机验收通过**：HUD 置顶 `67d44b6`；拖动、窗外滑动与空白不关闭 `200084f`；取消毛玻璃 `46e3399`，用户确认全部小窗预期已达到。HUD 状态第二行修补 `1ddfd1e` 也已通过观感确认 |
 | 7 | `unsimulated` 导致 `requiredWaste=0` 却报「富余不足」 | 中 / 中 | **等待可复现素材**：已确认评估方向。只有证实全部由 `unsimulated` 删除，才按文档 A 调整文案；没有证实前保持现状，不大胆放宽剔除规则 |
 | 8 | 多池预检的保守近似（可能误删相位错开的可行解） | 高 / 中 | **暂缓立项**：需游戏内或独立仿真的相位对照，不能用相同口径自测互相证明。见[边界待议](dev-history/2026-11-27_池预检调整链边界_待议.md) |
-| 9 | 多池联合调参 | 高 / 中 | **用户已批准开工：v1.12.1.2，阶段一预算与签名辅助实施中**：共享 8 秒、总量最多 18 次（含原链），首解先行、有限补充候选；禁止多 worker 与笛卡尔积。先验证预算、候选签名和增量引用，再接 worker / App。不能把阶段立项当作完整功能验收，不推送或发布，见[正式任务书](dev-history/2026-11-29_v1.12.1.2_有界渐进式出解方案.md) |
+| 9 | 多池联合调参 | 高 / 中 | **用户已批准开工：v1.12.1.2，阶段一已通过本地验证（`73da5af`），进入增量矩阵验证**：共享 8 秒、总量最多 18 次（含原链），首解先行、有限补充候选；禁止多 worker 与笛卡尔积。先验证预算、候选签名和增量引用，再接 worker / App。不能把阶段立项当作完整功能验收，不推送或发布，见[正式任务书](dev-history/2026-11-29_v1.12.1.2_有界渐进式出解方案.md) |
 | 10 | 上游 #2 编码器 + 分流链 | 很高 / 低 | **搁置**：2026-11-29 上游仍为 OPEN，存在降级计算风险；保持记录在案、暂不实现 |
 | 11（补充核验） | 高级时序参数与分支相位差是否实际使用 | 只读调查 | **已完成**：相位差在用且一直生效；完整链路与两个附带边界见方案第六节 |
 | — | 图表黄色池曲线和游戏对照 | 无需开发 | 仍缺人工游戏截图对照，可与第 4 项验收一起做；程序自测不能冒称完整游戏验收 |

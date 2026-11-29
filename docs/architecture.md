@@ -153,6 +153,14 @@ base = max(1200, params.maxWaste)
 
 完整触发条件、预检公式、CI 与历史接口边界见 [池预检调整链语义](pool-adjust-chain.md)。
 
+### 渐进式出解的预算与签名基础（v1.12.1.2 阶段一）
+
+- 阶段一 `73da5af` **仅完成纯函数辅助**，没有增加 worker 消息或修改 App 生命周期；普通求解仍由 `factoryDesigner.worker.ts` 一次性返回并终止，保持现有 10 秒硬超时和取消顺序。
+- `src/utils/progressiveSearchBudget.ts` 提供 `createSearchDeadline(startedAtEpochMs)` 与 `readSearchBudget({ usedAttempts, deadline, now? })`。共享时间使用既有 `POOL_ADJUST_BUDGET_MS = 8_000`，共享次数直接读取 `POOL_ADJUST_ATTEMPT_LIMIT = 18`，它来自原链 `1 + 两个冗余档 + 15 个投料步`，不是每个新批次重置一次。
+- 预算结果包含 `canContinue`、非负的 `remainingMs` / `remainingAttempts` 和原因。第 17 次后最多剩一次；第 18 次、超过次数或已经到达绝对截止点均停止。无效时钟、负数 / 非整数 attempt、NaN / Infinity deadline 保守返回 `reason="invalid_budget"`，不能转化为无限预算。有效时钟可为测试注入，实际时间族是 epoch 的 `Date.now()`。
+- `src/utils/candidateSignature.ts` 把原 `FactoryDesigner._buildOutputSignature()` 的字段组合实现抽成共享纯函数，私有入口仅作薄委托，保留分支燃料兜底、限速缺失、排序字段与一位小数口径。缺省不改变求解、池预检或原始候选顺序。签名字段是既有候选去重口径，不是全局最优证明。
+- **限制**：预算判定不调度搜索；一次同步 `FactoryDesigner.solveCandidates()` 依然不能在内部被取消。跨 `postMessage` 的方案对象引用不属于同一引用域，后续增量必须以消息内部引用及矩阵槽位处理，不能跨批次 `indexOf` 比指针。
+
 ---
 
 ## 四、分享与存档
@@ -217,11 +225,11 @@ pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回�
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
 pnpm exec tsx scripts/selftest-gate-burst.mjs              # 准入口与池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs       # 调整链与限幅 / 真实窗口
-pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/chartWindow.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/candidateSignature.test.ts src/utils/chartWindow.test.ts src/utils/progressiveSearchBudget.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 以及上述 8 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+全部 12 个 `scripts/selftest-*.mjs` 以及上述 10 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 
