@@ -10,6 +10,7 @@ import type {
 } from "./poolAdjustChain";
 import {
   effectiveMaxWaste,
+  isLockedFeed,
   planPoolAdjustSteps,
   poolDownMinTenths,
   poolUpMaxTenths,
@@ -52,6 +53,12 @@ function applyVariant(
     maxWaste: step.maxWaste,
     oscPools: source.oscPools?.map((pool, index): OscPoolConfig => {
       if (index !== poolIndex) return pool;
+      if (isLockedFeed(pool)) {
+        const tenths = toRateTenths(pool.maxPerMin);
+        if (tenths <= 0 || pool.enabled === false) return pool;
+        // 锁定只保留用户原档位，禁止扩展试探把它调档或关闭。
+        return { ...pool, enabled: true, maxPerMin: tenths / 10 };
+      }
       const enabled = step.tenths > 0;
       if (
         toRateTenths(pool.maxPerMin) === step.tenths &&

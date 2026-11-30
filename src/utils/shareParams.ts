@@ -9,6 +9,7 @@ import {
   PARAM_LIMITS,
   SECONDARY_FUEL_OPTIONS,
 } from "./constants";
+import { toFeedTenths } from "./poolFeedSplit";
 
 const SHARE_PARAM_KEY = "p";
 const BASE52_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -611,6 +612,22 @@ const LAYOUT_FIELDS = [
     max: 65535,
     optional: true,
   }),
+  // 旧试验偏好的兼容槽位，仍只追加在既有布局之后，不解释为锁定。
+  ...Array.from({ length: POOL_SLOTS }, (_, i) =>
+    createBooleanField({
+      key: `pool${i + 1}PreferUse`,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
+  // 锁定是独立可选约束，不能把旧偏好位升级成硬锁定。
+  ...Array.from({ length: POOL_SLOTS }, (_, i) =>
+    createBooleanField({
+      key: `pool${i + 1}LockFeedRate`,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
 ];
 
 export interface ShareParams {
@@ -783,6 +800,9 @@ export function encodeShareParams(params: ShareParams | null): string | null {
     flat[`widePool${idx}RateLow`] = bytes.getUint32(4);
     flat[`widePool${idx}Limit`] = limit;
     flat[`pool${idx}Enabled`] = slot ? slot.enabled !== false : false;
+    flat[`pool${idx}PreferUse`] = slot?.preferUse === true ? true : undefined;
+    flat[`pool${idx}LockFeedRate`] =
+      slot?.lockFeedRate === true ? true : undefined;
   }
 
   // 手动常驻行
@@ -884,13 +904,17 @@ export function decodeShareParams(value: unknown): ShareParams | null {
       const rate = Number(decoded[`pool${i}Rate`]) || 0;
       const limit = clampPoolDeviceLimit(decoded[`pool${i}Limit`]);
       const enabled = decoded[`pool${i}Enabled`] !== false;
+      const locked = decoded[`pool${i}LockFeedRate`] === true;
+      const originalRate = decoded._wideConfig === true ? rate : rate / 10;
       if (typeof fuel === "string" && rate > 0) {
         pools.push({
           id: `pool_${i}`,
           fuelId: fuel,
           enabled,
           deviceLimit: limit,
-          maxPerMin: decoded._wideConfig === true ? rate : rate / 10,
+          maxPerMin: locked ? toFeedTenths(originalRate) / 10 : originalRate,
+          preferUse: decoded[`pool${i}PreferUse`] === true,
+          lockFeedRate: locked,
         });
       }
     }
@@ -901,6 +925,8 @@ export function decodeShareParams(value: unknown): ShareParams | null {
     delete decoded[`pool${i}Rate`];
     delete decoded[`pool${i}Limit`];
     delete decoded[`pool${i}Enabled`];
+    delete decoded[`pool${i}PreferUse`];
+    delete decoded[`pool${i}LockFeedRate`];
   }
   delete decoded._hasPools;
 

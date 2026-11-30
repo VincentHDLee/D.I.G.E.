@@ -32,6 +32,10 @@ import {
 import { buildGridCode } from "./utils/gridCode";
 import { findAdjustTargetPool } from "./utils/poolAdjustChain";
 import {
+  choosePreferredSolution,
+  hasPreferredPoolIntent,
+} from "./utils/poolPreference";
+import {
   createProfileId,
   getActiveProfile,
   loadProfilesStorage,
@@ -136,6 +140,7 @@ function AppContent({
     useState<MatrixSelection | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const selectedIndexRef = useRef(0);
+  const autoPreferredRef = useRef(false);
   const paramsVersionRef = useRef(0);
   const currentParamsRef = useRef(params);
   if (currentParamsRef.current !== params) {
@@ -186,6 +191,7 @@ function AppContent({
   );
 
   const handleSelectSolution = useCallback((index: number) => {
+    autoPreferredRef.current = false;
     selectedIndexRef.current = index;
     setSelectedIndex(index);
   }, []);
@@ -222,6 +228,12 @@ function AppContent({
       setShowError(false);
 
       const calcParams = overrideParams || params;
+      autoPreferredRef.current = hasPreferredPoolIntent(calcParams);
+      if (overrideParams) {
+        // 锁定开关携带完整最新配置；不能等着 React 下一轮 state 才开始计算。
+        currentParamsRef.current = calcParams;
+        paramsVersionRef.current += 1;
+      }
 
       // 第 8 步：先结束旧 promise（SolveCancelledError），再 terminate 旧 worker
       solveRunRef.current?.cancel();
@@ -240,8 +252,15 @@ function AppContent({
         const requestedParamsVersion = paramsVersionRef.current;
         let hasShownFirst = false;
         const present = (view: ProgressiveRunSnapshot, isFirst: boolean) => {
-          selectedIndexRef.current = view.selectedIndex;
-          setSelectedIndex(view.selectedIndex);
+          const preferred = autoPreferredRef.current
+            ? choosePreferredSolution(calcParams, view.solutions)
+            : undefined;
+          const preferredIndex = preferred
+            ? view.solutions.indexOf(preferred)
+            : -1;
+          selectedIndexRef.current =
+            preferredIndex >= 0 ? preferredIndex : view.selectedIndex;
+          setSelectedIndex(selectedIndexRef.current);
           setSolutions(view.solutions);
           setMatrix(view.matrix);
           setDefaultSelection(view.defaultSelection);
@@ -795,6 +814,11 @@ function AppContent({
       <div className="flex-1 flex overflow-hidden">
         <Sidebar
           params={params}
+          solution={solutions[selectedIndex]}
+          calculating={isLoading}
+          onLockFeedChange={(nextParams) => {
+            void runCalculation(nextParams);
+          }}
           setParams={setParamsWithDirty}
           collapsed={sidebarCollapsed}
           onClose={() => setSidebarCollapsed(true)}
