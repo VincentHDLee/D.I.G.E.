@@ -50,11 +50,9 @@ export default function ChartSection({
   const [displayMode, setDisplayMode] = useState<ChartDisplayMode>("cycle");
   const [windowSeconds, setWindowSeconds] =
     useState<ChartTimeWindowSeconds>(600);
-  const [windowExpanded, setWindowExpanded] = useState(false);
   const chartHeaderRef = useRef<HTMLDivElement>(null);
   const chartControlsRef = useRef<HTMLDivElement>(null);
   const chartDescRef = useRef<HTMLDivElement>(null);
-  const windowToggleRef = useRef<HTMLButtonElement>(null);
   const [showChartDataDesc, setShowChartDataDesc] = useState(true);
 
   useEffect(() => {
@@ -78,12 +76,10 @@ export default function ChartSection({
 
   const selectMode = (mode: ChartDisplayMode) => {
     setDisplayMode(mode);
-    setWindowExpanded(false);
   };
   const selectWindow = (seconds: ChartTimeWindowSeconds) => {
+    setDisplayMode("time");
     setWindowSeconds(seconds);
-    setWindowExpanded(false);
-    windowToggleRef.current?.focus();
   };
 
   return (
@@ -134,21 +130,6 @@ export default function ChartSection({
             </button>
           </fieldset>
 
-          {displayMode === "time" ? (
-            <button
-              ref={windowToggleRef}
-              type="button"
-              className={`${CONTROL_BUTTON} ${INACTIVE_BUTTON}`}
-              aria-expanded={windowExpanded}
-              aria-controls="chart-window-choices"
-              aria-label={`${t("chartTimeWindow")} ${t(WINDOW_LABEL_KEYS[windowSeconds])}`}
-              title={t("chartTiledHint")}
-              onClick={() => setWindowExpanded((expanded) => !expanded)}
-            >
-              {t(WINDOW_LABEL_KEYS[windowSeconds])} ▾
-            </button>
-          ) : null}
-
           <button
             type="button"
             role="switch"
@@ -194,18 +175,11 @@ export default function ChartSection({
         </div>
       </div>
 
-      {displayMode === "time" && windowExpanded ? (
+      {
         <fieldset
           id="chart-window-choices"
           className="mb-2 flex flex-wrap gap-1 border-0 p-0"
           aria-label={t("chartTimeWindow")}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setWindowExpanded(false);
-              windowToggleRef.current?.focus();
-            }
-          }}
         >
           <legend className="sr-only">{t("chartTimeWindow")}</legend>
           {CHART_TIME_WINDOWS.map((seconds) => (
@@ -217,12 +191,18 @@ export default function ChartSection({
               }`}
               aria-pressed={seconds === windowSeconds}
               onClick={() => selectWindow(seconds)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  selectWindow(seconds);
+                }
+              }}
             >
               {t(WINDOW_LABEL_KEYS[seconds])}
             </button>
           ))}
         </fieldset>
-      ) : null}
+      }
 
       <SolutionChart
         poolSegments={poolSegments}

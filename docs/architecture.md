@@ -211,7 +211,7 @@ App.tsx
 
 ### 图表周期 / 时间窗口
 
-- `SolutionList/ChartSection.tsx` 只持有当前会话的显示模式、时间窗口及拉条展开状态。默认周期显示；选时间显示后才可展开 10min / 30min / 2h / 12h / 1day / 7days 六档，选择后自动收起，不写分享码，也不新增 localStorage。
+- `SolutionList/ChartSection.tsx` 持有当前会话的显示模式和时间窗口。六个时间窗口（10min / 30min / 2h / 12h / 1day / 7days）始终显示，点击档位直接选中并进入时间显示；周期/时间切换不再隐藏它们，保留上次窗口选择与键盘激活。只作用于当前视图，不写分享码，也不新增 localStorage，不发起新计算。
 - `SolutionChart.tsx` 先按原来方式获取四类日志并重采样，再调用 **纯函数** `src/utils/chartWindow.ts`（没有新依赖、不依赖 React / DOM）。周期档覆盖 **-0.5P → 1.5P**；时间档覆盖 **0 → W**。
 - 转换后，真实秒数 = `timeOffsetSeconds + 点下标 × secondsPerPoint`。缩放 / 拖动仍按点下标工作，周期窗口的负时间仅用于刻度、tooltip 和池曲线取样。`poolWattAt` 使用正模 `((t % cycle) + cycle) % cycle`，不再受 JS 负余数符号影响。
 - 每个系列最多 **1000** 点，不把整个 7 天按周期实体复制。电量取桶内最低观察值，功率与池功率取离散样本均值，燃烧序列保留桶内有燃烧的信号。窗口是**稳态周期平铺 / 聚合近似**，不是逐时游戏回放；周期未知（P=0）与单点日志走保护回落，不虚构未知周期。
