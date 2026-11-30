@@ -52,6 +52,6 @@
 - 依赖在锁定版本的范围内同步；本机离线缓存缺元数据时，使用官方 npm registry 补齐，再通过主工作树离线 frozen-lockfile 安装一致检查。没有擅自升级 PNPM/package.json 中的其它工具声明。
 - fork 与上游 PR 的 TypeScript、完整 lint 与 `pnpm build` 全部通过；真实现代 Web/PWA 构建仍有效，没有执行 Capacitor、Gradle、SDK 或 APK 步骤。
 - 本次未重新构建或启停容器，Docker 文件按原样保留，所以不把 Web 构建通过夸大为重新验证了容器部署。原先的前端开发源码主工作树未因整理 PR 切换分支。
-- 两边按分支本地收口，未 push、未请求原上游合并、未变更原上游历史。fork 与 PR 的本地提交内容分别以各自 Git 日志为准；fork/upstream-pr 远程状态没有被本工作修改。
+- 两边已分别本地提交：fork 的 `5c4d6af chore(web): remove Android packaging`，以及本地 `upstream-pr` 的 `7742382 chore: scope upstream PR to web delivery`。均未 push、未请求原上游合并、未变更原上游历史。`fork/upstream-pr` 远程跟踪引用仍保持 `7fcfffc`。独立工作树保留供审查，不影响 fork 当前前端开发和 Docker 使用。
 
 原始检查日志：`D:\SoftwareDevelopCase\.tmp-recovery\upstream-review\docker-android-cleanup-validation.log`。

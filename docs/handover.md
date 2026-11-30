@@ -338,4 +338,4 @@ pnpm build                                          # 产物 dist/
 - 通用 Web/Nginx 配置与正常 Web 功能不混作容器专用文件或原生打包代码；不把 fork 文档或后期新功能导入 PR 分支。
 - 两个工作树的 TypeScript、lint 与生产 Web 构建全部通过，依赖与锁文件已同步。旧 Web 依赖缺离线元数据时已使用官方 registry 补齐，当前 fork 的 frozen-lockfile 离线安装核验也通过。
 
-没有为此次清理额外启停 Docker 容器，不能仅凭网页构建声称重新验证了容器服务。两边分别本地提交，未推送到远程 fork 或原上游；远程 fork/upstream-pr 仍保持既有提交。相关清理说明见[任务书](dev-history/2026-11-30_Web部署_Android清理与Docker分支边界.md)，执行日志保存在 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-review\docker-android-cleanup-validation.log`。
+没有为此次清理额外启停 Docker 容器，不能仅凭网页构建声称重新验证了容器服务。fork 的 `5c4d6af` 与本地 `upstream-pr` 的 `7742382`，分别本地提交，未推送到远程 fork 或原上游；远程 fork/upstream-pr 仍为 `7fcfffc`，未被推送。相关清理说明见[任务书](dev-history/2026-11-30_Web部署_Android清理与Docker分支边界.md)，执行日志保存在 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-review\docker-android-cleanup-validation.log`。
