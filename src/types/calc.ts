@@ -72,6 +72,10 @@ export interface OscPoolConfig {
   fuelId: string;
   /** 开关：关闭只是不参与计算，不清空配置 */
   enabled?: boolean;
+  /** 旧试验偏好位，仅兼容已保存参数；不由此推断锁定。 */
+  preferUse?: boolean;
+  /** true 时实际投料必须匹配当前用户输入，后台不得调档或停用后冒称满足。 */
+  lockFeedRate?: boolean;
   /** 该池可用的设备容量上限（二分器 3、三分器 5、取货口 1、存货口 1~2、热能池 1） */
   deviceLimit: number;
   /** 投料量上限（个/分钟）；满速带 + 余量由程序折算 */
@@ -153,6 +157,10 @@ export interface OscillatingBranch {
 
 /** 计算器 solve() 返回的单条方案 */
 export interface SolutionResult {
+  /** 实际参与求解的参数，供调整后的图表、蓝图与分享共用 */
+  effectiveParams?: CalcParams;
+  /** 池与系统支路已完成同周期仿真 */
+  poolSimulated?: boolean;
   baseConfig: { totalPower: number; generators: number; belts: number };
   baseFuel: Fuel;
   oscillating: OscillatingBranch[] | null;

@@ -1171,6 +1171,7 @@ export class FactoryDesigner {
         deviceCost: rated.deviceCost,
         deviceLimit,
       });
+      if (!rated.feasible) continue;
       this.poolPower += rated.watt;
       this.poolDeviceCost += rated.deviceCost;
       const cycle =

@@ -203,6 +203,7 @@ export default function SolutionList({
   const hasSolutions = Boolean(solutions && solutions.length > 0);
   const selectedSolution = hasSolutions ? solutions[selectedIndex] : undefined;
   const preferred = solutions[0] ?? null;
+  const displayParams = selectedSolution?.effectiveParams ?? params;
   const selection =
     (matrix && selectedSolution
       ? findSelectionForSolution(matrix, selectedSolution)
@@ -218,10 +219,10 @@ export default function SolutionList({
   const poolSegments = useMemo(
     () =>
       buildPoolSegments({
-        oscPools: params.oscPools,
-        fuelOverrides: params.fuelOverrides,
+        oscPools: displayParams.oscPools,
+        fuelOverrides: displayParams.fuelOverrides,
       }),
-    [params.oscPools, params.fuelOverrides],
+    [displayParams.oscPools, displayParams.fuelOverrides],
   );
 
   const handleSelectCell = (
@@ -319,7 +320,7 @@ export default function SolutionList({
                 <div className="flex-1 min-w-0 min-h-[190px]">
                   <DecisionMatrixDashboard
                     solution={selectedSolution}
-                    params={params}
+                    params={displayParams}
                     selection={selection}
                     profile={profile}
                   />
@@ -440,7 +441,10 @@ export default function SolutionList({
                 expandLabel={t("expandSection")}
                 collapseLabel={t("collapseSection")}
               >
-                <SolutionDiagram solution={selectedSolution} params={params} />
+                <SolutionDiagram
+                  solution={selectedSolution}
+                  params={displayParams}
+                />
               </CollapsibleSection>
             </div>
           </>

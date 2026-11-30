@@ -1,16 +1,75 @@
-# v1.12.1.0 维护交接
+# D.I.G.E. 本地维护与 upstream 交接
 
-应用规范版本：**v1.12.1.0**（用户明确指定的四位发布标记；游戏 1.7 口径）
-已验收开发轮次：v1.12.0.2｜验收日期：2026-11-28｜[版本规则](dev-history/VERSIONING.md)
-当前阶段：**v1.12.1.0 已验收、已发布并更新 PR #18**。fork `main` 在 `aa61d7a`，quality 通过，演示站已核实 v1.12.1.0；上游分支在 `7fcfffc`，[PR #18](https://github.com/djkcyl/D.I.G.E./pull/18) 已刷新说明，等待上游 workflow / 评审，不冒称已合并。后续待办以第九节为准。代码基线 `f423084`。上一轮 v1.12.0.1 已验收并推送，过程见[任务文档](dev-history/2026-11-27_CI修复与池调整语义固化方案.md)。
+> 本文件是**当前开发总文档**：先交代代码来源、可确认的 upstream 修复和双方差异，再保留原有技术说明。历史发布记录不是当前分支已经发布的承诺。
 
-本文给后续维护者：产品与代码现状、关键接口、设计取舍与已知坑。
+应用标记仍为 **dige@1.12.1.0**；内部功能轮次为 **v1.12.1.2**，不等同已经发布的新版本。[版本规则](dev-history/VERSIONING.md)。本次只做文档整合，不进行产品代码修改，也不表示恢复此前由用户暂停的自动开发。
 
+## 当前快照与代码来源
+
+| 项 | 本文统一口径 |
+| --- | --- |
+| 核验的 upstream | [v1.12.1](https://github.com/djkcyl/D.I.G.E./releases/tag/v1.12.1)，`21c2a0a1f1b98ebe5f494ee8cff756c40d770f79`，即本地 tag `upstream-v1.12.1` |
+| upstream 功能整合 | [PR #19](https://github.com/djkcyl/D.I.G.E./pull/19)，`ce8c9e11c9e522c4c68c98a995c7503826b073c5` |
+| upstream 发布与修复 | [PR #20](https://github.com/djkcyl/D.I.G.E./pull/20)，`21c2a0a`；包含 `03b565f` 的移动端/PWA/诊断完善和 `e53c271` 的依赖修复 |
+| 本地分支 / 合入 | `integrate/upstream-v1.12.1` / `2d40e80` |
+| 本地后续功能 | `c2003f0`：有界渐进出解及客户端生命周期 |
+| 已核对的后续验收节点 | `3e48cbc`：生产 PWA 的已缓存离线重开与实际 Worker 计算；临时预览已关闭 |
+| 本次文档工作 | 对 upstream 修复、后续本地实现与过时说明统一校准；不再另起一个同样内容的报告替代本文 |
+| 分支边界 | **未推送、未发布新的 PR 或版本，没有把 `fork/upstream-pr` 当作已经更新的目标** |
+
+历史关系：`#18` 是 CLOSED，不是直接的 MERGED，不能写成“完全拒绝”，也不能写成“正常合并”。相关改进通过 #19 与 #20 进入上游。原始 `main=e1c4d38` 和合并前的 `a7a60e2` 保留作回看锚点。
+
+## upstream 中能够由代码确认的修复
+
+以下按实际提交和当前函数核对，而不是将 release 标题中的“fix”一概算作上游原创。部分修改本身吸收了我方此前的贡献，已尽可能标出所在提交。
+
+| 问题与修复性质 | 实际代码证据 | 本地处理与边界 |
+| --- | --- | --- |
+| **分享精度和高位位域错误**：让投料值只剩十分位、常驻数量受较窄槽位限制；新增高位字段时 `1 << bits` 不适合 32 位上限计算 | `d4e24dc` 将 `maxValueFromBits` 改为 `2 ** bits - 1`，增加 `_wideConfig`；[`shareParams.ts`](../src/utils/shareParams.ts#L548-L614) 中追加 Float64 two-word 投料、53 位池设备和常驻计数扩展 | 保留仅追加的扩展及旧字段兼容读取：`maxWasteWide` 超过 1200 时恢复大值；默认旧槽仍对应 `maxWaste=1000、minBatteryPercent=5、maxBranches=4`。传递精度不等于已经支持任意非 0.1 求解精度 |
+| **调整后仍拿旧输入解释结果** | 决策盘、热能池、图表和蓝图使用 `effectiveParams` 优先于原始输入，参见 [`SolutionList.tsx`](../src/components/solution/SolutionList.tsx#L204-L210) | 延续实际调整参数；`wasteRelax` 只影响冗余上限，不随意重置池投料。池图应读取结果中的参数/分段，不再对原始输入重复计算同一结果 |
+| **投料边界、计划过长与调整链异常隐匿** | upstream 的 `2f0a269` 限幅以及 `67c794c` 的规划/仿真融合保留已有满速带与有限步长；`03b565f` 在 App 将 `payload.poolAdjust?.error` 交给 `diagnoseNoSolution` | 保留原首解即停、8 秒共享边界和 `initial + 最多17步 = 18` 的上限。异常可以与真实无解区分；有限调整不等于跨全部档位的全局最优 |
+| **PWA 定时检查依赖错误的调用入口** | [`pwa.ts`](../src/pwa.ts#L23-L30)：从固定间隔调用 `updateSW(false)` 改为在 `onRegisteredSW` 取得实际 `registration` 后调 `registration.update()`，离线时跳过，失败保留告警 | 保留明确注册链路 [`main.tsx`](../src/main.tsx#L7-L34) → `initPWA()`。本地已实际确认 active/controlled，不把“定时检查正确”扩大为正式版本升级已完成 |
+| **WebP 燃料图片没有进入离线预缓存** | [`vite.config.ts`](../vite.config.ts#L83-L90) 的 Workbox `globPatterns` 增加 `webp` | 预缓存保留 `js/css/html/ico/png/webp/svg/woff2/json`；这是缓存覆盖修复，不只是增加功能 |
+| **决策盘遮挡分享弹窗及不必要的背景阻断** | `03b565f` 将旧的 `z-[60]`、全屏遮罩/背景模糊换为 `z-40` 的不全屏浮盘，增加拖动/居中和共用尺寸边界 | [`DecisionMatrixModal.tsx`](../src/components/solution/SudokuDecisionMatrix/DecisionMatrixModal.tsx) 保留此修复，并使用共用 `useDraggablePanel`。触碰/收回/关闭仍按既有语义；这是实际的层级可用性修复 |
+| **构建处理路径的依赖安全风险** | `e53c271` 更新 React Vite plugin、`vite-plugin-pwa`、Workbox，并增加 Babel、brace-expansion、browserslist、minimatch、picomatch、postcss、source-map-js 的定点 overrides | 采用修复后的依赖且保留本项目的 Capacitor、本地工具和 `dige@1.12.1.0`，参见[package.json](../package.json)。后续合并审计为 **1 low、4 moderate，0 high、0 critical**，不是“所有风险清零” |
+
+另有 upstream 原有的 `workerRef.current` 身份/清理保护，持续保留。**不把它无依据归入 `03b565f` 新修复，也不把我方后来的渐进协议扩展冒充 upstream 已经具备。** 当前 `workerRef` 检查是后续完整生命周期的重要基础，而不是这期总结的优化重点。
+
+## 哪些不能简单归为 upstream 修 bug
+
+- **游戏 1.7 燃料、热能池、多存档、3×3 决策盘和主题扩展**是功能/结构调整；只有其具体错误才归修复。
+- **完整联合事件仿真 / 有理数周期**是另一种实现与采样路径。当前保留了本地完整 `precise*`、池段和负相位窗口，**没有把上游的完整状态机和本地另一条仿真路径混用**。它是否整体替换以及游戏时序差异，仍需专项核对。
+- **跨池、跨分支总设备按 48 扣减**不是已经无争议的修复。`5965W / wulingHigh 池 0.5/分 / 100 kJ` 的既有核验中，上游同参数直接求解为 0；如果把池约 21 台设备后的总量仅给分支 27，会排掉本地已有候选。分支阈值扩大时本地可得到低电量候选。**候选消失本身不能证明哪一方的物理规则正确**，需要游戏结构/电量证据。
+- **本地保留分池预算增强**：先扣各池满速带、`remaining > 0` 才匹配余量分支，最后复核单池设备费用；不能把普通的缺省 `deviceLimit → 48` 解释为重新把整条生产线所有设备强行压进全局 48。详见[整合差异与实测](dev-history/2026-11-30_upstream_v1.12.1_代码整合与差异核验.md)。
+- **站点、canonical、Docker、本机端口、部署头、Capacitor 和本 fork 文档**是部署/维护约定。没有机械采用 upstream 的 `public/_headers`、`public/_redirects` 删除选择；也没有把上游 `dige.aunly.cn` 覆盖本地的 `https://dige-2st.pages.dev`。
+
+## 本地后续实现与已验证事项（简表）
+
+- `c2003f0` 在既有共享预算及池调整链之上增加了可选渐进消息：**首解 → 有限增量 → 明确结束**。总尝试最多 18（已包含原链）；无并发搜索池，没有承诺 8 秒精确墙钟中断或全场景最优。
+- 已验证 legacy 单次结果、真实首解和增量、取消、空解、预算停止、用户格位选择和输入版本；固定参数中曾得到 **1 → 7 个有效解**的受限扩展。用户选中的格位置不因排序变化而丢失，同格内容仍可变得更优。[渐进实现与证据](dev-history/2026-11-29_v1.12.1.2_有界渐进式出解方案.md)。
+- 保留周期 / 时间显示、原始日志、负相位、缩放和现有矩阵排序/死格。**按用户否决，取点拟合、全周期/额外区间均值替换已经撤销**。
+- 已实际模拟触控验证拖动、外点不关窗和窄视口关闭按钮；它们不是手机实机验证。[选格与触控记录](dev-history/2026-11-30_v1.12.1.2_渐进选择与取消补充验收.md)。
+- 曾用实际 `serviceWorker.active`、缓存 Worker 文件及真实 `ERR_INTERNET_DISCONNECTED`，验证生产页面在缓存后离线导航并计算。这是**已缓存离线可用**，尚未覆盖首次无网安装或正式升级提示。临时本机预览已经停止。[离线验证](dev-history/2026-11-30_v1.12.1.2_离线重开补充验收.md)。
+
+### 本轮界面模块状态
+
+- 时间选择已完成实现与桌面浏览器验证：六档始终可见、点档位即进入时间显示，切回周期后仍保留；键盘操作和窄屏换行都不会增加求解请求。外部 `time-buttons-evidence.json` / `time-buttons-320.png`。它不是真机验收。
+- 自定义池偏好模块另在验证：用户可选“优先使用”，默认不改变既有选择；对确实保留池的结果说明代价，不伪造全周期覆盖或强制可用。
+
+## 当前验证基线和真正剩余事项
+
+此前 `v1.12.1.0` 的发布验收、`PR #18` 待审状态是历史记录，不能覆盖现在的 CLOSED 状态或本地未发布分支。
+
+- 对当前功能实现：12 个自测脚本、15 个 TypeScript 文件 **109/109（27 suites）**，类型、lint、语言同步和生产构建已通过。这个数值对应后来的功能提交，**不能覆盖早期合并报告只能记 102/102 的时间顺序**。
+- 本次正文整合时重新执行了 `pnpm run i18n translate`：**8 种语言，各 336 keys**，全部同步。现有文档残留的 **337 keys** 应改为 **336**；无需改变任何 locale。
+- 完整联合事件仿真、跨分支总设备预算的物理含义、任意非 0.1 投料的求解精度仍待专项处理。旧兼容降档路径的最高 400 次尝试不是当前生产 worker 主路，若重启须先补共享预算。
+- **真实手机操作/性能、真机 PWA 安装与离线、实际游戏功率和电池曲线对照，尚未完成。** 临时本机浏览器的离线能力、桌面触控和自动回归均不能代替这些验收。后续恢复时应先补齐实际验收证据，而不是继续扩展搜索算法。
+- 已在本机查看 PATH、工具目录和 Android 环境变量，尚未找到可用的 ADB 接入；Remote Harness 主机列表为空。有 Capacitor 配置，但没有本地 `android/app/src/main/AndroidManifest.xml` 可直接用于真机构建核验。**这只能说明当前接入路径还没有就绪，不代表手机本身不存在；也没有生成 Android 包。**
 ## 一、仓库状态
 
 | 项 | 值 |
 | --- | --- |
-| 上游仓库 | `https://github.com/djkcyl/D.I.G.E.`（基线 `2b454a5`，游戏 1.5 之前的口径） |
+| 上游仓库 | `https://github.com/djkcyl/D.I.G.E.`。早期 fork 共源基础 `2b454a5`（游戏 1.5 之前）；本次对接的发布为 v1.12.1 / `21c2a0a`，不再将旧共源基线写成最新 upstream 状态 |
 | 本项目 | `https://github.com/VincentHDLee/D.I.G.E.` |
 | `package.json` | `dige@1.12.1.0` |
 | 演示站 | Cloudflare Pages 静态部署，构建命令 `pnpm build`，产物 `dist` |
@@ -117,8 +176,9 @@ Sidebar 精简参数
 
 `src/utils/shareParams.ts`
 
-- 编解码后强制 `maxWaste=1000` / `minBatteryPercent=5` / `maxBranches=4`。
-- 字段顺序与 bit 宽度**不可改**，只能末尾追加可选字段（`phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion`）。
+- 旧槽仍恢复 `minBatteryPercent=5` / `maxBranches=4` / `maxWaste=1000`；只有尾部 `maxWasteWide > 1200` 时，才覆盖冗余上限为较大的值，不能把后者概括成“固定限制为 1000”。
+- `_wideConfig` 按 optional 标记触发额外精度数据：Float64 two-word 池投料、53 位池设备字段和手动常驻行计数。旧字段格式不可改，扩展只在末尾追加；**poolRate 本身的分享精度保留，并不等于求解精度已解除整数十分位约束**。
+- 常规目标功率保留旧 15 bit 兼容槽，超出才走 `targetPowerWide`；`maxWasteWide` 是独立的 16 bit 尾部字段，不要混为一项。transport scope 与求解设备/投料归一化各自独立。
 - 燃料用**数组下标**编码：新燃料只能追加到 `FUELS` 末尾，`selftest-grid-code.mjs` 有硬断言。
 
 ### 常驻层
@@ -132,8 +192,10 @@ Sidebar 精简参数
 
 ## 六、测试与检查
 
+下面是长期保留的代表命令，不把示例文件数写成完整 CI 文件数。当前准确清单以[CI workflow](../.github/workflows/ci.yml)为准：注册 **15 个 `.test.ts` 文件**；当前功能基线的实测总数见本文件前部。早期档案的 44/44、82/82、102/102 对应各自阶段，不直接复用为当前通过数。
+
 ```bash
-pnpm run i18n translate                             # 8 语言同步（337 keys）
+pnpm run i18n translate                             # 8 语言同步（336 keys）
 pnpm run typecheck                                  # 两套 tsconfig 均 0 错
 pnpm run lint                                       # Biome 0 错
 pnpm exec tsx scripts/selftest-matrix-7665.mjs      # 7665W 九宫格回归
@@ -208,7 +270,7 @@ pnpm build                                          # 产物 dist/
 - [`README.md`](../README.md) — 功能概览、与上游差异、快速开始
 - [`docs/architecture.md`](architecture.md) — 模块与求解链路
 - [`docs/grid-code.md`](grid-code.md) — DIGE 电网码 B
-- [`docs/docker-apk.md`](docker-apk.md) — 容器与 APK
+- [`docs/docker.md`](docker.md) — Linux Web 构建与 Docker 开发
 - [`docs/pool-adjust-chain.md`](pool-adjust-chain.md) — 固定冗余档、升降档、预检与 UI 语义
 - [`docs/dev-workflow.md`](dev-workflow.md) — fork `main` 开发 → 过滤 `docs/` 生成 `upstream-pr` → 上游 PR 的流程
 - [`dev-history/VERSIONING.md`](dev-history/VERSIONING.md) — 开发文档日期、四位版本及升级规则
@@ -218,7 +280,7 @@ pnpm build                                          # 产物 dist/
 
 - 侧栏 `OscillationPoolField` 管理 `params.oscPools[]`（`fuelId` / `enabled` / `deviceLimit` / `maxPerMin`）。
 - 求解器构造时把每个池拆成「满速带 + 余量震荡」：`oscBudget.poolPowerForRate()`。满速带每满 1.5 个/分（源矿 7.5）一台，结构为取货口 + 3 分器串联 + 热能池，**不放存货口**；余量按 `2^a·3^b` 吸附成一条震荡支路。
-- 池功率从 `targetPower` 里扣除，`deviceBudget = 48 − 池设备占用` 留给系统震荡；分支枚举与排序都受该预算约束。
+- 池功率从原始目标里扣除；每个池先判断满速带与零头余量，只有余量大于 0 才继续寻找分支，最后复核单池设备费用。不能仍用 `48 − 池设备占用` 直接约束所有系统分支；跨分支总量的游戏含义尚未确认。
 - 结果后处理：把池功率加回 `avgPower`/`powerLog`；纯常驻 + 池方案会按各池周期 LCM（封顶 600s）合成 `powerLog`/`batteryLog`，`poolPowerLog` 与 `powerLog` 同长同索引，图表按同一套重采样绘制。
 - 燃料 BOM 计入池消耗（`poolBandCount` / `poolOscRatePerMin`），「每天节省」按满带满载 + 余量震荡折算，池只贡献消耗不吞掉节省。
 - 分享码尾部可选组：`_hasPools` + 4×(燃料 5 / 投料量 10 / 设备 7 / 启用 2)，以及 `_hasBase` + 4×(燃料 5 / 台数 4)。
@@ -248,3 +310,54 @@ pnpm build                                          # 产物 dist/
 8. **第 1 项已完成本地验收**：提交 `d931a75`。`DiagnosisResult.inferredCause` 由已有参数 / 预检推断，用户先看可能原因再看主提示，随后可复制 `poolAdjust.error` 原文。8 个原文 / 标题 key 已补齐 8 语言（总 327 keys）；`failureDiagnose.test.ts` 8 组入 CI，全部 67 条单测通过。第 7 项保持未拍板，`requiredWaste=0` 不冒认零头原因。
 9. **本轮已验收（本地）**：六项代码已按「5 → 12 → 6 → 13 → 2 → 1」全提交。`46e3399` 去掉毛玻璃后，用户确认手机小窗全部预期实现；`1ddfd1e` 将状态文字改到第二行后，用户又确认观感可接受。自动测试 / lint / typecheck / 67 条单测 / build 全过。上游发布尚未做，仍只 commit、未 push、未动 PR。后续明确待办为第 4 项图表拨档（另开功能方案及 4 待决问题）、第 7 项选择 A/B/C、第 8 项多池相位实测、第 9 项联合调参细化；图表黄色池曲线还缺游戏内人工对照。第 3 项不做，第 10 项搁置，不是欠开发项。
 10. **取点拟合已被用户明确要求放弃并回退（2026-11-29）**：`d03f46c` 撤销全域均值，`8f4f5da` 撤销原有概览取点；未提交的区间均值及临时调试属性也全部丢弃。基础的周期 / 时间窗口、缩放、拖动、双指与精确值交互保留。实际浏览器数据中，2h 的时间档为 901 点，67 个电量点达到 100%；精确值为 601 点，104 个达到 100%。完整 **12 个自测脚本 + 75/75 单测 + 8 语言同步 + typecheck + lint + build** 通过。以上均为本地回退与自动验证，未更新应用 v1.12.1.0，也未推送或发布；不得继续按照已删除的均值待议开工。
+
+## 默认保留池意图与锁定投料：2026-11-30 返修待统一测试
+
+这是一个 Web 功能调整，不需要重新引入 Android 开发。上一独立时间选择模块已提交为 `109db1f`；本返修及此前试验的池偏好代码仍为工作树修改，未未经统一验证就提交、推送或发布。应用版本保持 `1.12.1.0`。
+
+### 本次已经写入的行为（不是已通过验收的声明）
+
+- 默认保留已启用且有效配置的用户自定义池，在已有真实合法候选中优先保留全部意图。原来的“优先使用”开关不再承担此职责，其他候选不删除，用户手动选格仍保留原优先权。
+- 新开关明确改成“锁定投料”。开启后，原始首轮与有限扩展都保持该池原十分位投料，不允许把改档、停池后的输出伪称锁定成功；未锁定时仍沿用既有有限调整。找到其它实际解不代表满足了锁定条件。
+- 状态和竖线按真实结果着色：不增投为绿、增加投料为黄、未保留指定池为红。继续显示原输入、实际投料、额定和真实池均值、溢电与低谷；均值不能替代完整覆盖，6400W 只是额定峰值而非恒定连续供给。
+- 分享协议保留旧的试验偏好位兼容，另在全部既有布局后追加每池独立可选锁定位；旧偏好不自动升级成锁定，缺失锁定位不引入硬约束。多池分别判断，不同时满足全部启用有效池时不能把任一匹配冒充符合整体意图。
+- 保持现有 FactoryDesigner 物理模型、矩阵、消息、手动选格与共享 8 秒/最多 18 次尝试边界；没有额外 worker 池、预算或搜索维度。
+
+### 实际开发与验证边界
+
+- “锁定投料”已按项目 CLI 从 UTF-8 模板同步八种语言，工具输出 8×346 keys 同步。语言写入属于开发，不等同类型检查、回归或实际前端验收。无头控制台的空返回没有被冒充成文件写入证明，最终从文件和 CLI 输出核实。
+- 对应回归文件已更新到新的默认意图、颜色比较、锁定边界、多池与分享兼容；**尚未运行更新后的完整回归、类型检查、lint、构建或实际浏览器/手机验证**，不能用旧通过数冒充本返修验收。
+- 当前停止这部分开发，等待用户决定是否统一安排测试。后续要先测试完整状态是否符合用户体验，再决定新的局部调整；不沿新近实现自动扩展其它功能或模型。
+- 2026-11-30 后续命名确认：界面按钮已改为 **“锁定投料上限”**，同一 i18n key 经项目 CLI 模板同步全部八语言，仍 346 keys。仅更改界面文案，未将既有的严格匹配具体档位改成单纯的允许低于上限的算法；若需要后者，必须另行讨论后开发。
+- 任务与现行接口说明：[返修任务书](dev-history/2026-11-30_v1.12.1.3_保留池意图与锁定投料返修.md)、[架构](architecture.md)、[池调整链](pool-adjust-chain.md)。旧的偏好试验截图与旧验证脚本不能当新功能验收证据。
+
+### 本次检查已闭环，真人观察与自动证据分开
+
+用户手动反馈：开关开启时，解都优先参与指定池，投料量不高于其输入，符合预期。该结论属于用户当前场景的实际观察，不扩大成任意配置下必有解或全局最优，也不能代替后续真实曲线和更多参数核对。
+
+2026-11-30 在用户对代码检查授权后，本返回的相关回归 **44/44（8 suites）** 通过，两个池调整/预检脚本通过；TypeScript、lint、八语言同步和生产构建均通过。首次 lint 仅有本次偏好实现与测试的格式/import 排序问题，安全整理后全仓 177 files 通过。生产 PWA 预缓存 **28 entries / 1557.90 KiB**。原始执行日志：`D:\SoftwareDevelopCase\.tmp-recovery\upstream-review\lock-feed-validation.log`。
+
+本次仅对关联模块闭环，不表示所有历史回归、所有输入组合和游戏真机均已重新验收。当前前端与锁定功能已在 `b30cea9` 本地提交，未推送、未公开发布；后续进一步开发由用户另行决定。Android 原生工程不属于本返修。
+
+## 纯 Web 构建入口与 Docker 分支边界（2026-11-30）
+
+### Android 构建已退出当前工作树
+
+原先并没有完整 Android 工程或 APK 产物，但仍有 Capacitor 配置、三项依赖、三个命令与未启用的 APK CI 模板。现已从 fork 工作树删除这些入口、更新声明与锁文件，并将旧 Docker/APK 指南改为 Linux Web 部署文档。没有启用 Android SDK 或重新创建原生工程。
+
+保留 PWA、网页分享和安全区布局。旧分享协议的 URL 回填只是网页兼容，不是 Android 打包入口或运行时依赖；没有因此添加 Capacitor 代码。
+
+### fork 与 upstream-pr 的 Docker 边界
+
+- 当前 fork 的 `Dockerfile`、`Dockerfile.dev`、两个 compose 与 `.devcontainer` 配置原样保留，已实际用 Git 对比确认无修改，继续用于个人 Docker 开发和 Linux Web 部署。
+- 本地 `upstream-pr` 在 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-pr-web-only` 检查与整理，没有切换主分支或打扰现有开发源码。其 Docker/容器 IDE 入口与 Android 入口一并移除；相对已核对上游 `21c2a0a` 的这些构建文件差异为空。
+- 通用 Web/Nginx 配置与正常 Web 功能不混作容器专用文件或原生打包代码；不把 fork 文档或后期新功能导入 PR 分支。
+- 两个工作树的 TypeScript、lint 与生产 Web 构建全部通过，依赖与锁文件已同步。旧 Web 依赖缺离线元数据时已使用官方 registry 补齐，当前 fork 的 frozen-lockfile 离线安装核验也通过。
+
+没有为此次清理额外启停 Docker 容器，不能仅凭网页构建声称重新验证了容器服务。fork 的 `5c4d6af` 与本地 `upstream-pr` 的 `7742382`，分别本地提交，未推送到远程 fork 或原上游；远程 fork/upstream-pr 仍为 `7fcfffc`，未被推送。相关清理说明见[任务书](dev-history/2026-11-30_Web部署_Android清理与Docker分支边界.md)，## 手机人工验收与中级待议：警告应靠近正在比较的方案
+
+用户已手动确认手机关键交互及本轮池偏好/锁定投料体验符合预期。此处认可的是实际界面和功能场景，不等同于任意游戏参数、电源建模或完整周期曲线都已验收。
+
+用户另外指出：决策盘在右侧比较/选方案时，红绿灯和投料表现仍在左侧配置栏，需要回头点开左栏才能确认该方案是否符合意图，分离感较强。**此项记为中级、待议**：只研究摘要应如何靠近当前决策（如决策盘附近或所选方案的短提示），保持左侧详细信息和同一数据口径，避免两处信号/候选不同。在方案与位置拍板之前不调整布局，也不另起一套计算。详见[红绿灯警告位置待议](dev-history/2026-11-30_红绿灯警告位置_待议.md)。
+
+执行日志保存在 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-review\docker-android-cleanup-validation.log`。

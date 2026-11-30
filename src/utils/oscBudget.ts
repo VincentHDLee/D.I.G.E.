@@ -407,6 +407,8 @@ export function bandPlanFor(
 }
 
 export interface PoolRatePower {
+  /** 单池预算与余量档位均可实际成立，不能只看满速带预算 */
+  feasible: boolean;
   /** 总功率：满速带 + 余量震荡 */
   watt: number;
   /** 满速带明细 */
@@ -450,30 +452,41 @@ export function poolPowerForRate(
   const generators = split.residentCount;
   const remainderPerMin = split.remainderPerMin;
   const bands = bandPlanFor(fuel, generators);
+  const deviceLimit = normalizeDeviceLimit(options.deviceLimit);
+  const remainingDeviceLimit = deviceLimit - bands.deviceCost;
 
   let remainderWatt = 0;
   let remainderDenominator: number | null = null;
   let remainderDeviceCost = 0;
   let remainderActualPerMin = 0;
-  if (remainderPerMin > 1e-9) {
+  if (remainderPerMin > 1e-9 && remainingDeviceLimit > 0) {
     const wished = perMinuteToWatt(fuel, remainderPerMin);
     // 第 1 步：零头向下取档，保证实际投料 belt/D ≤ 申请的零头（即总投料 ≤ maxPerMin）。
     // 申请量低于最低可用档时 matched 为 null，零头整体不放（不再向上凑档超额投料）。
+    // 先扣满速带预算，避免剩余 0 经 normalizeDeviceLimit 恢复为 48。
     const matched = matchDenominator(fuel, wished, {
       ...options,
+      deviceLimit: remainingDeviceLimit,
       mode: "down",
     });
     if (matched) {
-      remainderWatt = matched.watt;
-      remainderDenominator = matched.denominator;
-      remainderDeviceCost =
-        deviceCostOfDenominator(matched.denominator)?.total ?? 0;
-      remainderActualPerMin =
-        (options.beltPerMinute ?? BELT_ITEMS_PER_MINUTE) / matched.denominator;
+      const cost = deviceCostOfDenominator(matched.denominator)?.total ?? 0;
+      if (cost <= remainingDeviceLimit) {
+        remainderWatt = matched.watt;
+        remainderDenominator = matched.denominator;
+        remainderDeviceCost = cost;
+        remainderActualPerMin =
+          (options.beltPerMinute ?? BELT_ITEMS_PER_MINUTE) /
+          matched.denominator;
+      }
     }
   }
 
+  const deviceCost = bands.deviceCost + remainderDeviceCost;
   return {
+    feasible:
+      deviceCost <= deviceLimit &&
+      (remainderPerMin <= 1e-9 || remainderDenominator !== null),
     watt: bands.watt + remainderWatt,
     bands,
     remainderPerMin,
@@ -481,7 +494,7 @@ export function poolPowerForRate(
     remainderWatt,
     remainderDenominator,
     remainderDeviceCost,
-    deviceCost: bands.deviceCost + remainderDeviceCost,
+    deviceCost,
     maxPerMin: limit,
   };
 }

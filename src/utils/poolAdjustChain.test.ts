@@ -188,4 +188,25 @@ describe("solveWithPoolAdjustChain：只调零头、保留常驻带", () => {
     );
     assert.equal(res.trace.length, 16, "base 已足，initial + 15 次有限上调");
   });
+
+  it("wasteRelax 不改投料，方案保留实际调整参数", () => {
+    const cand = [
+      { id: "a", avgPower: 6200, waste: 200 },
+    ] as unknown as SolutionResult[];
+    const params = mkParams("valleyLow", 1.25, { maxWaste: 1000 });
+    const res = solveWithPoolAdjustChain(params, {
+      solve: () => ({ candidates: cand }),
+      precheck: (p, candidates) => ({
+        kept: p.maxWaste === 2000 ? candidates : [],
+        report: null,
+      }),
+      build: fakeBuild,
+      now: () => 0,
+    });
+    const solution = res.result.solutions[0];
+    assert.ok(solution);
+    assert.equal(solution.effectiveParams?.maxWaste, 2000);
+    assert.equal(solution.effectiveParams?.oscPools?.[0]?.maxPerMin, 1.25);
+    assert.strictEqual(solution.effectiveParams?.oscPools, params.oscPools);
+  });
 });
