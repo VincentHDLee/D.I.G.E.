@@ -181,3 +181,60 @@ test("锁定在分享中只保留自身语义，旧偏好不自动变成锁定",
   assert.equal(restored.oscPools?.[0]?.preferUse, true);
   assert.equal(restored.oscPools?.[0]?.lockFeedRate, false);
 });
+
+test("分享保留合法设备上限；仅锁定投料时使用十分位档位", () => {
+  for (const deviceLimit of [80, 130]) {
+    const params = request(true, 0.55);
+    const pool = params.oscPools?.[0];
+    assert.ok(pool);
+    params.oscPools = [{ ...pool, deviceLimit, preferUse: true }];
+
+    const token = encodeShareParams(params);
+    assert.ok(token);
+    const decoded = {
+      ...DEFAULT_PARAMS,
+      ...decodeShareParams(token),
+    } as CalcParams;
+    const restored = decoded.oscPools?.[0];
+    assert.equal(restored?.deviceLimit, deviceLimit);
+    assert.equal(restored?.maxPerMin, 0.6);
+    assert.equal(restored?.preferUse, true);
+    assert.equal(restored?.lockFeedRate, true);
+  }
+
+  const unlockedToken = encodeShareParams(request(false, 0.55));
+  assert.ok(unlockedToken);
+  assert.equal(
+    (
+      {
+        ...DEFAULT_PARAMS,
+        ...decodeShareParams(unlockedToken),
+      } as CalcParams
+    ).oscPools?.[0]?.maxPerMin,
+    0.55,
+  );
+});
+
+test("分享拒绝无效投料与设备上限，不归零后静默丢池", () => {
+  for (const rate of [Number.NaN, Number.POSITIVE_INFINITY, -0.5]) {
+    const params = request();
+    const pool = params.oscPools?.[0];
+    assert.ok(pool);
+    params.oscPools = [{ ...pool, maxPerMin: rate }];
+    assert.equal(encodeShareParams(params), null);
+  }
+
+  for (const deviceLimit of [
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    0,
+    -1,
+    1.5,
+  ]) {
+    const params = request();
+    const pool = params.oscPools?.[0];
+    assert.ok(pool);
+    params.oscPools = [{ ...pool, deviceLimit }];
+    assert.equal(encodeShareParams(params), null);
+  }
+});

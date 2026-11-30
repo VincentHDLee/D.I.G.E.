@@ -30,21 +30,6 @@ const TARGET_POWER_WIDE_BITS = 16;
 const POOL_SLOTS = GAME_CONFIG.share.poolSlots;
 const BASE_SLOTS = GAME_CONFIG.share.baseSlots;
 
-/**
- * 池设备上限规范化（与 oscBudget.normalizeDeviceLimit 同口径，这里内联以免循环依赖）：
- * 0 / 负数 / 空值 / NaN → 默认 48；其余取整后限制在 1..48（第 7 步）。
- */
-function clampPoolDeviceLimit(value: unknown): number {
-  const max = GAME_CONFIG.device.budget;
-  const n = Math.round(Number(value));
-  if (!Number.isFinite(n) || n <= 0) return max;
-  return Math.min(max, Math.max(1, n));
-}
-/** 求解的既有输入归一化，与分享中的 Float64 值保持分开：无效或非正投料按 0。 */
-function clampPoolRate(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
 const INPUT_SOURCE_BITS = 2;
 const MAX_BRANCHES_BITS = 3;
 const EXCLUDE_BELT_BITS = 2;
@@ -781,8 +766,8 @@ export function encodeShareParams(params: ShareParams | null): string | null {
     const slot = pools[i];
     const idx = i + 1;
     flat[`pool${idx}Fuel`] = slot?.fuelId ?? FUEL_OPTIONS[0].id;
-    const rate = clampPoolRate(slot?.maxPerMin);
-    const limit = clampPoolDeviceLimit(slot?.deviceLimit);
+    const rate = Number(slot?.maxPerMin ?? 0);
+    const limit = Number(slot?.deviceLimit ?? GAME_CONFIG.device.budget);
     if (
       !Number.isFinite(rate) ||
       rate < 0 ||
@@ -902,7 +887,8 @@ export function decodeShareParams(value: unknown): ShareParams | null {
     for (let i = 1; i <= POOL_SLOTS; i += 1) {
       const fuel = decoded[`pool${i}Fuel`];
       const rate = Number(decoded[`pool${i}Rate`]) || 0;
-      const limit = clampPoolDeviceLimit(decoded[`pool${i}Limit`]);
+      const limit =
+        Number(decoded[`pool${i}Limit`]) || GAME_CONFIG.device.budget;
       const enabled = decoded[`pool${i}Enabled`] !== false;
       const locked = decoded[`pool${i}LockFeedRate`] === true;
       const originalRate = decoded._wideConfig === true ? rate : rate / 10;
