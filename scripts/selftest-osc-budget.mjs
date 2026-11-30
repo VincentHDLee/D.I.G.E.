@@ -176,7 +176,7 @@ for (const [input, expected] of [
   assert.equal(r999.deviceLimit, 48, "step7: 999 → 48");
 }
 
-// 断言名：step7-share-params-roundtrip（分享链接编解码两侧都夹到 1..48）
+// 断言名：step7-share-params-roundtrip（分享保留上游合法原始值，非法值拒绝编码）
 {
   const mk = (deviceLimit) => ({
     ...DEFAULT_PARAMS,
@@ -191,12 +191,13 @@ for (const [input, expected] of [
     ],
   });
   for (const [input, expected] of [
-    [0, 48],
     [1, 1],
     [30, 30],
     [48, 48],
-    [99, 48],
-    [127, 48],
+    [80, 80],
+    [99, 99],
+    [127, 127],
+    [130, 130],
   ]) {
     const code = encodeShareParams(mk(input));
     assert.ok(code, `step7-share-params-roundtrip: encode(${input}) 非空`);
@@ -209,6 +210,15 @@ for (const [input, expected] of [
       decoded.oscPools[0].deviceLimit,
       expected,
       `step7-share-params-roundtrip: ${input} → ${expected}`,
+    );
+  }
+
+  // 求解器继续把默认排线预算归一化为 48；传输时不能把非法值静默替换成 48。
+  for (const input of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
+    assert.equal(
+      encodeShareParams(mk(input)),
+      null,
+      `step7-share-params-roundtrip: 非法设备上限应拒绝 (${String(input)})`,
     );
   }
 }
