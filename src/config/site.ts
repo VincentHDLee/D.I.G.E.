@@ -20,7 +20,7 @@ export const SITE_CONFIG = {
   qqGroupLocale: "zh",
   /** 视频教程（上游录制，功能有版本差） */
   tutorialUrl: "https://www.bilibili.com/video/BV1mjZwBaEXi",
-  /** 线上站点：分享链接在 localhost / Capacitor 下回落到这里 */
+  /** 线上站点：分享链接在本地页面或自定义部署环境下回落到这里 */
   canonicalOrigin: "https://dige-2st.pages.dev",
 } as const;
 

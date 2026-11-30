@@ -254,7 +254,7 @@ pnpm build                                          # 产物 dist/
 - [`README.md`](../README.md) — 功能概览、与上游差异、快速开始
 - [`docs/architecture.md`](architecture.md) — 模块与求解链路
 - [`docs/grid-code.md`](grid-code.md) — DIGE 电网码 B
-- [`docs/docker-apk.md`](docker-apk.md) — 容器与 APK
+- [`docs/docker.md`](docker.md) — Linux Web 构建与 Docker 开发
 - [`docs/pool-adjust-chain.md`](pool-adjust-chain.md) — 固定冗余档、升降档、预检与 UI 语义
 - [`docs/dev-workflow.md`](dev-workflow.md) — fork `main` 开发 → 过滤 `docs/` 生成 `upstream-pr` → 上游 PR 的流程
 - [`dev-history/VERSIONING.md`](dev-history/VERSIONING.md) — 开发文档日期、四位版本及升级规则
@@ -322,3 +322,20 @@ pnpm build                                          # 产物 dist/
 2026-11-30 在用户对代码检查授权后，本返回的相关回归 **44/44（8 suites）** 通过，两个池调整/预检脚本通过；TypeScript、lint、八语言同步和生产构建均通过。首次 lint 仅有本次偏好实现与测试的格式/import 排序问题，安全整理后全仓 177 files 通过。生产 PWA 预缓存 **28 entries / 1557.90 KiB**。原始执行日志：`D:\SoftwareDevelopCase\.tmp-recovery\upstream-review\lock-feed-validation.log`。
 
 本次仅对关联模块闭环，不表示所有历史回归、所有输入组合和游戏真机均已重新验收。当前前端与锁定功能已在 `b30cea9` 本地提交，未推送、未公开发布；后续进一步开发由用户另行决定。Android 原生工程不属于本返修。
+
+## 纯 Web 构建入口与 Docker 分支边界（2026-11-30）
+
+### Android 构建已退出当前工作树
+
+原先并没有完整 Android 工程或 APK 产物，但仍有 Capacitor 配置、三项依赖、三个命令与未启用的 APK CI 模板。现已从 fork 工作树删除这些入口、更新声明与锁文件，并将旧 Docker/APK 指南改为 Linux Web 部署文档。没有启用 Android SDK 或重新创建原生工程。
+
+保留 PWA、网页分享和安全区布局。旧分享协议的 URL 回填只是网页兼容，不是 Android 打包入口或运行时依赖；没有因此添加 Capacitor 代码。
+
+### fork 与 upstream-pr 的 Docker 边界
+
+- 当前 fork 的 `Dockerfile`、`Dockerfile.dev`、两个 compose 与 `.devcontainer` 配置原样保留，已实际用 Git 对比确认无修改，继续用于个人 Docker 开发和 Linux Web 部署。
+- 本地 `upstream-pr` 在 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-pr-web-only` 检查与整理，没有切换主分支或打扰现有开发源码。其 Docker/容器 IDE 入口与 Android 入口一并移除；相对已核对上游 `21c2a0a` 的这些构建文件差异为空。
+- 通用 Web/Nginx 配置与正常 Web 功能不混作容器专用文件或原生打包代码；不把 fork 文档或后期新功能导入 PR 分支。
+- 两个工作树的 TypeScript、lint 与生产 Web 构建全部通过，依赖与锁文件已同步。旧 Web 依赖缺离线元数据时已使用官方 registry 补齐，当前 fork 的 frozen-lockfile 离线安装核验也通过。
+
+没有为此次清理额外启停 Docker 容器，不能仅凭网页构建声称重新验证了容器服务。两边分别本地提交，未推送到远程 fork 或原上游；远程 fork/upstream-pr 仍保持既有提交。相关清理说明见[任务书](dev-history/2026-11-30_Web部署_Android清理与Docker分支边界.md)，执行日志保存在 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-review\docker-android-cleanup-validation.log`。

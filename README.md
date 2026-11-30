@@ -105,13 +105,12 @@ src/
     regionLimiter.ts     # 地区 × 燃料规则
     decisionMatrix.ts    # 3×3 分桶与 Pareto 排序
     endfieldBlueprint/   # 蓝图 PNG 导出（含精确图表）
-    *.test.ts            # 15 个 TS 回归（tsx --test，CI 执行）
+    *.test.ts            # TS 回归（tsx --test，CI 执行）
 scripts/
   i18n.ts                # 统一 i18n CLI（translate / prune / changelog）
   selftest-*.mjs         # 12 个脚本自测（CI 执行）
   lib/batterySim.mjs     # 自测共用的独立电池仿真
-  ci/                    # APK 构建工作流
-docs/                    # 仅本 fork 维护（不随 PR 提交上游）：架构、电网码、容器与 APK、池调整链语义、维护交接
+docs/                    # 仅本 fork 维护（不随 PR 提交上游）：架构、电网码、容器与 Linux Web 部署、池调整链语义、维护交接
   dev-history/           # 开发任务书 / 验收 / 待议清单（四位文档版本，见 VERSIONING.md）
 ```
 
