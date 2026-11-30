@@ -94,7 +94,7 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
       ├─ 满速带：每满 1.5 个/分（40s 电池）算 1 台满速热能池
       ├─ 余量：剩余投料量按 2^a·3^b 吸附成一条震荡支路
       ├─ poolPower / poolDeviceCost / poolSegments / poolFuelStats
-  → targetPower -= poolPower，deviceBudget = 48 − poolDeviceCost
+  → 剩余 target = originalTargetPower − poolPower；每个池分别校验满速带与余量支路的设备费用
   → solve() 结果里把池功率按「满带常量 + 余量方波」加回展示值
   → BOM / 燃料消耗表 / 流程图 / 周期图表
 ```
@@ -116,7 +116,7 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 | 关系 | 说明 |
 | --- | --- |
 | 目标功率 | `targetPower` 先减去池功率，求解器只算剩下的缺口 |
-| 设备预算 | `deviceBudget = 48 − 池占用`，系统震荡分支枚举与排序都受此约束 |
+| 设备预算 | 按**每个池自己的** `deviceLimit` 计算：先验证满速带，余量大于 0 才寻找零头支路，最后复核满速带 + 余量不超此池上限。缺省/非法上限归一为 48 是每池缺省，不是把所有系统分支合计强压进 `48 − poolDeviceCost`。跨池/跨分支总量的规则尚未获得游戏证据确认 |
 | 排序 | 分支候选先按设备占用、再按分流器数排序 |
 | 结果展示 | `avgPower` / `powerLog` / `poolPowerLog` 都会加回池功率；waste 口径不变 |
 | 拆分记录 | `solution.poolFeedSplit[]` 在全部候选的统一收口挂载：实际投料、单台满速、常驻台数、零头、设备占用 / 上限；无启用池则不写 |
@@ -133,7 +133,9 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 | `poolN Enabled` | 2 | 开关状态，关闭时保留配置 |
 | `_hasBase` + `baseN Fuel/Count` | 2 + 4×(5+4) | 手动常驻行 |
 
-老码不带这些位，解码时缺失即走默认。
+老码不带这些位，解码时缺失即走默认。当前还可在原布局末尾追加 `_wideConfig`：必要时用 `widePoolN RateHigh + widePoolN RateLow` 存 Float64 投料；`widePoolN Limit`、`wideBaseN Count` 为 53 位扩展，以上表中的 Legacy 字段用于兼容旧格式。另用 `maxWasteWide`（16 bit）恢复大于 1200 的冗余上限。
+
+因此需区分兼容默认值、分享精度和求解归一化：旧链接/默认仍使用原来的档位；真正解码后 `minBatteryPercent` / `maxBranches` 为固定兼容值 `5 / 4`，`maxWaste` 为 1000 或满足条件的宽值。任意设备字段可保存更大的值，不等于单池和分支运行时的约束随之放开；投料十分位精度与求解器仍有自己的归一化逻辑。
 
 ## 三之三、池预检后的有限调整链
 
@@ -149,7 +151,7 @@ base = max(1200, params.maxWaste)
 - 只在 `base < tier` 时尝试对应冗余档，不把放宽档和改变投料做笛卡尔积；不保证跨所有档位的全局最优。
 - 只调第一个活动池。原始候选为空、预检未剔光或预检因异常 fail-open 时不会进入。
 - 投料归一化到整数十分位，不截到 1.5/分；每满一台满速就多一条常驻带，零头继续震荡。升降档在当前满速带边界内有限尝试，计划最多 17 步（另加 initial），不让异常大输入生成长数组。
-- 降档 / 冗余放宽可套用参数，只标脏，不自动求解；升档仅提示成立条件。分享仍锁 `maxWaste = 1000`，本地 profile 透传保存。
+- 降档 / 冗余放宽可套用参数，只标脏，不自动求解；升档仅提示成立条件。兼容分享的旧槽为 `maxWaste = 1000`；大于 1200 时由 `maxWasteWide` 尾部字段保留。Profile 透传的是实际采用参数，不能把旧默认槽当成一律无法放宽的上限。
 
 完整触发条件、预检公式、CI 与历史接口边界见 [池预检调整链语义](pool-adjust-chain.md)。
 
@@ -228,7 +230,7 @@ App.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、337 keys 同步
+pnpm run i18n translate                                    # 8 语言、336 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
@@ -238,7 +240,7 @@ pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failu
 pnpm build
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 以及上述 10 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+全部 12 个 `scripts/selftest-*.mjs` 与 CI 注册的 **15 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 15 文件测试。当前功能基线已核验 **109/109（27 suites）**；历史档案里的 102/102 是合并当时结果。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 

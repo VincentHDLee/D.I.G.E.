@@ -1,6 +1,8 @@
 # D.I.G.E.
 
-D.I.G.E.（Dijiang Integrated Generator Efficiency）是《明日方舟：终末地》热能池发电方案计算器：给定目标功率，自动算出「几台满速 + 几路震荡分流 + 取货口/分流器怎么配」的最优组合，并逐秒仿真校验电池不被抽干。
+D.I.G.E.（Dijiang Integrated Generator Efficiency）是《明日方舟：终末地》热能池发电方案计算器：给定目标功率，在既定模型、约束与有限预算下搜索「几台满速 + 几路震荡分流 + 取货口/分流器怎么配」的方案，并逐秒仿真校验电池不被抽干。有限尝试与设备/模型规则共同决定结果边界，不承诺所有目标的全局最优解。
+
+upstream 发布中可确认的修复、与我方实现的差异，以及本地工作分支的验收状态，统一见[维护与 upstream 交接](docs/handover.md)。渐进式出解只是本地后续模块之一。
 
 - 在线地址：https://dige-2st.pages.dev（本项目部署，`src/config/site.ts` 的 `canonicalOrigin`）
 - 上游原站：https://dige.aunly.cn（上游 djkcyl/D.I.G.E.，口径可能与本项目不同）
@@ -69,11 +71,11 @@ pnpm exec tsx scripts/selftest-pool-precheck.mjs      # 池预检、富余阈值
 pnpm exec tsx scripts/selftest-solve-timeout.mjs      # worker 超时、取消与 App 接线
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs  # 固定冗余档、升降档与投料边界
 
-# 5 个 TypeScript 回归
+# 以下是一部分 TypeScript 回归示例（当前 CI 共 15 个 .test.ts）
 pnpm exec tsx --test src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 ```
 
-`selftest-grid-code` 里有一条硬断言：**燃料在分享码里的下标顺序不允许重排**，新燃料只能追加到 `FUELS` 末尾（UI 顺序走 `FUEL_DISPLAY_ORDER`）。命名统一为 `selftest-*.mjs`，不要再加 `_` 前缀；**新增自测必须同时接入 CI**，覆盖说明见 [handover.md](https://github.com/VincentHDLee/D.I.G.E./blob/main/docs/handover.md) 第七节。
+`selftest-grid-code` 里有一条硬断言：**燃料在分享码里的下标顺序不允许重排**，新燃料只能追加到 `FUELS` 末尾（UI 顺序走 `FUEL_DISPLAY_ORDER`）。命名统一为 `selftest-*.mjs`，不要再加 `_` 前缀；**新增自测必须同时接入 CI**，覆盖说明见 [handover.md](docs/handover.md) 第六节；完整 15 个回归文件以 [CI 注册清单](.github/workflows/ci.yml)为准。
 
 ## 项目结构
 
@@ -103,7 +105,7 @@ src/
     regionLimiter.ts     # 地区 × 燃料规则
     decisionMatrix.ts    # 3×3 分桶与 Pareto 排序
     endfieldBlueprint/   # 蓝图 PNG 导出（含精确图表）
-    *.test.ts            # 5 个 TS 回归（tsx --test，CI 执行）
+    *.test.ts            # 15 个 TS 回归（tsx --test，CI 执行）
 scripts/
   i18n.ts                # 统一 i18n CLI（translate / prune / changelog）
   selftest-*.mjs         # 12 个脚本自测（CI 执行）
