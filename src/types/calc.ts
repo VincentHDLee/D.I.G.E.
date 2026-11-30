@@ -112,7 +112,7 @@ export interface CalcParams {
   phaseOffsetBranch4?: number;
   excludeBelt?: boolean;
   fuelOverrides?: Record<string, { power?: number; burnTime?: number }>;
-  /** 用户手动配置的多燃料常驻行（本阶段不进分享 URL） */
+  /** 用户手动配置的常驻燃料行；通过可选分享字段保留数量和燃料。 */
   manualBaseLines?: ManualBaseLine[];
   /** 自定义震荡池（单燃料 + 设备预算） */
   oscPools?: OscPoolConfig[];

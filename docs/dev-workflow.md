@@ -14,7 +14,7 @@
 | `upstream-pr`（本地 / `fork/upstream-pr`） | 上游 PR 的源分支 | 由批准的 `main` 代码机械过滤私有文档、Docker 和 Android 构建附加生成，**不在其上堆叠手工功能提交** |
 | `archive/*` tag | 历史分支归档 | `feature-input-rate-limiter`（原 PR #17）、`chore-dev-selftests-2026-08-17` 等，只读 |
 
-当前上游 PR：[#18](https://github.com/djkcyl/D.I.G.E./pull/18)（`VincentHDLee:upstream-pr` → `djkcyl:main`）。#17 已关闭，源分支归档为 tag。
+历史上游 PR：[#18](https://github.com/djkcyl/D.I.G.E./pull/18)，现知为 **CLOSED**（原 `VincentHDLee:upstream-pr` → `djkcyl:main`），不是持续打开或默认续接的候选。#17 已关闭并归档为 tag。重开旧 PR 或从当前基线新提 PR，均需用户明确选择目标与范围。
 
 `docs/`（含 `dev-history/`）**只在 fork `main` 维护，不发给上游**；README、代码、`scripts/`、CI 随 PR 走时仍需满足下游交付范围。README 等随 PR 的文件不得链接到 `docs/` 内文件（上游没有这些路径）。
 
@@ -96,7 +96,8 @@ git branch -D _upr
 
 ### 6. 上游 PR
 
-- **已有 PR 打开时（当前为 #18）**：推送 `upstream-pr` 后 PR 自动更新，不需要新开。功能范围有变化时同步改 PR 描述：`gh pr edit 18 --repo djkcyl/D.I.G.E. --body-file <文件>`。
+- **先核对 PR 的真实状态**：既有流程不能假设 #18 永远打开；当前已知 #18 为 CLOSED，不能照常自动更新。需要先确认是重开旧 PR，还是从当前上游基线另开新的 PR，并由用户决定具体目标与范围。
+- **只有用户明确允许更新某个当前打开的 PR 时**，才向对应的 `fork/upstream-pr` 推送，并根据实际增量同步该 PR 说明；不能用“已有 PR”的名义把历史或 Docker、Android 构建附加机械追加进去。
 - **没有打开的 PR 时**：
 
   ```powershell

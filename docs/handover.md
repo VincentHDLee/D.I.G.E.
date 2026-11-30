@@ -2,7 +2,7 @@
 
 > 本文件是**当前开发总文档**：先交代代码来源、可确认的 upstream 修复和双方差异，再保留原有技术说明。历史发布记录不是当前分支已经发布的承诺。
 
-应用标记仍为 **dige@1.12.1.0**；内部功能轮次为 **v1.12.1.2**，不等同已经发布的新版本。[版本规则](dev-history/VERSIONING.md)。本次只做文档整合，不进行产品代码修改，也不表示恢复此前由用户暂停的自动开发。
+应用标记仍为 **dige@1.12.1.0**；内部功能轮次已到 **v1.12.1.3**，后续合流与候选审查属于维护记录，不等同发布新版本。[版本规则](dev-history/VERSIONING.md)。此前暂停的目标不因这些记录而被自动恢复。
 
 ## 当前快照与代码来源
 
@@ -19,6 +19,17 @@
 
 历史关系：`#18` 是 CLOSED，不是直接的 MERGED，不能写成“完全拒绝”，也不能写成“正常合并”。相关改进通过 #19 与 #20 进入上游。原始 `main=e1c4d38` 和合并前的 `a7a60e2` 保留作回看锚点。
 
+## 本轮合流与候选验证（2026-11-30）
+
+- 已验证 Web 功能合入 `main=4dc0437`，无冲突，fork 自己的 Docker 继续保留。
+- 合流后的 **12 个脚本、16 个 TypeScript 文件（116/116）、typecheck、lint、八语言同步和 PWA 构建**均通过。
+- 独立候选在 `review/upstream-v1.12.1-web`，收尾提交 `0bbc5ed`；过滤私有 docs、Docker 和 Android 构建内容后另外完成类型、lint、PWA 构建验证，**未推送或改写现有 PR**。
+- 新偏好/锁定字段的实际旧上游解码对照通过：旧读取器保持原目标功率、燃料、投料与电池/窗口数据，不会臆造新锁定语义；非整数锁定仍遵循十分位输入精度。
+- **候选约 84 个文件，不能因文档过滤就称为小 PR**。如果未来提出上游 PR，仍需用户先选具体模块与范围并完成对应增量审查；#18 已 CLOSED，旧 `upstream-pr` 也不是本候选的自然祖先。
+- 红绿灯离开决策与摘要的问题仍为**中级待议**。用户手动确认手机当前体验，没有因此允许移动布局或改建求解模型；真实游戏相位、低谷电量和设备预算仍未验收。
+
+详见[分支整合与纯 Web 候选验证](dev-history/2026-11-30_分支整合与上游候选验证.md)。
+
 ## upstream 中能够由代码确认的修复
 
 以下按实际提交和当前函数核对，而不是将 release 标题中的“fix”一概算作上游原创。部分修改本身吸收了我方此前的贡献，已尽可能标出所在提交。
@@ -31,7 +42,7 @@
 | **PWA 定时检查依赖错误的调用入口** | [`pwa.ts`](../src/pwa.ts#L23-L30)：从固定间隔调用 `updateSW(false)` 改为在 `onRegisteredSW` 取得实际 `registration` 后调 `registration.update()`，离线时跳过，失败保留告警 | 保留明确注册链路 [`main.tsx`](../src/main.tsx#L7-L34) → `initPWA()`。本地已实际确认 active/controlled，不把“定时检查正确”扩大为正式版本升级已完成 |
 | **WebP 燃料图片没有进入离线预缓存** | [`vite.config.ts`](../vite.config.ts#L83-L90) 的 Workbox `globPatterns` 增加 `webp` | 预缓存保留 `js/css/html/ico/png/webp/svg/woff2/json`；这是缓存覆盖修复，不只是增加功能 |
 | **决策盘遮挡分享弹窗及不必要的背景阻断** | `03b565f` 将旧的 `z-[60]`、全屏遮罩/背景模糊换为 `z-40` 的不全屏浮盘，增加拖动/居中和共用尺寸边界 | [`DecisionMatrixModal.tsx`](../src/components/solution/SudokuDecisionMatrix/DecisionMatrixModal.tsx) 保留此修复，并使用共用 `useDraggablePanel`。触碰/收回/关闭仍按既有语义；这是实际的层级可用性修复 |
-| **构建处理路径的依赖安全风险** | `e53c271` 更新 React Vite plugin、`vite-plugin-pwa`、Workbox，并增加 Babel、brace-expansion、browserslist、minimatch、picomatch、postcss、source-map-js 的定点 overrides | 采用修复后的依赖且保留本项目的 Capacitor、本地工具和 `dige@1.12.1.0`，参见[package.json](../package.json)。后续合并审计为 **1 low、4 moderate，0 high、0 critical**，不是“所有风险清零” |
+| **构建处理路径的依赖安全风险** | `e53c271` 更新 React Vite plugin、`vite-plugin-pwa`、Workbox，并增加 Babel、brace-expansion、browserslist、minimatch、picomatch、postcss、source-map-js 的定点 overrides | 采用修复后的 Web 依赖，`dige@1.12.1.0` 保持不变；已移除 Capacitor/Android 打包及其依赖，参见[package.json](../package.json)。后续合并审计为 **1 low、4 moderate，0 high、0 critical**，不是“所有风险清零” |
 
 另有 upstream 原有的 `workerRef.current` 身份/清理保护，持续保留。**不把它无依据归入 `03b565f` 新修复，也不把我方后来的渐进协议扩展冒充 upstream 已经具备。** 当前 `workerRef` 检查是后续完整生命周期的重要基础，而不是这期总结的优化重点。
 
@@ -41,7 +52,7 @@
 - **完整联合事件仿真 / 有理数周期**是另一种实现与采样路径。当前保留了本地完整 `precise*`、池段和负相位窗口，**没有把上游的完整状态机和本地另一条仿真路径混用**。它是否整体替换以及游戏时序差异，仍需专项核对。
 - **跨池、跨分支总设备按 48 扣减**不是已经无争议的修复。`5965W / wulingHigh 池 0.5/分 / 100 kJ` 的既有核验中，上游同参数直接求解为 0；如果把池约 21 台设备后的总量仅给分支 27，会排掉本地已有候选。分支阈值扩大时本地可得到低电量候选。**候选消失本身不能证明哪一方的物理规则正确**，需要游戏结构/电量证据。
 - **本地保留分池预算增强**：先扣各池满速带、`remaining > 0` 才匹配余量分支，最后复核单池设备费用；不能把普通的缺省 `deviceLimit → 48` 解释为重新把整条生产线所有设备强行压进全局 48。详见[整合差异与实测](dev-history/2026-11-30_upstream_v1.12.1_代码整合与差异核验.md)。
-- **站点、canonical、Docker、本机端口、部署头、Capacitor 和本 fork 文档**是部署/维护约定。没有机械采用 upstream 的 `public/_headers`、`public/_redirects` 删除选择；也没有把上游 `dige.aunly.cn` 覆盖本地的 `https://dige-2st.pages.dev`。
+- **站点、canonical、Docker、本机端口、部署头和本 fork 文档**是部署/维护约定。Capacitor/Android 打包已去除，Web/PWA 和普通链接兼容回落保留，旧分享 URL 不再是原生运行依赖。没有机械采用 upstream 的 `public/_headers`、`public/_redirects` 删除选择；也没有把上游 `dige.aunly.cn` 覆盖本地的 `https://dige-2st.pages.dev`。
 
 ## 本地后续实现与已验证事项（简表）
 
