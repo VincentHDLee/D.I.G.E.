@@ -514,7 +514,10 @@ function printChangelogUsage(): void {
 Changelog Commands
 ==================
 
-  pnpm run i18n changelog append <version> --zh "..." --en "..." --ja "..." --ko "..." --ru "..." --fr "..." --de "..."
+  pnpm run i18n changelog create <version> --zh "..." --en "..." --ja "..." --ko "..." --ru "..." --fr "..." --de "..." --id "..."
+    Create a new empty changelog section across all locales with localized titles.
+
+  pnpm run i18n changelog append <version> --zh "..." --en "..." --ja "..." --ko "..." --ru "..." --fr "..." --de "..." --id "..."
     Append one changelog item to an existing section in src/i18n/announcement/locales.*.json
 `);
 }
@@ -615,6 +618,71 @@ async function appendChangelogItem(
   console.log(`  Updated entries: ${appendedCount}/${ALL_LOCALES.length}`);
 }
 
+/** Create one localized release heading, then let append fill its items. */
+async function createChangelogSection(
+  version: string | undefined,
+  args: string[],
+): Promise<void> {
+  if (!isNonEmptyString(version)) {
+    console.error("Error: changelog version is required.");
+    printChangelogUsage();
+    process.exit(1);
+  }
+
+  const normalizedVersion = version.trim();
+  const titles = parseLocaleFlagArgs(args);
+  const missing = getMissingLocales(titles);
+  if (missing.length > 0) {
+    console.error(
+      `Error: missing translations for locales: ${missing.map((locale) => `--${locale}`).join(" ")}`,
+    );
+    process.exit(1);
+  }
+
+  const files: Record<string, AnnouncementLocaleFile> = {};
+  for (const locale of ALL_LOCALES) {
+    const data = await readAnnouncementLocaleFile(locale);
+    const sections = data.changelog?.sections;
+    if (!Array.isArray(sections)) {
+      console.error(
+        `Error: changelog.sections is missing or invalid in locale "${locale}".`,
+      );
+      process.exit(1);
+    }
+    if (sections.some((section) => section?.version === normalizedVersion)) {
+      console.error(
+        `Error: version "${normalizedVersion}" already exists in locale "${locale}". Refusing to overwrite or duplicate the release.`,
+      );
+      process.exit(1);
+    }
+    files[locale] = data;
+  }
+
+  for (const locale of ALL_LOCALES) {
+    const file = files[locale];
+    if (!file.changelog || !Array.isArray(file.changelog.sections))
+      throw new Error("Invariant: announcement sections were not validated");
+    const previous = file.changelog.sections;
+    file.changelog.sections = [
+      {
+        version: normalizedVersion,
+        title: `${normalizedVersion} ${titles[locale].trim()}`,
+        defaultOpen: true,
+        items: [],
+      },
+      ...previous.map((section) => ({ ...section, defaultOpen: false })),
+    ];
+    await writeAnnouncementLocaleFile(locale, file);
+    console.log(
+      `  CREATE [${locale}] ${normalizedVersion} ${titles[locale].trim()}`,
+    );
+  }
+
+  console.log(
+    `  Done. Created "${normalizedVersion}" with 0 item(s) across ${ALL_LOCALES.length} locales.`,
+  );
+}
+
 async function runChangelogCommand(args: string[]): Promise<void> {
   if (args.includes("--help") || args.includes("-h")) {
     printChangelogUsage();
@@ -627,6 +695,13 @@ async function runChangelogCommand(args: string[]): Promise<void> {
   }
 
   const [command, ...rest] = args;
+  if (command === "create") {
+    const version = rest[0];
+    const translationArgs = rest.slice(1);
+    await createChangelogSection(version, translationArgs);
+    return;
+  }
+
   if (command === "append") {
     const version = rest[0];
     const translationArgs = rest.slice(1);
