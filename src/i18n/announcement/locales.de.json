@@ -87,8 +87,8 @@
         ]
       },
       {
-        "version": "v1.12.1.0",
-        "title": "Neuerungen in v1.12.1.0",
+        "version": "v1.12.1",
+        "title": "Neuerungen in v1.12.1",
         "defaultOpen": false,
         "items": [
           "Auf Mobilgeräten bleiben Entscheidungsbrett und Speicherleiste oben fixiert; Leistung und Batteriestand stehen vollständig in einer eigenen zweiten Zeile.",

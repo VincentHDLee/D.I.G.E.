@@ -9,6 +9,12 @@ const pkg = JSON.parse(
   await fs.readFile(path.join(root, "package.json"), "utf8"),
 );
 const version = `v${pkg.version}`;
+assert.match(
+  pkg.version,
+  /^\d+\.\d+\.\d+$/,
+  "public app uses vX.Y.Z, not an internal four-part development id",
+);
+const PUBLIC_VERSION = /^v\d+\.\d+\.\d+$/;
 const locales = ["zh", "en", "ja", "ko", "ru", "fr", "de", "id"];
 const shape = {};
 
@@ -20,9 +26,25 @@ for (const locale of locales) {
     "announcement",
     `locales.${locale}.json`,
   );
-  const json = JSON.parse(await fs.readFile(file, "utf8"));
+  const readText = await fs.readFile(file, "utf8");
+  const json = JSON.parse(readText);
   const sections = json.changelog?.sections;
   assert.ok(Array.isArray(sections), `${locale}: changelog sections`);
+  for (const section of sections) {
+    assert.match(
+      section.version,
+      PUBLIC_VERSION,
+      `${locale}: all public section versions use three parts`,
+    );
+    assert.ok(
+      section.title.includes(section.version),
+      `${locale}: heading retains its matching public version`,
+    );
+  }
+  assert.ok(
+    !readText.includes("v1.12.1.0"),
+    `${locale}: no legacy internal four-part announcement remains`,
+  );
   const matches = sections.filter((section) => section?.version === version);
   assert.equal(
     matches.length,
@@ -76,6 +98,38 @@ if (version === "v1.12.2") {
     "en must describe multi-day chart behavior",
   );
 }
+const sourceContract = [
+  ["src/main.tsx", '"./config/version"'],
+  ["src/components/layout/Header.tsx", '"../../config/version"'],
+];
+for (const [file, importPath] of sourceContract) {
+  const text = await fs.readFile(path.join(root, file), "utf8");
+  assert.ok(
+    !text.includes("__APP_VERSION__"),
+    `${file}: no stale build-time app version is used`,
+  );
+  assert.ok(
+    text.includes(`from ${importPath}`),
+    `${file}: imports the shared runtime version`,
+  );
+  assert.ok(
+    text.includes("APP_VERSION"),
+    `${file}: uses the shared public version`,
+  );
+}
+const versionSource = await fs.readFile(
+  path.join(root, "src/config/version.ts"),
+  "utf8",
+);
+assert.ok(
+  versionSource.includes("export const APP_VERSION = pkg.version"),
+  "single package-manifest version source is retained",
+);
+const viteConfig = await fs.readFile(path.join(root, "vite.config.ts"), "utf8");
+assert.ok(
+  !viteConfig.includes("__APP_VERSION__"),
+  "legacy Vite version injection is removed",
+);
 console.log(
   `selftest-i18n-release: OK; ${JSON.stringify({ version, locales, shape })}`,
 );

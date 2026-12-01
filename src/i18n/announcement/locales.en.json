@@ -87,8 +87,8 @@
         ]
       },
       {
-        "version": "v1.12.1.0",
-        "title": "What's new in v1.12.1.0",
+        "version": "v1.12.1",
+        "title": "What's new in v1.12.1",
         "defaultOpen": false,
         "items": [
           "The decision board and saved profiles stay pinned while scrolling on mobile, with power and battery details clearly shown on a separate second line.",
