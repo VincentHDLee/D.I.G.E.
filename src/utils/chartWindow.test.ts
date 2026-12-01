@@ -107,6 +107,46 @@ describe("预算与边界", () => {
     }
   });
 
+  it("七天窗口末端也必须聚合本桶，不能另插一个瞬时峰值", () => {
+    const input: PeriodicChartSeries = {
+      period: 70,
+      secondsPerPoint: 10,
+      battery: [50, 90, 40, 100, 30, 80, 60],
+      power: [13000, 10000, 10000, 10000, 10000, 10000, 10000],
+      pool: [6400, 5000, 5000, 5000, 5000, 5000, 5000],
+      burn: [[1, 0, 0, 0, 0, 0, 1]],
+    };
+    const output = buildChartWindow(input, "time", 604800);
+    const bucketSeconds = output.secondsPerPoint;
+    const bucketStart = 604800 - bucketSeconds;
+    const lastBucket = (series: number[]) => {
+      const values: number[] = [];
+      for (
+        let i = Math.ceil(bucketStart / input.secondsPerPoint);
+        i < Math.ceil(604800 / input.secondsPerPoint);
+        i += 1
+      ) {
+        values.push(series[i % series.length] ?? 0);
+      }
+      assert.ok(values.length > 0);
+      return values;
+    };
+    const mean = (series: number[]) => {
+      const values = lastBucket(series);
+      return values.reduce((sum, value) => sum + value, 0) / values.length;
+    };
+
+    assert.ok(mean(input.power) < 13000, "夹具必须区分桶均值与末端峰值");
+    assert.equal(output.powerData.at(-1), mean(input.power));
+    assert.equal(output.poolData?.at(-1), mean(input.pool ?? []));
+    assert.equal(
+      output.batteryData.at(-1),
+      Math.min(...lastBucket(input.battery)),
+    );
+    assert.equal(output.burnStateData[0].at(-1), 1);
+    assert.ok(output.xValues.length <= MAX_CHART_WINDOW_POINTS);
+  });
+
   it("P = 0 和单点日志不会 NaN，也不虚构长周期", () => {
     const result = buildChartWindow(
       {
