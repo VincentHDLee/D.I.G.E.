@@ -28,7 +28,13 @@ import { MIN_BATTERY_CUTOFF, type SudokuDecisionMatrix } from "../types/matrix";
 import { CONSTANTS, resolveFuel } from "./constants";
 import { buildSudokuDecisionMatrix } from "./decisionMatrix";
 import { normalizeDeviceLimit, poolPowerForRate } from "./oscBudget";
+import { POOL_ADJUST_ATTEMPT_LIMIT } from "./poolAdjustChain";
 import { splitPoolFeedForFuel } from "./poolFeedSplit";
+import {
+  createSearchDeadline,
+  readSearchBudget,
+  type SearchBudgetStopReason,
+} from "./progressiveSearchBudget";
 
 /** 剔除阈值在 W_need 之上再留的裕量（W）：吸收电池初始相位与仿真取整误差 */
 export const POOL_SURPLUS_MARGIN_W = 20;
@@ -297,6 +303,8 @@ export interface PoolDowngradeResult {
   poolUsage: PoolUsage | null;
   /** 实际求解次数 */
   attempts: number;
+  /** 仅预算是终止时给出；正常有解或池已停用的既有返回结构不变 */
+  stopReason?: SearchBudgetStopReason;
 }
 
 export interface ActivePool {
@@ -487,11 +495,66 @@ export function attachPoolAdjust(
  * 求解器通过回调注入，本模块不导入 FactoryDesigner。
  * fail-open：池配置解析出错时只按原参数求解一次，poolUsage 为 null。
  */
+/** 次数上限作为已发生的求解尝试数计算，包含初次求解。 */
+function normalizeDowngradeAttempts(value: unknown): number {
+  const numeric = Number(value);
+  const requested = Number.isFinite(numeric)
+    ? Math.max(1, Math.floor(numeric))
+    : POOL_DOWNGRADE_MAX_ATTEMPTS;
+  return Math.min(requested, POOL_ADJUST_ATTEMPT_LIMIT);
+}
+
+/** 旧路径只创建一次绝对截止点；调用方更早的合法截止点必须胜出。 */
+function resolveDowngradeDeadline(options: {
+  deadline?: number;
+  startedAtEpochMs?: number;
+}): number {
+  const created = createSearchDeadline(options.startedAtEpochMs ?? Date.now());
+  if (options.deadline === undefined) return created;
+  if (
+    typeof options.deadline !== "number" ||
+    !Number.isFinite(options.deadline) ||
+    !Number.isSafeInteger(options.deadline)
+  ) {
+    // 非有限/非整数截止点交给共享判定返回invalid_budget，不能退回默认8秒。
+    return Number.NaN;
+  }
+  if (options.deadline < 0) {
+    // 已经过去的纪元时间只返回deadline，并保持attempts=0。
+    return 0;
+  }
+  return Math.min(created, options.deadline);
+}
+
 export function solveWithPoolDowngrade(
   params: CalcParams,
   solve: (p: CalcParams) => PoolDowngradeSolveOutput,
-  options: { maxAttempts?: number } = {},
+  options: {
+    maxAttempts?: number;
+    /** 绝对 epoch 截止点；可与 startedAtEpochMs 同时传入，取更早者。 */
+    deadline?: number;
+    /** 整轮调用共享的开始 epoch；省略则读取一次 Date.now 创建默认截止点。 */
+    startedAtEpochMs?: number;
+    /** 测试或宿主可注入时钟；不重置原始绝对截止点。 */
+    now?: () => number;
+  } = {},
 ): PoolDowngradeResult {
+  const deadline = resolveDowngradeDeadline(options);
+  const readBudget = (usedAttempts: number) =>
+    readSearchBudget({ usedAttempts, deadline, now: options.now });
+
+  // 截止点已过时，先验参数不调用原求解器。
+  const initialBudget = readBudget(0);
+  if (!initialBudget.canContinue) {
+    return {
+      result: buildSudokuDecisionMatrix([], undefined),
+      report: null,
+      poolUsage: null,
+      attempts: 0,
+      stopReason: initialBudget.reason,
+    };
+  }
+
   const run = (p: CalcParams) => {
     const out = solve(p);
     return solveWithPoolPrecheck(p, out.candidates ?? [], out.secondaryId);
@@ -513,38 +576,83 @@ export function solveWithPoolDowngrade(
     if (poolUsage && pools && pools.length > 0) {
       attachPoolUsage(once.result, poolUsage);
     }
-    return { ...once, poolUsage, attempts: 1 };
+    const singleBudget = readBudget(1);
+    return {
+      ...once,
+      poolUsage,
+      attempts: 1,
+      ...(singleBudget.canContinue ? {} : { stopReason: singleBudget.reason }),
+    };
   }
 
   const poolCfgs: PoolCfg[] = pools;
-  const maxAttempts = Math.max(
-    1,
-    Math.floor(options.maxAttempts ?? POOL_DOWNGRADE_MAX_ATTEMPTS),
+  const maxAttempts = Math.min(
+    normalizeDowngradeAttempts(options.maxAttempts),
+    POOL_ADJUST_ATTEMPT_LIMIT,
   );
   const current = active.map((a) => a.requested);
   let attempts = 0;
   let firstReport: PoolPrecheckReport | null = null;
   let exhausted = false;
-  let last: ReturnType<typeof run>;
+  let stopReason: SearchBudgetStopReason = null;
+  let last: ReturnType<typeof run> | undefined;
 
   for (;;) {
+    const budget = readBudget(attempts);
+    if (!budget.canContinue) {
+      stopReason = budget.reason;
+      break;
+    }
+
     last = run(withPoolRates(params, poolCfgs, active, current));
     attempts += 1;
     if (attempts === 1) firstReport = last.report;
+
+    // 同步求解结束后到下一步开始前：可停止后续尝试，但不得丢掉本次有效结果。
+    const nextBudget = readBudget(attempts);
+    if (!nextBudget.canContinue) {
+      stopReason = nextBudget.reason;
+      break;
+    }
     if (last.result.solutions.length > 0) break;
+
     const k = pickLargestPool(active, current);
-    if (k < 0 || attempts >= maxAttempts) {
+    if (k < 0) {
       exhausted = true;
+      break;
+    }
+    if (attempts >= maxAttempts) {
+      exhausted = true;
+      stopReason = "attempt_limit";
       break;
     }
     current[k] = stepDownPoolRate(current[k]);
   }
 
+  if (!last) {
+    // 绝不能把未发生的调用包装成真实求解结果；按设计这只应是防御性不变量。
+    throw new Error(
+      "Unexpected empty downgrade iteration without a solver result",
+    );
+  }
+
   const poolUsage = buildPoolUsage(poolCfgs, active, current, exhausted);
   if (exhausted) {
     // 降到 0 仍无解：last.result 本身就是空矩阵；report 用第一次（满额）的预检结果，供诊断弹窗给富余提示
-    return { result: last.result, report: firstReport, poolUsage, attempts };
+    return {
+      result: last.result,
+      report: firstReport,
+      poolUsage,
+      attempts,
+      ...(stopReason ? { stopReason } : {}),
+    };
   }
   attachPoolUsage(last.result, poolUsage);
-  return { result: last.result, report: last.report, poolUsage, attempts };
+  return {
+    result: last.result,
+    report: last.report,
+    poolUsage,
+    attempts,
+    ...(stopReason ? { stopReason } : {}),
+  };
 }

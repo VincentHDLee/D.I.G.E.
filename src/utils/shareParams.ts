@@ -589,6 +589,34 @@ const WIDE_CONFIG_FIELDS = [
     }),
   ),
 ];
+/** 只在零投料、零台数或显式空数组有用户意图时追加的可选草稿附录。 */
+const DRAFT_STATE_FIELDS = [
+  createBooleanField({
+    key: "_hasDraftPools",
+    optional: true,
+    missingRawValue: 0,
+  }),
+  createBooleanField({
+    key: "_hasDraftBase",
+    optional: true,
+    missingRawValue: 0,
+  }),
+  ...Array.from({ length: POOL_SLOTS }, (_, index) =>
+    createBooleanField({
+      key: `pool${index + 1}HasDraft`,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
+  ...Array.from({ length: BASE_SLOTS }, (_, index) =>
+    createBooleanField({
+      key: `base${index + 1}HasDraft`,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
+];
+
 const LAYOUT_FIELDS = [
   ...[...SHARE_FIELDS].sort((a, b) => a.index - b.index),
   ...WIDE_CONFIG_FIELDS,
@@ -614,6 +642,7 @@ const LAYOUT_FIELDS = [
       missingRawValue: 0,
     }),
   ),
+  ...DRAFT_STATE_FIELDS,
 ];
 
 export interface ShareParams {
@@ -735,6 +764,52 @@ function findSharePreservationIssue(
     if (issue) return { ...issue, source: `base_${index + 1}` };
   }
   return null;
+}
+
+function hasDraftPoolIntent(value: unknown): boolean {
+  const slot = asSlotRecord(value);
+  return (
+    slot !== undefined &&
+    Number(slot.maxPerMin ?? 0) === 0 &&
+    isEncodableNestedFuel(slot.fuelId)
+  );
+}
+
+function hasDraftBaseIntent(value: unknown): boolean {
+  const slot = asSlotRecord(value);
+  return (
+    slot !== undefined &&
+    Number(slot.count ?? 0) === 0 &&
+    isEncodableNestedFuel(slot.fuelId)
+  );
+}
+
+function setDraftFlag(flat: ShareParams, key: string, present: boolean): void {
+  if (present) flat[key] = true;
+  else delete flat[key];
+}
+
+function appendDraftState(
+  flat: ShareParams,
+  params: ShareParams,
+  pools: ReadonlyArray<Record<string, unknown> | undefined>,
+  baseLines: ReadonlyArray<Record<string, unknown> | undefined>,
+): void {
+  const hasExplicitPoolArray =
+    Array.isArray(params.oscPools) && pools.length === 0;
+  setDraftFlag(
+    flat,
+    "_hasDraftPools",
+    hasExplicitPoolArray || pools.some(hasDraftPoolIntent),
+  );
+  setDraftFlag(flat, "_hasDraftBase", baseLines.some(hasDraftBaseIntent));
+
+  pools.forEach((slot, index) => {
+    setDraftFlag(flat, `pool${index + 1}HasDraft`, hasDraftPoolIntent(slot));
+  });
+  baseLines.forEach((slot, index) => {
+    setDraftFlag(flat, `base${index + 1}HasDraft`, hasDraftBaseIntent(slot));
+  });
 }
 
 /** Flatten fuelOverrides into internal _hasOverrides / _*Override fields */
@@ -914,6 +989,7 @@ export function encodeShareParams(params: ShareParams | null): string | null {
   if (!needsWideConfig) {
     for (const field of WIDE_CONFIG_FIELDS) delete flat[field.key];
   }
+  appendDraftState(flat, params, pools, baseLines);
 
   let packed = 0n;
   let offset = 0n;
@@ -981,7 +1057,7 @@ export function decodeShareParams(value: unknown): ShareParams | null {
   }
 
   // 自定义震荡热能池
-  if (decoded._hasPools === true) {
+  if (decoded._hasPools === true || decoded._hasDraftPools === true) {
     const pools: Array<Record<string, unknown>> = [];
     for (let i = 1; i <= POOL_SLOTS; i += 1) {
       const fuel = decoded[`pool${i}Fuel`];
@@ -991,7 +1067,10 @@ export function decodeShareParams(value: unknown): ShareParams | null {
       const enabled = decoded[`pool${i}Enabled`] !== false;
       const locked = decoded[`pool${i}LockFeedRate`] === true;
       const originalRate = decoded._wideConfig === true ? rate : rate / 10;
-      if (typeof fuel === "string" && rate > 0) {
+      if (
+        typeof fuel === "string" &&
+        (rate > 0 || decoded[`pool${i}HasDraft`] === true)
+      ) {
         pools.push({
           id: `pool_${i}`,
           fuelId: fuel,
@@ -1004,6 +1083,7 @@ export function decodeShareParams(value: unknown): ShareParams | null {
       }
     }
     if (pools.length > 0) decoded.oscPools = pools;
+    else if (decoded._hasDraftPools === true) decoded.oscPools = [];
   }
   for (let i = 1; i <= POOL_SLOTS; i += 1) {
     delete decoded[`pool${i}Fuel`];
@@ -1012,16 +1092,21 @@ export function decodeShareParams(value: unknown): ShareParams | null {
     delete decoded[`pool${i}Enabled`];
     delete decoded[`pool${i}PreferUse`];
     delete decoded[`pool${i}LockFeedRate`];
+    delete decoded[`pool${i}HasDraft`];
   }
   delete decoded._hasPools;
+  delete decoded._hasDraftPools;
 
   // 手动常驻行
-  if (decoded._hasBase === true) {
+  if (decoded._hasBase === true || decoded._hasDraftBase === true) {
     const lines: Array<Record<string, unknown>> = [];
     for (let i = 1; i <= BASE_SLOTS; i += 1) {
       const fuel = decoded[`base${i}Fuel`];
       const count = Number(decoded[`base${i}Count`]) || 0;
-      if (typeof fuel === "string" && count > 0) {
+      if (
+        typeof fuel === "string" &&
+        (count > 0 || decoded[`base${i}HasDraft`] === true)
+      ) {
         lines.push({ id: `mbl_${i}`, fuelId: fuel, count });
       }
     }
@@ -1030,8 +1115,10 @@ export function decodeShareParams(value: unknown): ShareParams | null {
   for (let i = 1; i <= BASE_SLOTS; i += 1) {
     delete decoded[`base${i}Fuel`];
     delete decoded[`base${i}Count`];
+    delete decoded[`base${i}HasDraft`];
   }
   delete decoded._hasBase;
+  delete decoded._hasDraftBase;
   for (const field of WIDE_CONFIG_FIELDS) delete decoded[field.key];
 
   unflattenOverrides(decoded);

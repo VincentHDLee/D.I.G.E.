@@ -161,6 +161,24 @@ export function diagnoseNoSolution(
   const adjustmentCause = rawAdjustmentError
     ? t("diagCauseAdjustError", { error: rawAdjustmentError })
     : undefined;
+  // 所有剔除均真实来自未参与蓄电仿真，才能把「没有可验证的仿真数据」当作原因。
+  // allRemoved 本身只说明被全部剔除，不能把 requiredWaste=0 说成还需要更多富余。
+  if (
+    precheck?.allRemoved &&
+    precheck.total > 0 &&
+    precheck.unsimulated === precheck.total &&
+    precheck.requiredWaste <= 0
+  ) {
+    return {
+      primaryHint: t("diagPoolUnsimulated"),
+      secondaryHints: uniqueHints([
+        t("diagCheckDecisionMatrix"),
+        t("diagAddManualBase"),
+      ]),
+      inferredCause: adjustmentCause ?? t("diagCausePoolUnsimulated"),
+    };
+  }
+
   // 场景 D（第 3 步）：候选解本来有，但富余都不够让蓄电池兜住池零头的熄火段，被预检全部剔除
   if (precheck?.allRemoved) {
     return {
