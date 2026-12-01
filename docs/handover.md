@@ -1,4 +1,4 @@
-# D.I.G.E. 本地维护与 upstream 交接
+﻿# D.I.G.E. 本地维护与 upstream 交接
 
 > 本文件是**当前开发总文档**：先交代代码来源、可确认的 upstream 修复和双方差异，再保留原有技术说明。历史发布记录不是当前分支已经发布的承诺。
 
@@ -32,6 +32,8 @@
 实现已追加发布到 fork/main。远端 quality 和 Cloudflare Pages 成功，HTTP 读取的入口与干净 main 的 `index-MomWcO_h.js` 一致。随后在本机 Chrome 中真实打开公开站，页头确认为 **`v1.12.2`**，公告中新、旧版本标题分别为 **`v1.12.2 更新内容`**、**`v1.12.1 更新内容`**，新发布说明可见，旧四位标题未再出现。[正式页面验收 JSON](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui-check.json)、[正式页面截图](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui.png)。日常浏览器资料未被读取或修改，启动的隔离浏览器和调试端口已回收。
 
 ## N 种燃料比例供电的 MVC 草案（尚未实现）
+
+- [外发评审稿](reviews/2026-12-02_mixed-fuel-ratio-review.md)：已整理自包含的评审材料，覆盖 N 种燃料、分池与分流树/准入口混带、MVC、复杂度、布局参数及历史耗尽反证场景。用于请求外部 Agent 提出反例与优先验证建议，未宣称新功能已实现或游戏已验证。
 
 [架构草案](mixed-feed-mvc.md)把比例供给、分池/混带构造及完整系统仿真归入 Model，把 Worker 任务、截止/取消、渐进结果、选择保持和分享守门归入 Controller，把整数比例解释与对比展示归入 View。
 
