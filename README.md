@@ -52,7 +52,7 @@ upstream 发布中可确认的修复、与我方实现的差异，以及本地�
 
 ### 当前玩法的边界
 
-本项目面向现有热能池玩法，聚焦功率、供给脉冲、投料和储能低谷。1.7 已进入这一玩法的生命周期后段；根据更新前瞻，后续 2.0 内容更偏经营和劳动力分配。此版本并不宣称已适配那些将来的不同经营机制，也不会为了“覆盖每个未来版本”扩张搜索空间。当前工具源码、分享与离线计算仍保持一致口径；未来玩法证据另行立项。
+本项目面向现有热能池玩法，聚焦功率、供给脉冲、投料和储能低谷。1.7 已进入这一玩法的生命周期后段；根据用户核对到的更新前瞻，后续 2.0 内容更偏经营和劳动力分配。此版本并不宣称已适配那些将来的不同经营机制，也不会为了“覆盖每个未来版本”扩张搜索空间。当前工具源码、分享与离线计算仍保持一致口径；未来玩法证据另行立项。
 
 导出的 `DIGE` 码、JSON 和图片是**项目自定义的参数与摆法表达方式**，供玩家参照或在同协议的工具间传递，**不是游戏官方可直接导入的蓝图包**。
 
@@ -91,7 +91,7 @@ pnpm i18n changelog append <version> --zh .. --en .. --ja .. --ko .. --ru .. --f
 ## 自测
 
 ```bash
-# 12 个脚本自测（均由 CI 执行，清单以 .github/workflows/ci.yml 为准）
+# 13 个脚本自测（均由 CI 执行，清单以 .github/workflows/ci.yml 为准）
 pnpm exec tsx scripts/selftest-grid-code.mjs          # 电网码往返 + 燃料编码下标稳定性
 pnpm exec tsx scripts/selftest-region-limiter.mjs     # 地区 × 燃料限速矩阵
 pnpm exec tsx scripts/selftest-i18n-grid-keys.mjs     # 电网码 / 公告 i18n key 完整性
@@ -104,8 +104,9 @@ pnpm exec tsx scripts/selftest-power-integration.mjs  # 秒级燃烧段与功率
 pnpm exec tsx scripts/selftest-pool-precheck.mjs      # 池预检、富余阈值与诊断
 pnpm exec tsx scripts/selftest-solve-timeout.mjs      # worker 超时、取消与 App 接线
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs  # 固定冗余档、升降档与投料边界
+pnpm exec tsx scripts/selftest-i18n-release.mjs      # 公告版本小节与重复保护
 
-# 以下是一部分 TypeScript 回归示例（当前 CI 共 18 个 .test.ts）
+# 以下是一部分 TypeScript 回归示例（当前 CI 共 21 个 .test.ts）
 pnpm exec tsx --test src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 ```
 
