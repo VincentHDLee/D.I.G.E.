@@ -28,6 +28,10 @@
 
 起始审计时的旧分支、旧版本与“未推送”仍为历史背景。最新实现和发布状态由本节覆盖。上游议题与文件比较见[专门比较草案](dev-history/2026-12-01_upstream_v1.12.1_改进对比与交付草案.md)，这不等于上游分支已上传或已开 PR。
 
+### 发布与正式页面确认
+
+运行时版本源修复 `718f520` 已追加发布到 fork/main。对应 GitHub quality 和 Cloudflare Pages 均成功，线上实际入口与干净 main 构建的 `index-MomWcO_h.js` 一致，计算 Worker 保持 `factoryDesigner.worker-AKhY1LVF.js` 的同源引用。使用已安装的 Chrome 实际操作页面，页头为 **`v1.12.2`**，公告中同时出现 `v1.12.2 更新内容`、`v1.12.1 更新内容`，当前更新正文可见，旧四位标签没有出现。[线上验收 JSON](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui-check.json)、[线上截图](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui.png)。此前隔离 Edge 的正式站导航返回了连接关闭，已保留[网络通道错误记录](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-connection-closed-before-retry.json)；改用本机 Chrome 后取得上述真实页面证据，不是用伪造标题替代失败测量。
+
 ## 本轮发布与后续功能轮次分界
 
 用户已经明确指定：本轮按 **`1.12.2`** 向 `fork/main` 发布并完成线上分享验收；完整 PWA 生命周期另列为 **`1.12.3 待办`**，尚未开工。上游相关内容以用户要求的 **`v1.12.1`** 交付候选与对比文章另行准备，不自动新建或修改公开 PR。

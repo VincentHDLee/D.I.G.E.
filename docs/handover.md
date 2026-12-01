@@ -27,6 +27,10 @@
 
 在既有 Docker 3001 用隔离浏览器实际操作后，页头显示 **`v1.12.2`**，更新日志显示 **`v1.12.2 更新内容`** 和迁移后的 **`v1.12.1 更新内容`**，不再有 `v1.12.1.0`，且当前更新正文实际可见。[页面验收 JSON](../../.tmp-recovery/upstream-review/v1.12.2-local-version-ui-check.json)、[实际截图](../../.tmp-recovery/upstream-review/v1.12.2-local-3001-version-and-changelog.png)。未更换 Docker 或另启 HTTP 服务，未改用户日常浏览器资料。
 
+### 正式环境版本确认
+
+实现已追加发布到 fork/main。远端 quality 和 Cloudflare Pages 成功，HTTP 读取的入口与干净 main 的 `index-MomWcO_h.js` 一致。随后在本机 Chrome 中真实打开公开站，页头确认为 **`v1.12.2`**，公告中新、旧版本标题分别为 **`v1.12.2 更新内容`**、**`v1.12.1 更新内容`**，新发布说明可见，旧四位标题未再出现。[正式页面验收 JSON](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui-check.json)、[正式页面截图](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui.png)。日常浏览器资料未被读取或修改，启动的隔离浏览器和调试端口已回收。
+
 ## 用户工作焦点保护：立即生效
 
 - **解除“停止命令”限制，但静默红线不变（2026-12-01）。** 真正原因不是权限不足，而是宿主没有可继承控制台时，工具外层的 cmd / PowerShell 可能创建可见窗口；内层 `silent-run.ps1` 只能作用于它创建的子进程，不能自动修复外层宿主。实际在工作的 DSH Profile 安装并启用第三方 `dsh-silent-pwsh` 0.1.0、重启后，用户亲自确认最小指令没有再出现黑窗，因而恢复常规指令使用。插件安装和最小验证不等于整套构建验收已经通过，后续仍区分实际日志与人工证据。迁移本约定时须在新工作区的实际 Profile 重装、重启、重新验证，详见[顶层约定](<../../AGENTS.md>)。
