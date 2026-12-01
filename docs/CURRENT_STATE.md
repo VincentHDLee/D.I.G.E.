@@ -10,12 +10,20 @@
 
 线上实测分别保留了正常分享、草稿协议与异常拒绝证据，不混合成泛泛“全通过”：
 
+### 公开版本口径与本地显示纠正（2026-12-01）
+
+用户确认 fork 保持 **`v1.12.2`**：公开应用及公告使用三位，内部开发任务轮次允许完整四位，两者不混用。旧 `v1.12.1.0` 公共公告小节在八语言中通过 CLI 迁移为 **`v1.12.1`**，所有原条目及默认展开状态保留，不删除内部历史轮次。
+
+应用页头与 Sentry release 已统一采用 [运行时版本源](../src/config/version.ts) 从根 `package.json` 读取 `APP_VERSION`，旧的启动时 `__APP_VERSION__` 注入与全局类型声明已移除。现有 dev server 不再被旧的全局值固定住，避免公告热加载而页头未更新。实现提交 **`718f520`**（`fix(version): sync displayed version with manifest`）；版本没有递增，仍按用户保留 **`v1.12.2`**。干净 main 的新入口 `index-MomWcO_h.js` 已完成正式构建和 PWA 资源检查，版本改为模块同源，不改变分享协议或求解参数。
+
+既有 3001 的真实页面验收结果：页头实际显示 `v1.12.2`；打开更新日志，当前 `v1.12.2 更新内容`、迁移后的 `v1.12.1 更新内容` 都可见；正文仍在，旧 `v1.12.1.0` 不再显示。[实际验收 JSON](../../.tmp-recovery/upstream-review/v1.12.2-local-version-ui-check.json)、[页面截图](../../.tmp-recovery/upstream-review/v1.12.2-local-3001-version-and-changelog.png)。使用隔离浏览器资料，未改用户日常浏览器，也未替换 Docker 或另起服务。
+
 | 场景 | 实际结果与证据 |
 | --- | --- |
 | 正常分享 | 由用户原始 DIGE 场景解析出参数并生成网页链接；正式站实现 5985W 目标、6600W 发电、最低电量100%，真实生成、剪贴板读回和重开成功。 |
 | 草稿协议 | 以当前编码器创建支持的零投料、停用高容武陵自定义池与零台数草稿样例；正式站导入、实际页面再分享、复制、重开均保留燃料、空投料、停用状态和零台数。[专项报告](../../.tmp-recovery/upstream-review/v1.12.2-online-draft-acceptance.json) |
 | 无法保真 | 额外覆盖实际归一化后仍为123W/40s，池和常驻行仍引用它，点击分享后出现可见“分享失败”，没有分享弹窗或链接。[失败证据](../../.tmp-recovery/upstream-review/v1.12.2-online-share-guard.json) |
-| 汇总数据 | [发布验收摘要](../../.tmp-recovery/upstream-review/v1.12.2-release-online-summary.json)；自动检查结果合并为 179/179、29 suites、21 TS 文件、13 个自测脚本、185 files lint。 |
+| 汇总数据 | [发布验收摘要](../../.tmp-recovery/upstream-review/v1.12.2-release-online-summary.json)；自动检查结果合并为 179/179、29 suites、21 TS 文件、13 个自测脚本、186 files lint。 |
 | 限制 | 系统分享能力存在，但未代替用户选择第三方目标并发送。正式 PWA 安装升级仍属 **1.12.3 待办**；原生 tooltip、不同真实平台和全部游戏物理口径不因这些案例自动验收。 |
 
 起始审计时的旧分支、旧版本与“未推送”仍为历史背景。最新实现和发布状态由本节覆盖。上游议题与文件比较见[专门比较草案](dev-history/2026-12-01_upstream_v1.12.1_改进对比与交付草案.md)，这不等于上游分支已上传或已开 PR。

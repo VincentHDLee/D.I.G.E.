@@ -2,7 +2,9 @@
 
 D.I.G.E.（Dijiang Integrated Generator Efficiency）是《明日方舟：终末地》热能池发电方案计算器：给定目标功率，在既定模型、约束与有限预算下搜索「几台满速 + 几路震荡分流 + 取货口/分流器怎么配」的方案，并逐秒仿真校验电池不被抽干。有限尝试与设备/模型规则共同决定结果边界，不承诺所有目标的全局最优解。
 
-upstream 发布中可确认的修复、与我方实现的差异，以及本地工作分支的验收状态，统一见[维护与 upstream 交接](docs/handover.md)。渐进式出解只是本地后续模块之一。
+公开应用版本与内部开发轮次分开：对外展示采用三位标记，内部开发任务可以保留四位编号。不要把内部轮次直接当作公开发布版本，应用公开版本以 `package.json` 的 `version` 为统一来源。
+
+upstream 发布中可确认的修复、与我方实现的差异，以及本地工作分支的验收状态，统一见[维护与上游交接](docs/handover.md)。渐进式出解只是本地后续模块之一。
 
 - 在线地址：https://dige-2st.pages.dev（本项目部署，`src/config/site.ts` 的 `canonicalOrigin`）
 - 上游原站：https://dige.aunly.cn（上游 djkcyl/D.I.G.E.，口径可能与本项目不同）
@@ -85,6 +87,7 @@ pnpm lint           # Biome 检查（双引号 + 80 列，CI 要求 0 错）
 pnpm i18n           # 检查 8 语言同步状态
 pnpm i18n translate add <key> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id ..
 pnpm i18n changelog create <version> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id ..
+pnpm i18n changelog rename <from> <to> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id .. # 规范公开小节版本并保留原条目
 pnpm i18n changelog append <version> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id ..
 ```
 

@@ -3,7 +3,18 @@
 面向接手维护的人：这个工具由哪几块拼起来、求解是怎么算的、哪些东西**不能动**。
 应用版本：`dige@1.12.2`（游戏 1.7 口径，用户明确指定）｜现行数据层修订：v1.12.1.6｜最早记录日期：2026-11-27｜本轮同步：2026-12-01。
 文档版本与应用包版本分开管理，见 [开发文档版本规则](dev-history/VERSIONING.md)。
-本章说明现行架构与不变量；最新实现提交、验收计数和实际待办另见 [CURRENT_STATE.md](CURRENT_STATE.md)。本次同步不改变代码与应用版本。
+本章说明现行架构与不变量；最新实现提交、验收计数和实际待办另见 [CURRENT_STATE.md](CURRENT_STATE.md)。本次同步校正公开版本元数据的显示方式，不改变求解、分享协议、存档业务参数与功率口径。公开应用版本和内部开发轮次分离，四位内部任务编号不直接作为公开应用或 upstream 发布号。
+
+### 公开应用版本源
+
+[`src/config/version.ts`](../src/config/version.ts) 从根 `package.json` 导入 `pkg.version`，导出共享的 `APP_VERSION`：
+
+- [`Header.tsx`](../src/components/layout/Header.tsx) 的 `v{APP_VERSION}` 和 [`main.tsx`](../src/main.tsx) 的 Sentry `release` 共用该来源。
+- 旧的启动时 `__APP_VERSION__` 注入和全局类型声明已移除，避免 dev server 继续保留旧定义、公告 JSON 却已经热更新的错位。
+- 当前公开应用版本使用三位 `x.y.z`，不与内部开发记录的完整四位编号混用。不要从内部轮次机械推出公开应用或 upstream 版本。
+- 开发与生产渲染以同一份清单为依据；不要只核对另一个工作树或旧 dist 的常量。实际 3001 已验证页头为 `v1.12.2`，公告新、旧小节分别为 `v1.12.2`、`v1.12.1`，旧四位标签不再显示。
+
+公告 `create / append / rename` 共用三位公开版本校验。`rename` 只规范版本键与对应完整语言标题，保留原条目和默认展开状态；[`selftest-i18n-release.mjs`](../scripts/selftest-i18n-release.mjs) 同步断言八语言小节和页头版本源。
 
 ## 一、整体数据流
 
