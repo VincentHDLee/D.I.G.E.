@@ -1,7 +1,7 @@
 # 架构与代码说明
 
 面向接手维护的人：这个工具由哪几块拼起来、求解是怎么算的、哪些东西**不能动**。
-应用版本：`dige@1.12.0`（游戏 1.7 口径）｜本轮文档：v1.12.0.1｜记录日期：2026-11-27。
+应用版本：`dige@1.12.1.0`（游戏 1.7 口径）｜现行数据层修订：v1.12.1.4｜最早记录日期：2026-11-27｜本轮同步：2026-12-01。
 文档版本与应用包版本分开管理，见 [开发文档版本规则](dev-history/VERSIONING.md)。
 
 ## 一、整体数据流
@@ -22,7 +22,9 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 ```
 
 参数来源有三条，优先级从高到低：URL / 电网码导入 → 本地存档 → `DEFAULT_PARAMS`。
-直接调用 `FactoryDesigner.solve()` 只走核心双轨求解和建盘，不走 worker 的池预检调整链。具体边界见 [自定义池预检调整链](pool-adjust-chain.md)。
+启动参数与显式链接 / 电网码导入由 `App.tsx` 调用 `normalizeProfileParams()`；`profileStorage.ts` 的读取与保存复用同一纯函数。它负责已知容器与条目的防护、缺省池深拷贝、确定性 ID 收尾及未知字段透传，**不是求解规则重排或分享协议验证器**。日常 UI 编辑、求解请求和 URL 会话的自动保存生命周期保持原样，不为每个按键再造一套参数状态。
+
+直接调用 `FactoryDesigner.solve()` 只走核心双轨求解和建盘，不走 worker 的池预检调整链。具体边界见[自定义池预检调整链](pool-adjust-chain.md)。
 
 ## 二、求解内核（`src/utils/FactoryDesigner.ts`）
 
@@ -185,9 +187,11 @@ base = max(1200, params.maxWaste)
 | --- | --- | --- |
 | URL `?p=<Base52>` | `shareParams.ts` 位域编解码 | 字段顺序与 bit 宽度不可改，只能末尾追加可选字段 |
 | DIGE 电网码 | `gridCode.ts`：`DIGE + 地区 + 功率 + 主 + 副 + 模式 + 载荷` | 人读头仅展示，**载荷权威**；头与载荷不一致按载荷载入并提示 |
-| 本地存档 | `profileStorage.ts`，多槽位 + 内置预设 | 存档名旧格式有归一化映射 |
+| 本地存档 | `profileStorage.ts` + `profileParams.ts`，多槽位 + 内置预设 | 存档名旧格式有归一化映射；同型扩展元数据保留，普通读取不无故写回 |
 
 `phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion` 都是**末尾追加的可选字段**，缺失即走旧默认——这是兼容老链接的唯一手段。
+
+本地归一化保留可判定的数字字符串对应值，但不自行取整 / 夹幅现存有限数值，不因存储读写删除零台数草稿。同型更高根版本号原样保留其它扩展键；无效根 JSON 或完全不可判定的结构仍采用现有默认兜底，不宣称完整未来版本恢复能力。`preferUse` 不升级为锁定；设备原值与求解预算归一化仍是分离的两层。协议未携带的原始行 / 池 ID 及未知字段无法由分享码恢复，不能将本地保留误写成分享无损。详见[本轮任务书](dev-history/2026-12-01_v1.12.1.4_存档导入归一化与迁移方案.md)。
 
 ## 五、UI 结构
 
@@ -235,7 +239,7 @@ App.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、336 keys 同步
+pnpm run i18n translate                                    # 8 语言、346 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
@@ -245,7 +249,7 @@ pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failu
 pnpm build
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 与 CI 注册的 **15 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 15 文件测试。当前功能基线已核验 **109/109（27 suites）**；历史档案里的 102/102 是合并当时结果。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+全部 12 个 `scripts/selftest-*.mjs` 与 CI 注册的 **18 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 18 文件测试。v1.12.1.4 存档归一化轮在 Node `24.21.0` 实测 **136/136（28 suites）、0 fail**，新增 `profileParams.test.ts` 覆盖 15 项；[完整日志](../../../.tmp-recovery/upstream-review/v1.12.1.4-profile-normalization-validation.log)。上一轮 Node 22/24 的 121 项及更早 102/102、109/109 属历史记录，不代替当前结果。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 
