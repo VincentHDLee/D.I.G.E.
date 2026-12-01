@@ -73,3 +73,6 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: PWA precache assertions
+        run: pnpm exec tsx scripts/selftest-pwa-cache.mjs
