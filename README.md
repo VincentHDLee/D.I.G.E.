@@ -47,6 +47,7 @@ pnpm dev
 pnpm dev            # 开发
 pnpm build          # 构建（产物 dist/）
 pnpm preview        # 预览构建产物
+pnpm exec tsx scripts/selftest-pwa-cache.mjs # 验证 build 后的真实 PWA 预缓存清单（不代替离线升级验收）
 pnpm typecheck      # TS 类型检查
 pnpm lint           # Biome 检查（双引号 + 80 列，CI 要求 0 错）
 pnpm i18n           # 检查 8 语言同步状态
@@ -75,7 +76,7 @@ pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs  # 固定冗余档、升降
 pnpm exec tsx --test src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 ```
 
-`selftest-grid-code` 里有一条硬断言：**燃料在分享码里的下标顺序不允许重排**，新燃料只能追加到 `FUELS` 末尾（UI 顺序走 `FUEL_DISPLAY_ORDER`）。命名统一为 `selftest-*.mjs`，不要再加 `_` 前缀；**新增自测必须同时接入 CI**，覆盖说明见 [handover.md](docs/handover.md) 第六节；完整 18 个回归文件以 [CI 注册清单](.github/workflows/ci.yml)为准。
+`selftest-grid-code` 里有一条硬断言：**燃料在分享码里的下标顺序不允许重排**，新燃料只能追加到 `FUELS` 末尾（UI 顺序走 `FUEL_DISPLAY_ORDER`）。命名统一为 `selftest-*.mjs`，不要再加 `_` 前缀；**新增自测必须同时接入 CI**，覆盖说明见 [handover.md](docs/handover.md) 第六节；完整 21 个回归文件以 [CI 注册清单](.github/workflows/ci.yml)为准。
 
 ## 项目结构
 

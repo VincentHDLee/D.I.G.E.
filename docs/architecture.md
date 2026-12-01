@@ -1,8 +1,9 @@
 # 架构与代码说明
 
 面向接手维护的人：这个工具由哪几块拼起来、求解是怎么算的、哪些东西**不能动**。
-应用版本：`dige@1.12.1.0`（游戏 1.7 口径）｜现行数据层修订：v1.12.1.5｜最早记录日期：2026-11-27｜本轮同步：2026-12-01。
+应用版本：`dige@1.12.1.0`（游戏 1.7 口径）｜现行数据层修订：v1.12.1.6｜最早记录日期：2026-11-27｜本轮同步：2026-12-01。
 文档版本与应用包版本分开管理，见 [开发文档版本规则](dev-history/VERSIONING.md)。
+本章说明现行架构与不变量；最新实现提交、验收计数和实际待办另见 [CURRENT_STATE.md](CURRENT_STATE.md)。本次同步不改变代码与应用版本。
 
 ## 一、整体数据流
 
@@ -189,7 +190,7 @@ base = max(1200, params.maxWaste)
 | DIGE 电网码 | `gridCode.ts`：`DIGE + 地区 + 功率 + 主 + 副 + 模式 + 载荷` | 人读头仅展示，**载荷权威**；头与载荷不一致按载荷载入并提示 |
 | 本地存档 | `profileStorage.ts` + `profileParams.ts`，多槽位 + 内置预设 | 存档名旧格式有归一化映射；同型扩展元数据保留，普通读取不无故写回 |
 
-`phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion` 都是**末尾追加的可选字段**，缺失即走旧默认——这是兼容老链接的唯一手段。
+`phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion` 是末尾追加的可选字段。`WIDE_CONFIG_FIELDS`、独立的 `poolNPreferUse`、`poolNLockFeedRate` 以及后续的草稿状态附录，同样遵守只追加位置、缺失则按原有语义回落。这是兼容旧链接的手段，但**不意味着所有新字段共享同一默认含义或完整原始数据保真合同**。未表达新意图时不追加草稿附录。
 
 本地归一化保留可判定的数字字符串对应值，但不自行取整 / 夹幅现存有限数值，不因存储读写删除零台数草稿。同型更高根版本号原样保留其它扩展键；无效根 JSON 或完全不可判定的结构仍采用现有默认兜底，不宣称完整未来版本恢复能力。`preferUse` 不升级为锁定；设备原值与求解预算归一化仍是分离的两层。协议未携带的原始行 / 池 ID 及未知字段无法由分享码恢复，不能将本地保留误写成分享无损。详见[本轮任务书](dev-history/2026-12-01_v1.12.1.4_存档导入归一化与迁移方案.md)。
 
@@ -197,7 +198,7 @@ base = max(1200, params.maxWaste)
 
 `shareParams.ts::findSharePreservationIssue()` 是维度有限、无 I/O 的纯函数，供 `encodeShareParams()` 在原位域展开之前调用。它核对前四个池 / 常驻行里实际投料或台数引用的燃料能否映射到既有编码槽，以及被引用覆盖的实际消费值能否由当前主副燃料通道保留。不能证明保真就直接返回 `null`，由原分享失败提示告知用户，不能静默转成 `ore` 或回落基础燃料。
 
-主副燃料的覆盖展开和还原照旧。零投料、零台数草稿不能因为这一层校验被强制清除或阻断实际方案的分享；草稿 presence、原始条目 ID、四槽位与未登记扩展字段的合同仍分开讨论。该层不改变解码、旧码准入、燃料下标、求解或运行时设备预算。
+主副燃料的覆盖展开和还原照旧。草稿 presence 已另由下一节附录实现。零投料、零台数草稿不会因为这一层校验被强制清除或阻断实际方案的分享。原始条目 ID、未知字段、四槽上限与未登记扩展字段仍分开说明。该层不改变解码、旧码准入、燃料下标、求解或运行时设备预算。
 
 ### 草稿状态附录（v1.12.1.6）
 
@@ -209,7 +210,7 @@ base = max(1200, params.maxWaste)
 
 ### 旧辅助降档器的预算
 
-`solveWithPoolDowngrade()` 保留为旧辅助导出，未被生产 Worker 引入；其执行预算现在复用 `createSearchDeadline/readSearchBudget`、`POOL_ADJUST_ATTEMPT_LIMIT` 和 `POOL_ADJUST_BUDGET_MS`，默认初次加最多 17 步、共享总计 8 秒。外部合法的更早绝对截止点优先，重试不重置预算。首轮到期或非法截止点不会调用求解器；已发起的同步计算不承诺硬中断，但返回中的 `stopReason` 必须真实反映停止原因，包括无活动池的一次调用超过截止点的情形。正常 inactive 行为保持原有字段，这项保护不改变现行正常链预算，也不扩大搜索空间或承诺全局最优。
+`solveWithPoolDowngrade()` 保留为旧辅助导出，未被生产 Worker 引入；其执行预算现在复用 `createSearchDeadline/readSearchBudget`、`POOL_ADJUST_ATTEMPT_LIMIT` 和 `POOL_ADJUST_BUDGET_MS`，默认初次加最多 17 步、共享总计 8 秒。外部合法的更早绝对截止点优先，重试不重置预算。首轮到期或非法截止点不会调用求解器；已发起的同步计算不承诺硬中断，但返回中的 `stopReason` 必须真实反映停止原因，包括无活动池的一次调用超过截止点的情形。正常 inactive 行为保持原有字段，这项保护不改变现行正常链预算，也不扩大搜索空间或承诺全局最优。源码中的 `POOL_DOWNGRADE_MAX_ATTEMPTS = 400` 只是为兼容旧导出而保留的历史名字；`normalizeDowngradeAttempts()` 仍会受 `POOL_ADJUST_ATTEMPT_LIMIT` 所约束，不能把它当成默认 400 次可继续调用的许可。详见 [pool-adjust-chain.md](pool-adjust-chain.md) 的补充边界。
 
 ### 自有参数码 ≠ 官方游戏蓝图
 
@@ -274,11 +275,13 @@ pnpm build
 pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存资源断言
 ```
 
-原有 12 个 `scripts/selftest-*.mjs`，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **21 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 21 文件测试。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
+原有 12 个 `scripts/selftest-*.mjs`，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **21 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 21 文件测试。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
 
-本次维护/修复轮（v1.12.1.6）对最终合并代码实测 **178/178（29 suites）、0 fail、0 skip/todo**；21 个 TS 文件包含新增草稿保真、旧辅助预算和无活动池截止边界，另有既有诊断分发用例扩展。实际日志：[21文件与lint](../../../.tmp-recovery/upstream-review/v1.12.1.6-lint-and-all-typescript.log)、[脚本与构建产物](../../../.tmp-recovery/upstream-review/v1.12.1.6-scripts-and-build.log)。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
+较早的功能实现阶段实测 **178/178（29 suites）、0 fail、0 skip/todo**；21 个 TS 文件包含新增草稿保真、旧辅助预算和无活动池截止边界，另有既有诊断分发用例扩展。实际日志：[21文件与lint](../../.tmp-recovery/upstream-review/v1.12.1.6-lint-and-all-typescript.log)、[脚本与构建产物](../../.tmp-recovery/upstream-review/v1.12.1.6-scripts-and-build.log)。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
 
-`devOptions.enabled=false`，因此宿主 `3001 → 容器 5173` 的 Docker 开发环境只用于普通网页行为验收，不能据此把正式离线能力写成已完成。自动检查优先由代理执行，剩下少量前端场景由用户在 3001 实测；复制、导入、系统分享及失败提示留到用户指定的 `1.12.1.n` fork/main 和 Cloudflare 环境统一验收。[验证日志](../../../.tmp-recovery/upstream-review/v1.12.1.5-docker-pwa-validation-final-utf8.log)。
+当前加入七天末端回归后的总回归结果为 **21 files、179/179、29 suites、0 fail、0 skip/todo**，Node `24.21.0` 下的 `453 modules` 生产构建记录见[完整自动检查日志](../../.tmp-recovery/upstream-review/v1.12.1.6-seven-day-endpoint-full-validation.log)。图表窗口回归 **8/8**，既保留原周期拼接，也覆盖末端脉冲反例；浏览器中实际 Chart.js 的末端与本桶均值一致，差值为0。该合计不包含此前被取消或已停止的执行。
+
+`devOptions.enabled=false`，因此宿主 `3001 → 容器 5173` 的 Docker 开发环境只用于普通网页行为验收，不能据此把正式离线能力写成已完成。自动检查优先由代理执行，其余可由代理驱动的真实浏览器场景优先自动检查，再按真机、线上、原生输入和游戏内证据的单独特定环境补充核验；复制、导入、系统分享及失败提示留到用户指定的 `1.12.1.n` fork/main 和 Cloudflare 环境统一验收。[验证日志](../../.tmp-recovery/upstream-review/v1.12.1.5-docker-pwa-validation-final-utf8.log)。
 
 改分享码、燃料顺序、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
