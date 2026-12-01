@@ -71,11 +71,11 @@ pnpm exec tsx scripts/selftest-pool-precheck.mjs      # 池预检、富余阈值
 pnpm exec tsx scripts/selftest-solve-timeout.mjs      # worker 超时、取消与 App 接线
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs  # 固定冗余档、升降档与投料边界
 
-# 以下是一部分 TypeScript 回归示例（当前 CI 共 15 个 .test.ts）
+# 以下是一部分 TypeScript 回归示例（当前 CI 共 18 个 .test.ts）
 pnpm exec tsx --test src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 ```
 
-`selftest-grid-code` 里有一条硬断言：**燃料在分享码里的下标顺序不允许重排**，新燃料只能追加到 `FUELS` 末尾（UI 顺序走 `FUEL_DISPLAY_ORDER`）。命名统一为 `selftest-*.mjs`，不要再加 `_` 前缀；**新增自测必须同时接入 CI**，覆盖说明见 [handover.md](docs/handover.md) 第六节；完整 15 个回归文件以 [CI 注册清单](.github/workflows/ci.yml)为准。
+`selftest-grid-code` 里有一条硬断言：**燃料在分享码里的下标顺序不允许重排**，新燃料只能追加到 `FUELS` 末尾（UI 顺序走 `FUEL_DISPLAY_ORDER`）。命名统一为 `selftest-*.mjs`，不要再加 `_` 前缀；**新增自测必须同时接入 CI**，覆盖说明见 [handover.md](docs/handover.md) 第六节；完整 18 个回归文件以 [CI 注册清单](.github/workflows/ci.yml)为准。
 
 ## 项目结构
 
