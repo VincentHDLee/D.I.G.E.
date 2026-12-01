@@ -31,7 +31,7 @@
 
 实现已追加发布到 fork/main。远端 quality 和 Cloudflare Pages 成功，HTTP 读取的入口与干净 main 的 `index-MomWcO_h.js` 一致。随后在本机 Chrome 中真实打开公开站，页头确认为 **`v1.12.2`**，公告中新、旧版本标题分别为 **`v1.12.2 更新内容`**、**`v1.12.1 更新内容`**，新发布说明可见，旧四位标题未再出现。[正式页面验收 JSON](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui-check.json)、[正式页面截图](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui.png)。日常浏览器资料未被读取或修改，启动的隔离浏览器和调试端口已回收。
 
-## 上游候选摘取（本地已验证、未推远程）
+## 上游候选摘取与正式 PR 状态（已验证并发出 PR）
 
 已从重新 fetch 的 `origin/main=21c2a0a` 建立独立工作树 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-v1.12.1-next`，并完成本地分支 **`candidate/upstream-v1.12.1-next`** 的候选提交 **`43947e0`**。
 
@@ -41,7 +41,7 @@
 - 在候选目录独立安装依赖并验证：21 个 TS 回归文件 **179/179、29 suites、0 fail**，13 个自测脚本、八语言同步、两套 TypeScript 检查、Biome **185 files**、生产构建 **455 modules** 与 PWA 资源断言通过。[完整验证日志](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-validation.log)。
 - `factory-designer` 的上游项目名保留；`1.12.2` 是本次准备评审的候选标记，不是上游已经发布的正式版本。原有 Node/pnpm 环境保持一致，锁文件没有漂移。
 - 模块说明已按两段整理在[外置比较稿](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-comparison.md)，不与候选代码一起提交。
-- 远程分支名与 PR 目标待用户审阅最终文件集后确认。**未改写旧 upstream-pr，未远程推送，未创建 PR。**
+- 已推送 fork/upstream-v1.12.2-web 并创建到 djkcyl/D.I.G.E. main 的 [PR #21](https://github.com/djkcyl/D.I.G.E./pull/21)。PR 为 open、非 draft；[quality](https://github.com/djkcyl/D.I.G.E./actions/runs/46645627252) 返回 completed/success。**未改写旧 upstream-pr、fork/main 或既有公开历史，未执行合并，也未创建上游标签。** 后续评审与是否接受由上游维护者决定，不把 mergeable=true 当作已获认可。
 
 ## 用户工作焦点保护：立即生效
 
