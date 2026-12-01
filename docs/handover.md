@@ -31,6 +31,18 @@
 
 实现已追加发布到 fork/main。远端 quality 和 Cloudflare Pages 成功，HTTP 读取的入口与干净 main 的 `index-MomWcO_h.js` 一致。随后在本机 Chrome 中真实打开公开站，页头确认为 **`v1.12.2`**，公告中新、旧版本标题分别为 **`v1.12.2 更新内容`**、**`v1.12.1 更新内容`**，新发布说明可见，旧四位标题未再出现。[正式页面验收 JSON](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui-check.json)、[正式页面截图](../../.tmp-recovery/upstream-review/v1.12.2-cloudflare-version-ui.png)。日常浏览器资料未被读取或修改，启动的隔离浏览器和调试端口已回收。
 
+## 上游候选摘取（本地已验证、未推远程）
+
+已从重新 fetch 的 `origin/main=21c2a0a` 建立独立工作树 `D:\SoftwareDevelopCase\.tmp-recovery\upstream-v1.12.1-next`，并完成本地分支 **`candidate/upstream-v1.12.1-next`** 的候选提交 **`43947e0`**。
+
+- 摘取的是当前 fork 在 Web 侧已经验证的必要实现、CI 与回归，不包含 `README.md`、`docs/`、诊断目录和私有部署文件的改动；上游已有 README 原样保留。
+- `src/config/site.ts` 已恢复上游的仓库、站点和外链边界，fork 的站点域名、端口/HMR 与部署标记不直接覆盖上游。`vite.config.ts` 只去除现行源已经不再使用的旧全局版本注入。
+- 候选为 **91 个文件、12665 行新增、783 行删除**，包含较多功能和回归文件，不能把它称为一个小修复。建议上游按有限求解与矩阵、存档与分享、图表与时间窗、版本源与 CI 分组评审。
+- 在候选目录独立安装依赖并验证：21 个 TS 回归文件 **179/179、29 suites、0 fail**，13 个自测脚本、八语言同步、两套 TypeScript 检查、Biome **185 files**、生产构建 **455 modules** 与 PWA 资源断言通过。[完整验证日志](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-validation.log)。
+- `factory-designer` 的上游项目名保留；`1.12.2` 是本次准备评审的候选标记，不是上游已经发布的正式版本。原有 Node/pnpm 环境保持一致，锁文件没有漂移。
+- 模块说明已按两段整理在[外置比较稿](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-comparison.md)，不与候选代码一起提交。
+- 远程分支名与 PR 目标待用户审阅最终文件集后确认。**未改写旧 upstream-pr，未远程推送，未创建 PR。**
+
 ## 用户工作焦点保护：立即生效
 
 - **解除“停止命令”限制，但静默红线不变（2026-12-01）。** 真正原因不是权限不足，而是宿主没有可继承控制台时，工具外层的 cmd / PowerShell 可能创建可见窗口；内层 `silent-run.ps1` 只能作用于它创建的子进程，不能自动修复外层宿主。实际在工作的 DSH Profile 安装并启用第三方 `dsh-silent-pwsh` 0.1.0、重启后，用户亲自确认最小指令没有再出现黑窗，因而恢复常规指令使用。插件安装和最小验证不等于整套构建验收已经通过，后续仍区分实际日志与人工证据。迁移本约定时须在新工作区的实际 Profile 重装、重启、重新验证，详见[顶层约定](<../../AGENTS.md>)。
