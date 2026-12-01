@@ -68,7 +68,8 @@ jobs:
             src/utils/poolOverSupplyRegression.test.ts \
             src/utils/poolDeviceBudget.test.ts \
             src/utils/poolPreference.test.ts \
-            src/utils/profileParams.test.ts
+            src/utils/profileParams.test.ts \
+            src/utils/sharePreservation.test.ts
 
       - name: Build
         run: pnpm build
