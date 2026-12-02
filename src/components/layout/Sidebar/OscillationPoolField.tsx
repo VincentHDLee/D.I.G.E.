@@ -12,7 +12,6 @@ import {
 } from "../../../utils/oscBudget";
 import {
   computePoolBatteryNeed,
-  poolGateAllowed,
   poolSurplusHintWatt,
 } from "../../../utils/poolBatteryPrecheck";
 import { splitPoolFeed, toFeedTenths } from "../../../utils/poolFeedSplit";
@@ -130,15 +129,8 @@ export default function OscillationPoolField({
     params.fuelOverrides,
   );
   const range = fuel ? singleBranchRange(fuel, { deviceLimit }) : null;
-  // 与求解器同口径：允许准入口时预览也要按带档位计算，
-  // 否则显示的分流器数量与设备占用会与方案流程图不一致。
-  const gateAllowed = fuel ? poolGateAllowed(params, fuel.id) : false;
   const rated = fuel
-    ? poolPowerForRate(fuel, maxPerMin, {
-        deviceLimit,
-        gateAllowed,
-        exactRate: gateAllowed,
-      })
+    ? poolPowerForRate(fuel, maxPerMin, { deviceLimit })
     : null;
   const intentFeedback = describePoolPreference(
     params,

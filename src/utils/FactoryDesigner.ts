@@ -1159,13 +1159,11 @@ export class FactoryDesigner {
       // 池限速器暂未在调用点启用：开启后候选数量变化会触发
       // pool-precheck 回归守卫（removed 1 → 8），需连同该守卫一起重新基线化。
       // 选档与精确速率能力已在 oscBudget 层实现并测试。
-      const gateAllowed = this.gateAllowedForPool(poolFuel.id);
-      const requestedPerMin = gateAllowed
-        ? Number(poolCfg.maxPerMin) || perMin
-        : perMin;
+      const gateAllowed = false;
+      const requestedPerMin = perMin;
       const rated = poolPowerForRate(poolFuel, requestedPerMin, {
         gateAllowed,
-        exactRate: gateAllowed,
+        exactRate: false,
         // deviceLimit=0/非法 → 按默认 48；其余限制在 1..48（第 7 步）
         deviceLimit,
       });
