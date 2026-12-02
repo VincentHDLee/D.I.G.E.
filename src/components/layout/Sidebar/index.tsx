@@ -7,10 +7,11 @@ import {
   INPUT_SOURCES,
   PARAM_LIMITS,
 } from "../../../utils/constants";
+import type { RatioSolution } from "../../../utils/feedRatio/types";
 import CloseButton from "../../ui/CloseButton";
 import AdvancedSettingsField from "./AdvancedSettingsField";
 import BasePowerBuilder from "./BasePowerBuilder";
-import FeedRatioField from "./FeedRatioField";
+import FeedRatioField, { type RatioConfig } from "./FeedRatioField";
 import FuelConfigField from "./FuelConfigField";
 import OscillationPoolField from "./OscillationPoolField";
 import OtherSettingsField from "./OtherSettingsField";
@@ -34,6 +35,11 @@ export interface SidebarProps {
   onCalculate: () => void;
   onRandomCalculate: () => void;
   onOpenAnnouncement: (tab: string) => void;
+  ratioConfig: RatioConfig;
+  ratioSolution: RatioSolution | null;
+  ratioPlanIndex: number;
+  onRatioConfigChange: (next: RatioConfig) => void;
+  onSelectRatioPlan: (index: number) => void;
   onOpenPrivacyPolicy: () => void;
   onOpenQA: () => void;
 }
@@ -50,6 +56,11 @@ export default function Sidebar({
   onOpenAnnouncement,
   onOpenPrivacyPolicy,
   onOpenQA,
+  ratioConfig,
+  ratioSolution,
+  ratioPlanIndex,
+  onRatioConfigChange,
+  onSelectRatioPlan,
 }: SidebarProps) {
   const { t, locale } = useI18n();
   const [showInputWarning, setShowInputWarning] = useState(false);
@@ -182,6 +193,12 @@ export default function Sidebar({
 
           <FeedRatioField
             params={params}
+            config={ratioConfig}
+            solution={ratioSolution}
+            calculating={calculating}
+            selectedPlanIndex={ratioPlanIndex}
+            onConfigChange={onRatioConfigChange}
+            onSelectPlan={onSelectRatioPlan}
             onChange={handleChange}
             locale={locale}
           />

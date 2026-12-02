@@ -78,6 +78,11 @@ export interface FeedPlan {
   powerSharePct: number;
   oreSharePct: number;
   rippleJ: number;
+  /**
+   * 该方案能否只用震荡池落地（不依赖物品准入口）。
+   * false 表示当前池构造无法复现，投影后会得到 0 候选。
+   */
+  poolExpressible: boolean;
   evidence: PlanEvidence;
 }
 

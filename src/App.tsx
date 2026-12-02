@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Footer from "./components/Footer";
 import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
+import {
+  DEFAULT_RATIO_CONFIG,
+  type RatioConfig,
+} from "./components/layout/Sidebar/FeedRatioField";
 import Announcement, {
   shouldShowAnnouncement,
 } from "./components/modals/Announcement";
@@ -28,6 +32,8 @@ import {
   type DiagnosisResult,
   diagnoseNoSolution,
 } from "./utils/failureDiagnose";
+import { solveSeparateFeed } from "./utils/feedRatio/ratioSearch";
+import { paramsFromFeedPlan } from "./utils/feedRatio/toCalcParams";
 import { buildGridCode } from "./utils/gridCode";
 import { findAdjustTargetPool } from "./utils/poolAdjustChain";
 import {
@@ -154,6 +160,30 @@ function AppContent({
     return localStorage.getItem(PRIVACY_FOOTER_DISMISSED_KEY) !== "1";
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // 比例投料：状态提升到 App，主「计算」按钮才能拿到同一份选择生成图表
+  const [ratioConfig, setRatioConfig] =
+    useState<RatioConfig>(DEFAULT_RATIO_CONFIG);
+  const [ratioPlanIndex, setRatioPlanIndex] = useState(0);
+  const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
+  const ratioSolution = useMemo(() => {
+    if (!ratioConfig.enabled || !(Number(params.targetPower) > 0)) return null;
+    return solveSeparateFeed({
+      region: ratioRegion,
+      parts: ratioConfig.parts,
+      targetPowerW: Number(params.targetPower),
+      crossRegion: ratioConfig.crossRegion,
+      ratioTolerancePct: ratioConfig.tolerancePct,
+      excludeItemGateLimiter: Boolean(params.excludeItemGateLimiter),
+    });
+  }, [
+    ratioConfig.enabled,
+    ratioConfig.parts,
+    ratioConfig.crossRegion,
+    ratioConfig.tolerancePct,
+    ratioRegion,
+    params.targetPower,
+    params.excludeItemGateLimiter,
+  ]);
   const [paramsDirty, setParamsDirty] = useState(false);
   const [showDirtyOverlay, setShowDirtyOverlay] = useState(false);
   const [dirtyDismissed, setDirtyDismissed] = useState(false);
@@ -784,10 +814,29 @@ function AppContent({
     localStorage.setItem(PRIVACY_FOOTER_DISMISSED_KEY, "1");
   };
 
+  /**
+   * 主计算入口：比例模式启用时，先把选中的比例方案投影成求解参数，
+   * 再走同一条 worker 管线，从而得到图表 / 燃料消耗 / 方案流程图。
+   */
+  const handleCalculate = useCallback(() => {
+    const plan = ratioSolution?.plans[ratioPlanIndex];
+    if (ratioConfig.enabled && plan) {
+      void runCalculation(paramsFromFeedPlan(params, plan));
+      return;
+    }
+    void runCalculation();
+  }, [
+    ratioConfig.enabled,
+    ratioSolution,
+    ratioPlanIndex,
+    runCalculation,
+    params,
+  ]);
+
   return (
     <div className="bg-endfield-black text-endfield-text-light font-sans h-screen flex flex-col overflow-hidden">
       <Header
-        onCalculate={runCalculation}
+        onCalculate={handleCalculate}
         onShare={handleOpenShareModal}
         onShowStatus={showShareStatus}
         sidebarCollapsed={sidebarCollapsed}
@@ -813,8 +862,13 @@ function AppContent({
           setParams={setParamsWithDirty}
           collapsed={sidebarCollapsed}
           onClose={() => setSidebarCollapsed(true)}
-          onCalculate={runCalculation}
+          onCalculate={handleCalculate}
           onRandomCalculate={handleRandomCalculate}
+          ratioConfig={ratioConfig}
+          ratioSolution={ratioSolution}
+          ratioPlanIndex={ratioPlanIndex}
+          onRatioConfigChange={setRatioConfig}
+          onSelectRatioPlan={setRatioPlanIndex}
           onOpenAnnouncement={onOpenAnnouncement}
           onOpenPrivacyPolicy={onOpenPrivacyPolicy}
           onOpenQA={onOpenQA}

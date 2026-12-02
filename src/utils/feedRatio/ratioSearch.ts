@@ -14,7 +14,11 @@
  */
 import { FUEL_SUPPLY, isGateRestricted } from "../../config/batterySupply";
 import { GAME_CONFIG } from "../../config/game";
-import { buildRateOptions, type RateOption } from "./rateLattice";
+import {
+  buildRateOptions,
+  isPoolExpressible,
+  type RateOption,
+} from "./rateLattice";
 import {
   aggregateRippleJ,
   type FuelPhysics,
@@ -380,6 +384,16 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
               ? (supply.usage.importOrePerMin / oreCostPerMin) * 100
               : 0,
           rippleJ,
+          poolExpressible: fuels.every((fuel) => {
+            const total = lanes
+              .filter((lane) => lane.fuelId === fuel.fuelId)
+              .reduce((sum, lane) => sum + lane.ratePerMin, 0);
+            return isPoolExpressible(
+              fuel.physics.burnTimeSec,
+              total,
+              lanesPerFuel,
+            );
+          }),
           evidence: rippleOk ? "derived" : "needs-phase-check",
         });
       }

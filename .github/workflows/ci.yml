@@ -56,6 +56,7 @@ jobs:
             src/utils/feedRatio/rateLattice.test.ts \
             src/utils/feedRatio/ratioSearch.test.ts \
             src/utils/feedRatio/fallback.test.ts \
+            src/utils/feedRatio/toCalcParams.test.ts \
             src/utils/failureDiagnose.test.ts \
             src/utils/candidateSignature.test.ts \
             src/utils/decisionMatrix.test.ts \

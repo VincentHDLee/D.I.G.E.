@@ -195,6 +195,39 @@ describe("ratioSearch：输入校验", () => {
   });
 });
 
+describe("ratioSearch：可池落地标记", () => {
+  it("1:1:1 的精确解可以用震荡池落地", () => {
+    const result = solveSeparateFeed({
+      region: "wuling",
+      parts: [
+        { fuelId: "valleyHigh", share: 1 },
+        { fuelId: "wulingMid", share: 1 },
+        { fuelId: "wulingHigh", share: 1 },
+      ],
+      targetPowerW: 8515,
+    });
+    const exact = result.plans.find((p) => p.ratioDeviationPct === 0);
+    assert.ok(exact);
+    assert.equal(exact.poolExpressible, true);
+  });
+
+  it("武陵电池 1:1 在 8200–9600 W 区间无法用池落地（需要准入口）", () => {
+    const result = solveSeparateFeed({
+      region: "wuling",
+      parts: [
+        { fuelId: "wulingMid", share: 1 },
+        { fuelId: "wulingHigh", share: 1 },
+      ],
+      targetPowerW: 8515,
+    });
+    assert.ok(result.plans.length > 0);
+    assert.equal(
+      result.plans.every((plan) => plan.poolExpressible === false),
+      true,
+    );
+  });
+});
+
 describe("ratioSearch：准入口双重校验", () => {
   const midHigh = [
     { fuelId: "wulingMid", share: 1 },

@@ -265,6 +265,23 @@ export function buildRateOptions(
   return options;
 }
 
+/**
+ * 该速率能否只用**池格**（不含物品准入口）表达。
+ *
+ * 用途：比例方案要落到实际池配置才能出图表；含准入口的速率（如 4/3）
+ * 目前无法用震荡池表达，必须先标记出来，否则投影后求解器会给 0 候选。
+ */
+export function isPoolExpressible(
+  burnTimeSec: number,
+  ratePerMin: number,
+  lanes: number,
+): boolean {
+  const options = buildRateOptions(burnTimeSec, lanes, false);
+  return options.some(
+    (option) => Math.abs(option.ratePerMin - ratePerMin) < 1e-6,
+  );
+}
+
 /** 测试用：清空缓存，避免用例间互相影响 */
 export function clearRateLatticeCache(): void {
   cache.clear();
