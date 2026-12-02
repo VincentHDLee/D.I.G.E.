@@ -11,10 +11,18 @@ import Icon from "../ui/Icon";
 
 export type FeedMode = "oscillate" | "custom" | "ratio";
 
-const MODES: Array<{ value: FeedMode; labelKey: string }> = [
-  { value: "oscillate", labelKey: "feedModeOscillate" },
-  { value: "custom", labelKey: "feedModeCustom" },
-  { value: "ratio", labelKey: "feedModeRatio" },
+const MODES: Array<{ value: FeedMode; labelKey: string; descKey: string }> = [
+  {
+    value: "oscillate",
+    labelKey: "feedModeOscillate",
+    descKey: "feedModeOscillateDesc",
+  },
+  {
+    value: "custom",
+    labelKey: "feedModeCustom",
+    descKey: "feedModeCustomDesc",
+  },
+  { value: "ratio", labelKey: "feedModeRatio", descKey: "feedModeRatioDesc" },
 ];
 
 export interface FeedModeSwitchProps {
@@ -28,6 +36,9 @@ export default function FeedModeSwitch({
 }: FeedModeSwitchProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  /** 移动端长按后显示说明的模式；null 表示不显示 */
+  const [hintMode, setHintMode] = useState<FeedMode | null>(null);
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,6 +51,17 @@ export default function FeedModeSwitch({
   }, [open]);
 
   const current = MODES.find((item) => item.value === mode) ?? MODES[0];
+
+  const startLongPress = (value: FeedMode) => {
+    if (longPressRef.current) clearTimeout(longPressRef.current);
+    longPressRef.current = setTimeout(() => setHintMode(value), 450);
+  };
+  const endLongPress = () => {
+    if (longPressRef.current) {
+      clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
+  };
 
   return (
     <div ref={containerRef} className="relative">
@@ -58,6 +80,11 @@ export default function FeedModeSwitch({
               role="tab"
               aria-selected={active}
               onClick={() => onChange(item.value)}
+              title={t(item.descKey)}
+              onMouseEnter={() => setHintMode(item.value)}
+              onMouseLeave={() =>
+                setHintMode((prev) => (prev === item.value ? null : prev))
+              }
               className={`h-10 px-3 text-sm border transition-colors whitespace-nowrap flex items-center ${
                 active
                   ? "border-endfield-yellow text-endfield-yellow bg-endfield-yellow/15"
@@ -93,9 +120,14 @@ export default function FeedModeSwitch({
                   type="button"
                   role="tab"
                   aria-selected={item.value === mode}
+                  onPointerDown={() => startLongPress(item.value)}
+                  onPointerUp={endLongPress}
+                  onPointerLeave={endLongPress}
+                  onPointerCancel={endLongPress}
                   onClick={() => {
                     onChange(item.value);
                     setOpen(false);
+                    setHintMode(null);
                   }}
                   className={`w-full text-left px-3 py-2 text-xs transition-colors ${
                     item.value === mode
@@ -110,6 +142,18 @@ export default function FeedModeSwitch({
           </ul>
         )}
       </div>
+
+      {/* feed-mode-hint：悬浮 / 长按说明 */}
+      {hintMode ? (
+        <div
+          role="tooltip"
+          className="absolute left-0 top-full mt-1 z-50 max-w-[260px] px-2.5 py-1.5 text-[11px] leading-4 bg-endfield-gray border border-endfield-yellow/60 text-endfield-text-light shadow-xl"
+        >
+          {t(
+            (MODES.find((item) => item.value === hintMode) ?? MODES[0]).descKey,
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
