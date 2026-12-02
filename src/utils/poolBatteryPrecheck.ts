@@ -133,7 +133,7 @@ export function poolSurplusHintWatt(
  * 必须与 FactoryDesigner.gateAllowedForPool 完全一致，否则周期口径不同，
  * 方案会被误判为「未仿真」而整批移除。
  */
-function poolGateAllowed(params: CalcParams, fuelId: string): boolean {
+export function poolGateAllowed(params: CalcParams, fuelId: string): boolean {
   if (params.excludeItemGateLimiter) return false;
   const region = params.factoryRegion;
   if (region == null || region === "free" || region === "wuling") return true;
