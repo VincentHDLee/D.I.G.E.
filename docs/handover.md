@@ -80,6 +80,17 @@
 - 模块说明已按两段整理在[外置比较稿](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-comparison.md)，不与候选代码一起提交。
 - 已推送 fork/upstream-v1.12.2-web 并创建到 djkcyl/D.I.G.E. main 的 [PR #21](https://github.com/djkcyl/D.I.G.E./pull/21)。PR 为 open、非 draft；[quality](https://github.com/djkcyl/D.I.G.E./actions/runs/46645627252) 返回 completed/success。**未改写旧 upstream-pr、fork/main 或既有公开历史，未执行合并，也未创建上游标签。** 后续评审与是否接受由上游维护者决定，不把 mergeable=true 当作已获认可。
 
+## 比例投料 A 路径（实现任务书，待审批）
+
+设计已完成，进入实现准备阶段：[比例投料 A 路径实现任务书](dev-history/2026-12-02_比例投料_A路径实现任务书.md)。
+
+- **只做 A（分投）**：`src/config/batterySupply.ts` 数据层 + `src/utils/feedRatio/` 五个纯函数模块（`rateLattice` / `ratioSearch` / `ripple` / `supply` / `fallback` / `trafficLight`）+ 结果契约 `FeedPlan`。
+- **关键结论**：一个池可承载任意速率，`poolSlots = 4` 只限制池个数（≈燃料数），因此 2–3 种燃料不受槽位限制；真正瓶颈是纹波与运力。
+- **跨区供给**：传输 25 值/分（1500/60 分钟），远小于远区矿量，故必须先查运力再查矿量；跨区本质只能小幅补差。
+- **红黄灯**：红灯文案统一为「所选电池非地区主产电池，请注意库存」；黄灯同位置仅换色。
+- 兜底共 13 项（F-01…F-13），另列 4 项不建议做法（N-01…N-04）。
+- **状态：待审批，未开工，未改应用代码。**
+
 ## 移动端布局对元素隐藏的韧性（待办）
 
 鸿蒙用户在多种浏览器启用广告屏蔽后，出现「存档名不显示、顶栏存档按钮跑到第二行最左」。根因不是插件：`SolutionList` 工具栏在移动端使用 `flex-wrap`，且功率行用 `order-last w-full` 强制换行，布局依赖元素个数不变；被隐藏的只是「重新居中」按钮，但重排把名字挤出可视区。
