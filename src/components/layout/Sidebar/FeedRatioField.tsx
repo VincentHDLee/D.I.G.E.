@@ -1,12 +1,10 @@
 import { useMemo } from "react";
 import { useI18n } from "../../../i18n";
 import type { CalcParams } from "../../../types/calc";
-import type { Fuel } from "../../../utils/constants";
 import { FUEL_OPTIONS_DISPLAY } from "../../../utils/constants";
 import type { FallbackId } from "../../../utils/feedRatio/fallback";
 import { suggestFallbacks } from "../../../utils/feedRatio/fallback";
 import type {
-  FeedPlan,
   RatioSolution,
   RatioWarning,
 } from "../../../utils/feedRatio/types";
@@ -72,9 +70,7 @@ export default function FeedRatioField({
   config,
   solution,
   calculating = false,
-  selectedPlanIndex,
   onConfigChange,
-  onSelectPlan,
   onChange,
   locale,
 }: FeedRatioFieldProps) {
@@ -163,90 +159,6 @@ export default function FeedRatioField({
         : t("feedRatioWarningGateRegion")}
     </p>
   );
-
-  const fuelLabel = (fuelId: string) => {
-    const fuel = FUEL_OPTIONS_DISPLAY.find((option) => option.id === fuelId) as
-      | Fuel
-      | undefined;
-    return fuel?.name?.[locale] || fuel?.name?.en || fuelId;
-  };
-
-  const formatRatio = (plan: FeedPlan) => {
-    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-    const values = plan.actualRates.map((r) => Math.round(r.ratePerMin * 100));
-    const divisor = values.reduce((acc, v) => gcd(acc, v), 0) || 1;
-    return values.map((v) => v / divisor).join(":");
-  };
-
-  const renderPlan = (plan: FeedPlan, index: number) => {
-    const active = index === selectedPlanIndex;
-    return (
-      <li key={`${plan.powerW}-${plan.lanes.length}-${plan.kItemsPerMin}`}>
-        <button
-          type="button"
-          onClick={() => onSelectPlan(index)}
-          aria-pressed={active}
-          className={`w-full text-left px-2 py-1.5 border-l-2 space-y-1 transition-colors ${
-            plan.light === "red"
-              ? "border-red-400 bg-red-400/10"
-              : plan.light === "yellow"
-                ? "border-amber-400 bg-amber-400/10"
-                : "border-green-400/60 bg-green-400/5"
-          } ${active ? "ring-1 ring-endfield-yellow/70" : ""}`}
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-sm font-bold text-endfield-text">
-              {(plan.poolExpressible
-                ? plan.poolActualPowerW
-                : plan.powerW
-              ).toFixed(0)}
-              w
-            </span>
-            <span className="text-[11px] text-endfield-text/70">
-              {active ? t("feedRatioSelectedMark") : ""}
-            </span>
-          </div>
-          <div className="text-[11px] leading-4 text-endfield-text/70">
-            {t("feedRatioWaste")} {plan.wasteW.toFixed(0)}w ·{" "}
-            {t("feedRatioRatio")} {formatRatio(plan)}
-            {plan.ratioDeviationPct > 0.005
-              ? `（±${plan.ratioDeviationPct.toFixed(1)}%）`
-              : ""}{" "}
-            · {t("feedRatioOre")} {plan.oreCostPerMin.toFixed(0)}
-          </div>
-          <div className="text-[11px] leading-4 text-endfield-text/60">
-            {plan.lanes
-              .map(
-                (lane) =>
-                  `${fuelLabel(lane.fuelId)} ${lane.ratePerMin.toFixed(2)}/min`,
-              )
-              .join(" · ")}
-          </div>
-          <p className="text-[11px] leading-4">
-            {plan.poolExpressible ? (
-              <span className="text-green-400">{t("feedRatioExactRepro")}</span>
-            ) : (
-              <span className="text-endfield-yellow">
-                ⚠ {t("feedRatioNeedsGate")}
-              </span>
-            )}
-          </p>
-          {plan.evidence === "needs-phase-check" && (
-            <p className="text-[11px] leading-4 text-endfield-yellow/80">
-              {t("feedRatioEvidencePhase")}
-            </p>
-          )}
-          {plan.light !== "green" && (
-            <p className="text-[11px] leading-4 text-endfield-yellow/90">
-              {plan.light === "red"
-                ? t("feedRatioLightRed")
-                : t("feedRatioLightYellow")}
-            </p>
-          )}
-        </button>
-      </li>
-    );
-  };
 
   return (
     <div className="px-3 sm:px-4 py-3">
@@ -379,23 +291,6 @@ export default function FeedRatioField({
           {!calculating && solution?.warnings?.length
             ? solution.warnings.map(renderWarning)
             : null}
-
-          {!calculating && plans.length > 0 && (
-            <>
-              <p className="text-[11px] font-bold text-endfield-text/80">
-                {t("feedRatioResults", { count: plans.length })}
-              </p>
-              <ul className="space-y-1.5">
-                {plans.slice(0, 5).map(renderPlan)}
-              </ul>
-              <p className="text-[11px] leading-4 text-endfield-yellow/80">
-                {t("feedRatioApplyHint")}
-              </p>
-              <p className="text-[11px] leading-4 text-endfield-yellow/90">
-                ⚠ {t("feedRatioAdvisory")}
-              </p>
-            </>
-          )}
 
           {!calculating && plans.length === 0 && solution?.failure && (
             <p className="text-[11px] leading-4 text-red-400">
