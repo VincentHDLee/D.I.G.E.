@@ -211,7 +211,8 @@ describe("ratioSearch：可池落地标记", () => {
     assert.equal(exact.poolExpressible, true);
   });
 
-  it("武陵电池 1:1 在 8200–9600 W 区间无法用池落地（需要准入口）", () => {
+  it("武陵电池 1:1 在 8200–9600 W 区间**可以**用池落地（准入口已接入）", () => {
+    // 该区间原先无解，因为速率落在 4/3 一类格点上；补上池准入口后已可落地。
     const result = solveSeparateFeed({
       region: "wuling",
       parts: [
@@ -221,6 +222,22 @@ describe("ratioSearch：可池落地标记", () => {
       targetPowerW: 8515,
     });
     assert.ok(result.plans.length > 0);
+    assert.ok(
+      result.plans.some((plan) => plan.poolExpressible),
+      "至少应有一个可精确复现的方案",
+    );
+  });
+
+  it("关闭准入口后同一区间又回到不可落地", () => {
+    const result = solveSeparateFeed({
+      region: "wuling",
+      parts: [
+        { fuelId: "wulingMid", share: 1 },
+        { fuelId: "wulingHigh", share: 1 },
+      ],
+      targetPowerW: 8515,
+      excludeItemGateLimiter: true,
+    });
     assert.equal(
       result.plans.every((plan) => plan.poolExpressible === false),
       true,

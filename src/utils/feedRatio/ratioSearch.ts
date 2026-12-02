@@ -160,7 +160,7 @@ function estimateImportPowerShare(
  * 2. **地区规则**：谷地不允许给武陵电池上准入口。
  * 两者都放行才可用——任一否决即视为不可用，并把冲突回传给调用方。
  */
-function gateAllowedFor(
+function gateAllowedForFuel(
   region: RatioRequest["region"],
   fuelId: string,
   gateExcluded: boolean,
@@ -230,7 +230,7 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
       share: shares[i],
       physics,
       oreCost: FUEL_SUPPLY[fuelId].oreCost,
-      gatedAllowed: gateAllowedFor(req.region, fuelId, gateExcluded),
+      gatedAllowed: gateAllowedForFuel(req.region, fuelId, gateExcluded),
     });
   }
 
@@ -390,7 +390,11 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
             const total = lanes
               .filter((lane) => lane.fuelId === fuel.fuelId)
               .reduce((sum, lane) => sum + lane.ratePerMin, 0);
-            return isRatePoolReproducible(fuel.physics.burnTimeSec, total);
+            return isRatePoolReproducible(
+              fuel.physics.burnTimeSec,
+              total,
+              gateAllowedForFuel(req.region, fuel.fuelId, gateExcluded),
+            );
           }),
           poolActualRates: fuels.map((fuel) => ({
             fuelId: fuel.fuelId,
@@ -399,9 +403,15 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
               lanes
                 .filter((lane) => lane.fuelId === fuel.fuelId)
                 .reduce((sum, lane) => sum + lane.ratePerMin, 0),
+              gateAllowedForFuel(req.region, fuel.fuelId, gateExcluded),
             ),
           })),
-          poolActualPowerW: poolPowerForPlan(lanes, fuels),
+          poolActualPowerW: poolPowerForPlan(
+            lanes,
+            fuels,
+            req.region,
+            gateExcluded,
+          ),
           evidence: rippleOk ? "derived" : "needs-phase-check",
         });
       }
@@ -458,7 +468,12 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
 }
 
 /** 若按池落地，该方案实际能给出的总功率（含基地） */
-function poolPowerForPlan(lanes: LanePlan[], fuels: FuelDef[]): number {
+function poolPowerForPlan(
+  lanes: LanePlan[],
+  fuels: FuelDef[],
+  region: RatioRequest["region"],
+  gateExcluded: boolean,
+): number {
   let generatorPower = 0;
   for (const fuel of fuels) {
     const requested = lanes
@@ -467,6 +482,7 @@ function poolPowerForPlan(lanes: LanePlan[], fuels: FuelDef[]): number {
     const actual = poolReproducibleRatePerMin(
       fuel.physics.burnTimeSec,
       requested,
+      gateAllowedForFuel(region, fuel.fuelId, gateExcluded),
     );
     generatorPower += (actual * fuel.physics.energyJ) / 60;
   }

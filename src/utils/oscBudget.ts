@@ -474,14 +474,25 @@ export function poolPowerForRate(
     beltPerMinute?: number;
     /** 是否允许余量使用物品准入口（rate = limiterPerMin / D） */
     gateAllowed?: boolean;
+    /**
+     * 是否跳过十分位取整、直接按传入速率匹配。
+     * 仅供「允许准入口」的池使用：4/3 若被取整成 1.3 就再也命中不了。
+     */
+    exactRate?: boolean;
   } = {},
 ): PoolRatePower {
   // 整数十分位口径（与 poolFeedSplit 一致）：拆成多条满速常驻 + 零头，
   // 避免 limit / fullRate 的浮点 floor 在 0.1 步进上抖动（例如 1.5/1.5 落到 0.9999…）。
   const split = splitPoolFeedForFuel(fuel, maxPerMin);
-  const limit = split.ratePerMin;
-  const generators = split.residentCount;
-  const remainderPerMin = split.remainderPerMin;
+  const fullSpeed = fullSpeedPerMinute(fuel);
+  const exact = options.exactRate === true && fullSpeed > 0;
+  const limit = exact ? maxPerMin : split.ratePerMin;
+  const generators = exact
+    ? Math.floor(maxPerMin / fullSpeed + 1e-9)
+    : split.residentCount;
+  const remainderPerMin = exact
+    ? Math.max(0, maxPerMin - generators * fullSpeed)
+    : split.remainderPerMin;
   const bands = bandPlanFor(fuel, generators);
   const deviceLimit = normalizeDeviceLimit(options.deviceLimit);
   const remainingDeviceLimit = deviceLimit - bands.deviceCost;

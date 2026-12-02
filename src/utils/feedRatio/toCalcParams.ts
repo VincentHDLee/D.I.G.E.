@@ -62,7 +62,8 @@ export function paramsFromFeedPlan(
       enabled: true,
       deviceLimit: deviceBudget,
       lockFeedRate: true,
-      maxPerMin: Number(ratePerMin.toFixed(4)),
+      // 不四舍五入：精确速率要靠 limiter/D 命中，截断到 4 位会落在档位之下
+      maxPerMin: ratePerMin,
     }));
 
   const preferred =

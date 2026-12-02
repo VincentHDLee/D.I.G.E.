@@ -140,9 +140,18 @@ export function choosePoolRateDown(
 export function poolReproducibleRatePerMin(
   burnTimeSec: number,
   requestedPerMin: number,
+  gateAllowed = false,
 ): number {
   if (!(burnTimeSec > 0) || !(requestedPerMin > 0)) return 0;
   const fullSpeed = 60 / burnTimeSec;
+  // 允许准入口时先按精确速率尝试：整台满速 + 可用档位精确表达的余量
+  if (gateAllowed) {
+    const resident = Math.floor(requestedPerMin / fullSpeed + 1e-9);
+    const rest = requestedPerMin - resident * fullSpeed;
+    if (rest <= 1e-9) return resident * fullSpeed;
+    const exact = choosePoolRate(rest, true);
+    if (exact) return resident * fullSpeed + exact.ratePerMin;
+  }
   const tenths = Math.round(Number((requestedPerMin * 10).toFixed(6)));
   if (!(tenths > 0)) return 0;
   const _rate = tenths / 10;
@@ -162,7 +171,12 @@ export function poolReproducibleRatePerMin(
 export function isRatePoolReproducible(
   burnTimeSec: number,
   requestedPerMin: number,
+  gateAllowed = false,
 ): boolean {
-  const actual = poolReproducibleRatePerMin(burnTimeSec, requestedPerMin);
+  const actual = poolReproducibleRatePerMin(
+    burnTimeSec,
+    requestedPerMin,
+    gateAllowed,
+  );
   return Math.abs(actual - requestedPerMin) <= POOL_RATE_TOLERANCE_PER_MIN;
 }

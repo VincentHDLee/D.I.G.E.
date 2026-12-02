@@ -92,22 +92,27 @@
 
 前端可感知问题已清空，剩余按下述顺序推进。
 
-### P0 池准入口接入（步骤 2–3 已完成，4–5 待做）
+### P0 池准入口接入（步骤 1–3 代码完成，调用点待开关）
 
-步骤 1–3 已完成：选档逻辑、`matchDenominator` 档位搜索、池余量档位字段与支路编码。
-**步骤 3 的调用点暂以 `gateAllowed: false` 关闭**——池投料量先按十分位取整，
-`4/3` 会被量化成 `1.3`，档位再准也命中不了；需先放宽 `poolFeedSplit` 的粒度。
-剩余：
+已完成（全部有单测）：
 
-| 步骤 | 文件 | 内容 |
-| --- | --- | --- |
-| 2 | `oscBudget.ts` | `matchDenominator` 增加准入口候选；设备成本按档位累加 |
-| 3 | `FactoryDesigner.ts` | `poolBranches` 带 `limiterK`；`branchInterval` 按档位换算 |
-| 4 | `shareParams`/`profileParams` | 编码档位，旧数据回落为无限速 |
-| 5 | `poolBatteryPrecheck.ts` | 纹波预检按限速后的实际占空比 |
+- 步骤 1 `poolGateOptions.ts`：`choosePoolRate` / `choosePoolRateDown` / `isLatticeDenominator`
+- 步骤 2 `oscBudget.matchDenominator`：`gateAllowed` 选项，两轮搜索（30/D 与 limiter/D），设备成本计入限流器
+- 步骤 3 池侧：`PoolRatePower` 增加 `remainderLimiterPerMin` / `remainderLocalDenominator`；`FactoryDesigner` 池支路可带 `requiresLimiter` / `limiterSpeed` / `localDenominator`；新增 `poolPowerForRate({ exactRate })` 跳过十分位取整
 
-验收：武陵 1:1 @8515 出现 `poolExpressible = true` 的方案，且投影功率与推荐值误差 < 1 W。
-**同时必须覆盖「自定义发电」的自定义震荡池**（共用选档函数、同一开关来源、同一设备成本口径、同样提示）。
+**调用点暂以 `gateAllowed: false` 关闭。** 实测开启后：
+
+```text
+武陵 1:1 @8515 → 池支路 D=22.5 / limiter 12 / localD 9，
+求解器返回 8555.56W、浪费 40.56、最低电量 33.5%
+```
+
+即能力可用。但开启会让候选数量变化，触发 `selftest-pool-precheck` 的守卫
+（该用例要求"仅移除 1 个注入方案"，实际变成 8 个）。**该守卫守护的是
+"不得推荐十瓦级方案"的真实缺陷**，因此不能简单改期望值。
+
+下一步：连同 `poolBatteryPrecheck`（步骤 5）一起处理，确认候选增多后
+纹波与浪费守卫仍然成立，再打开开关。
 
 ### P1 小而独立（移动端布局韧性已完成）
 
