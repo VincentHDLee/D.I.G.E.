@@ -80,6 +80,14 @@
 - 模块说明已按两段整理在[外置比较稿](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-comparison.md)，不与候选代码一起提交。
 - 已推送 fork/upstream-v1.12.2-web 并创建到 djkcyl/D.I.G.E. main 的 [PR #21](https://github.com/djkcyl/D.I.G.E./pull/21)。PR 为 open、非 draft；[quality](https://github.com/djkcyl/D.I.G.E./actions/runs/46645627252) 返回 completed/success。**未改写旧 upstream-pr、fork/main 或既有公开历史，未执行合并，也未创建上游标签。** 后续评审与是否接受由上游维护者决定，不把 mergeable=true 当作已获认可。
 
+## 池限流器接入（步骤 1 已完成）
+
+- 已落地 `src/utils/feedRatio/poolGateOptions.ts`：`choosePoolRate`（精确表达）/ `choosePoolRateDown`（向下取档）/ `isLatticeDenominator`，10 条单测。
+- 已验证：`4/3` 只能由准入口 `12 / D=9` 表达；`1.25` 优先用无准入口的 `30 / 24`；禁用准入口时 `4/3` 无解。
+- **待接入**：`oscBudget.matchDenominator`（档位与设备成本）→ `FactoryDesigner` 池支路（`limiterK` / `branchInterval`）→ 分享与存档编码 → `poolBatteryPrecheck` 纹波。
+- **重要**：这项能力**不是比例投料专属**，「自定义发电」的自定义震荡热能池同样要参与限流器：共用同一套选档函数、同一个开关来源（地区规则 + `excludeItemGateLimiter`）、同一份设备成本口径，并在界面给出同样的提示。
+- 详见[任务书第十五节](dev-history/2026-12-02_比例投料_A路径实现任务书.md)。
+
 ## 比例投料 A 路径（已可试用）
 
 侧栏新增「比例投料」分组（`src/components/layout/Sidebar/FeedRatioField.tsx`），**未启用时不影响任何现有流程**。
