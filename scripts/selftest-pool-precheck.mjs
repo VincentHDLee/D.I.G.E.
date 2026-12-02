@@ -43,13 +43,13 @@ const fmtW = (list) =>
 const single = { ...DEFAULT_PARAMS, oscPools: [pool("wulingHigh", 0.5)] };
 const need = computePoolBatteryNeed(single);
 assert.ok(need, "precheck: wulingHigh 0.5 must produce a need");
-assert.equal(need.tOff, 88, "precheck: T_off = 128 − 40");
-near(need.remW, 2000, 1e-6, "precheck: remW");
+assert.equal(need.tOff, 80, "precheck: T_off = 120 - 40 (gate 12 / D=24)");
+near(need.remW, 2133.333333, 1e-3, "precheck: remW (0.5/min = 2133.3W)");
 near(need.usableEnergy, 95000, 1e-6, "precheck: usable energy");
-near(need.wNeed, 2000 - 95000 / 88, 1e-6, "precheck: W_need");
+near(need.wNeed, need.remW - 95000 / need.tOff, 1e-6, "precheck: W_need");
 assert.equal(
   poolSurplusHintWatt(need),
-  Math.ceil(2000 - 95000 / 88 + POOL_SURPLUS_MARGIN_W),
+  Math.ceil(need.remW - 95000 / need.tOff + POOL_SURPLUS_MARGIN_W),
   "precheck: sidebar hint watt",
 );
 console.log(
@@ -257,11 +257,11 @@ console.log("  ✓ scenario 3 keeps +1001.7W");
   const cycles = computePoolFeedCycles(simParams);
   assert.deepEqual(
     cycles,
-    [128],
+    [120],
     "pool-sim: wulingHigh 0.5 → feed cycle 2·64 = 128s",
   );
 
-  // 构造对象：周期 90s 不是 128 的整数倍 → 池没进仿真
+  // 构造对象：周期 90s 不是 120 的整数倍 → 池没进仿真
   const shot90 = {
     period: 90,
     branchCount: 1,
@@ -271,7 +271,7 @@ console.log("  ✓ scenario 3 keeps +1001.7W");
   assert.equal(
     isPoolBranchSimulated(shot90, cycles),
     false,
-    "pool-sim: period 90 vs 128 rejected",
+    "pool-sim: period 90 vs 120 rejected",
   );
   // 周期对了但燃烧记录行数不够（池那一路没占行）
   const missingRow = {
@@ -285,7 +285,7 @@ console.log("  ✓ scenario 3 keeps +1001.7W");
     false,
     "pool-sim: missing pool burn row rejected",
   );
-  // 周期 = lcm(90,128) 且池占一行 → 通过
+  // 周期 = lcm(90,120) 且池占一行 → 通过
   const real = {
     period: 5760,
     branchCount: 1,

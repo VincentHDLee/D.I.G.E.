@@ -80,8 +80,20 @@ export function computePoolBatteryNeed(
       if (!fuel) continue;
       const perMin = Number(cfg.maxPerMin) || 0;
       if (!(perMin > 0)) continue;
+      const gateAllowed =
+        !params.excludeItemGateLimiter &&
+        (params.factoryRegion === "free" ||
+          params.factoryRegion === "wuling" ||
+          params.factoryRegion == null ||
+          !(
+            cfg.fuelId === "wulingLow" ||
+            cfg.fuelId === "wulingMid" ||
+            cfg.fuelId === "wulingHigh"
+          ));
       const rated = poolPowerForRate(fuel, perMin, {
         deviceLimit: normalizeDeviceLimit(cfg.deviceLimit),
+        gateAllowed,
+        exactRate: gateAllowed,
       });
       const d = rated.remainderDenominator;
       if (d == null || !(d > 0) || !(rated.remainderWatt > 0)) continue;
@@ -116,6 +128,22 @@ export function poolSurplusHintWatt(
  * 每个会进仿真的池零头支路的进料周期（s）= 2·D。
  * 口径与 FactoryDesigner.poolBranches 一致：remainderDenominator > 0 且 remainderWatt > 0。
  */
+/**
+ * 池是否允许使用物品准入口。
+ * 必须与 FactoryDesigner.gateAllowedForPool 完全一致，否则周期口径不同，
+ * 方案会被误判为「未仿真」而整批移除。
+ */
+function poolGateAllowed(params: CalcParams, fuelId: string): boolean {
+  if (params.excludeItemGateLimiter) return false;
+  const region = params.factoryRegion;
+  if (region == null || region === "free" || region === "wuling") return true;
+  return !(
+    fuelId === "wulingLow" ||
+    fuelId === "wulingMid" ||
+    fuelId === "wulingHigh"
+  );
+}
+
 export function computePoolFeedCycles(params: CalcParams): number[] {
   try {
     const cycles: number[] = [];
@@ -126,8 +154,11 @@ export function computePoolFeedCycles(params: CalcParams): number[] {
       if (!fuel) continue;
       const perMin = Number(cfg.maxPerMin) || 0;
       if (!(perMin > 0)) continue;
+      const gateAllowed = poolGateAllowed(params, cfg.fuelId);
       const rated = poolPowerForRate(fuel, perMin, {
         deviceLimit: normalizeDeviceLimit(cfg.deviceLimit),
+        gateAllowed,
+        exactRate: gateAllowed,
       });
       const d = rated.remainderDenominator;
       if (d == null || !(d > 0) || !(rated.remainderWatt > 0)) continue;
