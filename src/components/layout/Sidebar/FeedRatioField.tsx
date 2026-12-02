@@ -29,6 +29,8 @@ const MAX_PARTS = 4;
 export interface RatioConfig {
   enabled: boolean;
   parts: Array<{ fuelId: string; share: number }>;
+  /** 互斥的主燃料：决定求解与图表默认展示的那一种 */
+  primaryFuelId: string;
   tolerancePct: number;
   crossRegion: boolean;
 }
@@ -39,6 +41,7 @@ export const DEFAULT_RATIO_CONFIG: RatioConfig = {
     { fuelId: "wulingHigh", share: 1 },
     { fuelId: "wulingMid", share: 1 },
   ],
+  primaryFuelId: "wulingHigh",
   tolerancePct: 10,
   crossRegion: false,
 };
@@ -89,7 +92,7 @@ export default function FeedRatioField({
     [locale],
   );
 
-  const { enabled, parts, tolerancePct, crossRegion } = config;
+  const { enabled, parts, primaryFuelId, tolerancePct, crossRegion } = config;
   const plans = solution?.plans ?? [];
   const hasPhaseDependent = plans.some(
     (plan) => plan.evidence === "needs-phase-check",
@@ -128,7 +131,15 @@ export default function FeedRatioField({
 
   const removePart = (index: number) => {
     if (parts.length <= 2) return;
-    patch({ parts: parts.filter((_, i) => i !== index) });
+    const nextParts = parts.filter((_, i) => i !== index);
+    const removed = parts[index]?.fuelId;
+    patch({
+      parts: nextParts,
+      primaryFuelId:
+        removed === primaryFuelId
+          ? (nextParts[0]?.fuelId ?? primaryFuelId)
+          : primaryFuelId,
+    });
   };
 
   const applyFallback = (id: FallbackId) => {
@@ -259,7 +270,19 @@ export default function FeedRatioField({
           <>
             <div className="space-y-2">
               {parts.map((part, index) => (
-                <div key={`${part.fuelId}-${index}`} className="flex gap-2">
+                <div
+                  key={`${part.fuelId}-${index}`}
+                  className="flex gap-2 items-center"
+                >
+                  <input
+                    type="radio"
+                    name="feed-ratio-primary"
+                    checked={primaryFuelId === part.fuelId}
+                    aria-label={t("feedRatioPrimaryFuel")}
+                    title={t("feedRatioPrimaryFuel")}
+                    onChange={() => patch({ primaryFuelId: part.fuelId })}
+                    className="w-4 h-4 shrink-0 accent-endfield-yellow cursor-pointer"
+                  />
                   <div className="flex-1 min-w-0">
                     <Select
                       id={`feed-ratio-fuel-${index}`}

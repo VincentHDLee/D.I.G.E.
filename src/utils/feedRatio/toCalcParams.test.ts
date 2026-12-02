@@ -110,6 +110,36 @@ describe("paramsFromFeedPlan：把比例方案落成求解参数", () => {
     }
   });
 
+  it("用户指定的主燃料优先于按速率推断", () => {
+    const solution = solveSeparateFeed({
+      region: "wuling",
+      parts: [
+        { fuelId: "wulingMid", share: 1 },
+        { fuelId: "wulingHigh", share: 1 },
+      ],
+      targetPowerW: 8305,
+    });
+    const plan = solution.plans[0];
+    assert.ok(plan);
+    const next = paramsFromFeedPlan(base, plan, { primaryFuelId: "wulingMid" });
+    assert.equal(next.primaryFuelId, "wulingMid");
+  });
+
+  it("指定的主燃料不在方案里时回退到自动推断", () => {
+    const solution = solveSeparateFeed({
+      region: "wuling",
+      parts: [
+        { fuelId: "wulingMid", share: 1 },
+        { fuelId: "wulingHigh", share: 1 },
+      ],
+      targetPowerW: 8305,
+    });
+    const plan = solution.plans[0];
+    assert.ok(plan);
+    const next = paramsFromFeedPlan(base, plan, { primaryFuelId: "valleyLow" });
+    assert.notEqual(next.primaryFuelId, "valleyLow");
+  });
+
   it("不修改传入的基础参数", () => {
     const solution = solveSeparateFeed({
       region: "wuling",

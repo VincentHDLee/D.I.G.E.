@@ -21,6 +21,8 @@ export interface ProjectOptions {
   deviceBudget?: number;
   /** 池 id 前缀，便于区分来源 */
   idPrefix?: string;
+  /** 用户指定的主燃料；缺省时按速率、单件能量确定 */
+  primaryFuelId?: string;
 }
 
 /**
@@ -63,7 +65,11 @@ export function paramsFromFeedPlan(
       maxPerMin: Number(ratePerMin.toFixed(4)),
     }));
 
-  const primaryFuelId = pools[0]?.fuelId ?? base.primaryFuelId;
+  const preferred =
+    options.primaryFuelId && totals.has(options.primaryFuelId)
+      ? options.primaryFuelId
+      : undefined;
+  const primaryFuelId = preferred ?? pools[0]?.fuelId ?? base.primaryFuelId;
 
   return {
     ...base,

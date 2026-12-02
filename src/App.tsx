@@ -833,6 +833,23 @@ function AppContent({
   };
 
   /**
+   * 按发电方式投影参数：比例与震荡模式都必须剥离「自定义常驻」与「自定义震荡池」，
+   * 否则旧模式的输入会串进本次计算。
+   */
+  const _projectParamsForMode = useCallback(
+    (source: CalcParams): CalcParams => {
+      if (feedMode === "custom") return source;
+      return {
+        ...source,
+        oscPools: [],
+        manualBaseLines: [],
+        autoPlanBasePools: false,
+      };
+    },
+    [feedMode],
+  );
+
+  /**
    * 主计算入口：比例模式启用时，先把选中的比例方案投影成求解参数，
    * 再走同一条 worker 管线，从而得到图表 / 燃料消耗 / 方案流程图。
    */

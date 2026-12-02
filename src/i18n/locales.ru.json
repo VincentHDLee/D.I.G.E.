@@ -179,6 +179,7 @@
   "feedRatioNeedsGate": "Нужен шлюз предметов; текущая схема пулов не построит это",
   "feedRatioNoExpressible": "Нет плана, строящегося из пулов; выполнен обычный расчёт",
   "feedRatioOre": "Руда",
+  "feedRatioPrimaryFuel": "Основное топливо",
   "feedRatioRatio": "Пропорция",
   "feedRatioRemoveFuel": "Убрать батарею",
   "feedRatioResults": "{{count}} вариант(ов)",

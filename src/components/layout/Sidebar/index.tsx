@@ -175,13 +175,18 @@ export default function Sidebar({
 
           <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
 
-          <FuelConfigField
-            params={params}
-            onChange={handleChange}
-            locale={locale}
-          />
+          {/* 比例模式用行内主燃料点代替燃料配置 */}
+          {feedMode !== "ratio" && (
+            <>
+              <FuelConfigField
+                params={params}
+                onChange={handleChange}
+                locale={locale}
+              />
 
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+            </>
+          )}
 
           {feedMode === "custom" && (
             <>
