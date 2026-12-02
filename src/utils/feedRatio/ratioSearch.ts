@@ -401,6 +401,7 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
                 .reduce((sum, lane) => sum + lane.ratePerMin, 0),
             ),
           })),
+          poolActualPowerW: poolPowerForPlan(lanes, fuels),
           evidence: rippleOk ? "derived" : "needs-phase-check",
         });
       }
@@ -422,7 +423,18 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
   const fuelIds = fuels.map((f) => f.fuelId);
   const warnings = collectGateWarnings(req.region, fuelIds, gateExcluded);
 
-  const limited = plans.slice(0, MAX_PLANS);
+  // 可复现方案按"池实际功率"去重：多个推荐速率会落到同一档池设置，
+  // 否则列表里会出现多个相同的功率，用户无法区分。
+  const seenPoolPower = new Set<number>();
+  const deduped = plans.filter((plan) => {
+    if (!plan.poolExpressible) return true;
+    const key = Math.round(plan.poolActualPowerW);
+    if (seenPoolPower.has(key)) return false;
+    seenPoolPower.add(key);
+    return true;
+  });
+
+  const limited = deduped.slice(0, MAX_PLANS);
   if (limited.length > 0) {
     return warnings.length > 0
       ? { plans: limited, warnings }
@@ -443,4 +455,20 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
   return warnings.length > 0
     ? { plans: [], failure, warnings }
     : { plans: [], failure };
+}
+
+/** 若按池落地，该方案实际能给出的总功率（含基地） */
+function poolPowerForPlan(lanes: LanePlan[], fuels: FuelDef[]): number {
+  let generatorPower = 0;
+  for (const fuel of fuels) {
+    const requested = lanes
+      .filter((lane) => lane.fuelId === fuel.fuelId)
+      .reduce((sum, lane) => sum + lane.ratePerMin, 0);
+    const actual = poolReproducibleRatePerMin(
+      fuel.physics.burnTimeSec,
+      requested,
+    );
+    generatorPower += (actual * fuel.physics.energyJ) / 60;
+  }
+  return generatorPower + BASE_POWER;
 }

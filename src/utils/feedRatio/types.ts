@@ -85,6 +85,8 @@ export interface FeedPlan {
   poolExpressible: boolean;
   /** 若落成震荡池，各燃料实际能达到的速率 */
   poolActualRates: Array<{ fuelId: string; ratePerMin: number }>;
+  /** 若落成震荡池，实际总功率（含基地） */
+  poolActualPowerW: number;
   evidence: PlanEvidence;
 }
 

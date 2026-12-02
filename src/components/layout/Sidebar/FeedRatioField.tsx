@@ -196,7 +196,11 @@ export default function FeedRatioField({
         >
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-sm font-bold text-endfield-text">
-              {plan.powerW.toFixed(0)}w
+              {(plan.poolExpressible
+                ? plan.poolActualPowerW
+                : plan.powerW
+              ).toFixed(0)}
+              w
             </span>
             <span className="text-[11px] text-endfield-text/70">
               {active ? t("feedRatioSelectedMark") : ""}

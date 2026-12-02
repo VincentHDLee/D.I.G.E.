@@ -19,6 +19,14 @@
 /** 可用准入口档位（个/分）；30 代表"不设准入口" */
 export const GATE_LIMITER_STEPS = [30, 6, 12, 18, 24] as const;
 
+/**
+ * 池可复现判定的容差（个/分）。
+ *
+ * 池的投料量先按十分位取整，因此任何落在 ±0.05 内的方案都会落到同一个池设置。
+ * 用 1e-6 会把 1.4931（池给 1.5000）误判成"不可复现"，进而丢掉比例。
+ */
+export const POOL_RATE_TOLERANCE_PER_MIN = 0.05;
+
 /** 分母枚举上限，与 rateLattice 保持一致 */
 const MAX_DENOMINATOR = 200_000;
 
@@ -156,5 +164,5 @@ export function isRatePoolReproducible(
   requestedPerMin: number,
 ): boolean {
   const actual = poolReproducibleRatePerMin(burnTimeSec, requestedPerMin);
-  return Math.abs(actual - requestedPerMin) < 1e-6;
+  return Math.abs(actual - requestedPerMin) <= POOL_RATE_TOLERANCE_PER_MIN;
 }
