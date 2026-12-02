@@ -80,6 +80,12 @@
 - 模块说明已按两段整理在[外置比较稿](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-comparison.md)，不与候选代码一起提交。
 - 已推送 fork/upstream-v1.12.2-web 并创建到 djkcyl/D.I.G.E. main 的 [PR #21](https://github.com/djkcyl/D.I.G.E./pull/21)。PR 为 open、非 draft；[quality](https://github.com/djkcyl/D.I.G.E./actions/runs/46645627252) 返回 completed/success。**未改写旧 upstream-pr、fork/main 或既有公开历史，未执行合并，也未创建上游标签。** 后续评审与是否接受由上游维护者决定，不把 mergeable=true 当作已获认可。
 
+## 移动端布局对元素隐藏的韧性（待办）
+
+鸿蒙用户在多种浏览器启用广告屏蔽后，出现「存档名不显示、顶栏存档按钮跑到第二行最左」。根因不是插件：`SolutionList` 工具栏在移动端使用 `flex-wrap`，且功率行用 `order-last w-full` 强制换行，布局依赖元素个数不变；被隐藏的只是「重新居中」按钮，但重排把名字挤出可视区。
+
+结论：值得修，但只修韧性——关键行改为不依赖换行、可选控件占固定槽位、关键文本独立承载并加 `min-w-0 truncate`；不对抗任何屏蔽规则。详见[任务书](dev-history/2026-12-02_移动端布局抗元素隐藏_待办.md)。**待办，未开工，未改应用代码。**
+
 ## 用户工作焦点保护：立即生效
 
 - **解除“停止命令”限制，但静默红线不变（2026-12-01）。** 真正原因不是权限不足，而是宿主没有可继承控制台时，工具外层的 cmd / PowerShell 可能创建可见窗口；内层 `silent-run.ps1` 只能作用于它创建的子进程，不能自动修复外层宿主。实际在工作的 DSH Profile 安装并启用第三方 `dsh-silent-pwsh` 0.1.0、重启后，用户亲自确认最小指令没有再出现黑窗，因而恢复常规指令使用。插件安装和最小验证不等于整套构建验收已经通过，后续仍区分实际日志与人工证据。迁移本约定时须在新工作区的实际 Profile 重装、重启、重新验证，详见[顶层约定](<../../AGENTS.md>)。
