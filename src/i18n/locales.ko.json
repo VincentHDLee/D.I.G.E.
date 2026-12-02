@@ -155,7 +155,7 @@
   "feedModeOscillate": "진동 발전",
   "feedModeRatio": "비율 투입",
   "feedRatioAddFuel": "배터리 추가",
-  "feedRatioAdvisory": "참고 속도: 차트의 실제 분기는 솔버가 건설 가능성으로 결정합니다",
+  "feedRatioAdvisory": "이 안은 풀로 정확히 재현할 수 없어 실제 비율이 달라질 수 있습니다",
   "feedRatioApplyHint": "안을 선택한 뒤 '계산'을 누르면 차트·연료 소비·흐름도가 생성됩니다",
   "feedRatioCalculating": "계산 중…",
   "feedRatioChangesIntent": "요구가 바뀝니다",

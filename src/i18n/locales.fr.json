@@ -155,7 +155,7 @@
   "feedModeOscillate": "Oscillation",
   "feedModeRatio": "Alimentation ratio",
   "feedRatioAddFuel": "Ajouter une batterie",
-  "feedRatioAdvisory": "Valeurs indicatives : les branches réelles sont choisies par le solveur",
+  "feedRatioAdvisory": "Ce plan ne peut pas être reproduit exactement avec des bassins ; le ratio réel peut dériver",
   "feedRatioApplyHint": "Choisissez un plan puis « Calculer » pour générer graphiques, consommation et schéma",
   "feedRatioCalculating": "Calcul…",
   "feedRatioChangesIntent": "modifie la demande",

@@ -155,7 +155,7 @@
   "feedModeOscillate": "Oscillation",
   "feedModeRatio": "Ratio feed",
   "feedRatioAddFuel": "Add battery",
-  "feedRatioAdvisory": "Advisory rates: the chart's actual branches are chosen by the solver",
+  "feedRatioAdvisory": "This plan cannot be reproduced exactly with pools; the actual ratio may drift",
   "feedRatioApplyHint": "Pick a plan, then press Calculate to render charts, fuel usage and the flow diagram",
   "feedRatioCalculating": "Calculating…",
   "feedRatioChangesIntent": "changes your request",

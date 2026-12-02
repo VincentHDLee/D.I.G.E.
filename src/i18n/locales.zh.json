@@ -155,7 +155,7 @@
   "feedModeOscillate": "震荡发电",
   "feedModeRatio": "比例投料",
   "feedRatioAddFuel": "添加电池",
-  "feedRatioAdvisory": "参考速率：图表中的实际支路由求解器按可建性给出",
+  "feedRatioAdvisory": "该方案无法用震荡池精确复现，点选后实际比例可能偏离",
   "feedRatioApplyHint": "点选方案后按「计算」，即可生成图表、燃料消耗与方案流程图",
   "feedRatioCalculating": "计算中…",
   "feedRatioChangesIntent": "会改变需求",

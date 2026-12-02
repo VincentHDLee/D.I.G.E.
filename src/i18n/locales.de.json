@@ -155,7 +155,7 @@
   "feedModeOscillate": "Schwingung",
   "feedModeRatio": "Verhältniszufuhr",
   "feedRatioAddFuel": "Batterie hinzufügen",
-  "feedRatioAdvisory": "Richtwerte: die tatsächlichen Zweige wählt der Solver",
+  "feedRatioAdvisory": "Dieser Plan ist mit Pools nicht exakt reproduzierbar; das tatsächliche Verhältnis kann abweichen",
   "feedRatioApplyHint": "Plan wählen und „Berechnen“ drücken für Diagramme, Verbrauch und Flussplan",
   "feedRatioCalculating": "Berechnung…",
   "feedRatioChangesIntent": "ändert die Anfrage",

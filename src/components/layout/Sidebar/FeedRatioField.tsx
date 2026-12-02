@@ -222,8 +222,8 @@ export default function FeedRatioField({
             {plan.poolExpressible ? (
               <span className="text-green-400">{t("feedRatioExactRepro")}</span>
             ) : (
-              <span className="text-endfield-text/50">
-                {t("feedRatioNeedsGate")}
+              <span className="text-endfield-yellow">
+                ⚠ {t("feedRatioNeedsGate")}
               </span>
             )}
           </p>
@@ -387,8 +387,8 @@ export default function FeedRatioField({
               <p className="text-[11px] leading-4 text-endfield-yellow/80">
                 {t("feedRatioApplyHint")}
               </p>
-              <p className="text-[11px] leading-4 text-endfield-text/50">
-                {t("feedRatioAdvisory")}
+              <p className="text-[11px] leading-4 text-endfield-yellow/90">
+                ⚠ {t("feedRatioAdvisory")}
               </p>
             </>
           )}

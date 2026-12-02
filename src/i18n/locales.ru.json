@@ -155,7 +155,7 @@
   "feedModeOscillate": "Колебания",
   "feedModeRatio": "Пропорц. подача",
   "feedRatioAddFuel": "Добавить батарею",
-  "feedRatioAdvisory": "Справочные значения: фактические ветви выбирает решатель",
+  "feedRatioAdvisory": "Этот план нельзя точно воспроизвести пулами; фактическая пропорция может отклониться",
   "feedRatioApplyHint": "Выберите план и нажмите «Расчёт», чтобы построить графики, расход топлива и схему",
   "feedRatioCalculating": "Расчёт…",
   "feedRatioChangesIntent": "изменит запрос",

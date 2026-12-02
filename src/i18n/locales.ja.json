@@ -155,7 +155,7 @@
   "feedModeOscillate": "振動発電",
   "feedModeRatio": "比率投入",
   "feedRatioAddFuel": "電池を追加",
-  "feedRatioAdvisory": "参考値：図の実際の支路はソルバーが構築可能性で決定します",
+  "feedRatioAdvisory": "この案はプールで正確に再現できず、実際の比率がずれる場合があります",
   "feedRatioApplyHint": "案を選んで「計算」を押すと、グラフ・燃料消費・フロー図が生成されます",
   "feedRatioCalculating": "計算中…",
   "feedRatioChangesIntent": "要求が変わります",
