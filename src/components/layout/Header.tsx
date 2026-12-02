@@ -373,7 +373,7 @@ export default function Header({
   );
 
   return (
-    <header className="bg-endfield-dark border-b border-endfield-gray-light p-2 sm:p-4 flex items-center justify-between shrink-0 shadow-sm">
+    <header className="bg-endfield-dark border-b border-endfield-gray-light p-2 sm:p-4 flex flex-nowrap items-center justify-between shrink-0 shadow-sm min-w-0">
       <div className="flex items-center gap-2 sm:gap-3">
         <button
           type="button"
@@ -449,7 +449,7 @@ export default function Header({
         <FeedModeSwitch mode={feedMode} onChange={onFeedModeChange} />
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex flex-nowrap items-center gap-2 sm:gap-3 shrink-0">
         {/* header-calculate：计算捷径，放在隐私入口左侧 */}
         <button
           type="button"
