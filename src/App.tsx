@@ -22,6 +22,10 @@ import UpdateToast from "./components/overlays/UpdateToast";
 import SolutionList from "./components/solution/SolutionList";
 import { I18nProvider, useI18n } from "./i18n";
 import type { CalcParams, SolutionResult } from "./types/calc";
+
+const FEED_MODE_STORAGE_KEY = "dige_feed_mode_v1";
+
+import type { FeedMode } from "./components/layout/FeedModeSwitch";
 import type { DecisionMatrixGrid, MatrixSelection } from "./types/matrix";
 import type { ProfileModalMode, ProfilesStorageState } from "./types/profile";
 import type {
@@ -164,6 +168,20 @@ function AppContent({
   const [ratioConfig, setRatioConfig] =
     useState<RatioConfig>(DEFAULT_RATIO_CONFIG);
   const [ratioPlanIndex, setRatioPlanIndex] = useState(0);
+  // 发电方式：记住上次使用的方式；不写入存档与分享
+  const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
+    if (typeof window === "undefined") return "oscillate";
+    const saved = window.localStorage.getItem(FEED_MODE_STORAGE_KEY);
+    return saved === "custom" || saved === "ratio" ? saved : "oscillate";
+  });
+  const setFeedMode = useCallback((mode: FeedMode) => {
+    setFeedModeState(mode);
+    try {
+      window.localStorage.setItem(FEED_MODE_STORAGE_KEY, mode);
+    } catch {
+      // 隐私模式下写入失败不影响使用
+    }
+  }, []);
   const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
   const ratioSolution = useMemo(() => {
     if (!ratioConfig.enabled || !(Number(params.targetPower) > 0)) return null;
@@ -844,6 +862,8 @@ function AppContent({
         onOpenAnnouncement={onOpenAnnouncement}
         onOpenPrivacyPolicy={onOpenPrivacyPolicy}
         onOpenQA={onOpenQA}
+        feedMode={feedMode}
+        onFeedModeChange={setFeedMode}
       />
 
       <ShareStatusToast
@@ -869,6 +889,7 @@ function AppContent({
           ratioPlanIndex={ratioPlanIndex}
           onRatioConfigChange={setRatioConfig}
           onSelectRatioPlan={setRatioPlanIndex}
+          feedMode={feedMode}
           onOpenAnnouncement={onOpenAnnouncement}
           onOpenPrivacyPolicy={onOpenPrivacyPolicy}
           onOpenQA={onOpenQA}

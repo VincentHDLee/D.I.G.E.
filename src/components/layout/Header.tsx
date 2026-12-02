@@ -15,6 +15,7 @@ import { hasUnreadAnnouncementOrChangelog } from "../modals/Announcement";
 import Button from "../ui/Button";
 import Icon from "../ui/Icon";
 import UnreadDot from "../ui/UnreadDot";
+import FeedModeSwitch, { type FeedMode } from "./FeedModeSwitch";
 import HeaderMoreMenu from "./HeaderMoreMenu";
 
 const BTN_ICON =
@@ -34,6 +35,8 @@ export interface HeaderProps {
   onOpenAnnouncement: (tab: string) => void;
   onOpenPrivacyPolicy: () => void;
   onOpenQA: () => void;
+  feedMode: FeedMode;
+  onFeedModeChange: (mode: FeedMode) => void;
 }
 
 function focusTrigger(
@@ -53,6 +56,8 @@ function focusTrigger(
 }
 
 export default function Header({
+  feedMode,
+  onFeedModeChange,
   onCalculate,
   onShare,
   onShowStatus,
@@ -437,6 +442,11 @@ export default function Header({
             {t("appSubtitle")}
           </p>
         </div>
+      </div>
+
+      {/* 发电方式：项目早期功能留在第一位，高阶功能做次级页面 */}
+      <div className="flex items-center mr-auto ml-2 sm:ml-3">
+        <FeedModeSwitch mode={feedMode} onChange={onFeedModeChange} />
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">

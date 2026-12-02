@@ -9,6 +9,7 @@ import {
 } from "../../../utils/constants";
 import type { RatioSolution } from "../../../utils/feedRatio/types";
 import CloseButton from "../../ui/CloseButton";
+import type { FeedMode } from "../FeedModeSwitch";
 import AdvancedSettingsField from "./AdvancedSettingsField";
 import BasePowerBuilder from "./BasePowerBuilder";
 import FeedRatioField, { type RatioConfig } from "./FeedRatioField";
@@ -38,6 +39,7 @@ export interface SidebarProps {
   ratioConfig: RatioConfig;
   ratioSolution: RatioSolution | null;
   ratioPlanIndex: number;
+  feedMode: FeedMode;
   onRatioConfigChange: (next: RatioConfig) => void;
   onSelectRatioPlan: (index: number) => void;
   onOpenPrivacyPolicy: () => void;
@@ -59,6 +61,7 @@ export default function Sidebar({
   ratioConfig,
   ratioSolution,
   ratioPlanIndex,
+  feedMode,
   onRatioConfigChange,
   onSelectRatioPlan,
 }: SidebarProps) {
@@ -180,38 +183,46 @@ export default function Sidebar({
 
           <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
 
-          <OscillationPoolField
-            params={params}
-            solution={solution}
-            calculating={calculating}
-            onLockFeedChange={onLockFeedChange}
-            onChange={handleChange}
-            locale={locale}
-          />
+          {feedMode === "custom" && (
+            <>
+              <OscillationPoolField
+                params={params}
+                solution={solution}
+                calculating={calculating}
+                onLockFeedChange={onLockFeedChange}
+                onChange={handleChange}
+                locale={locale}
+              />
 
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
 
-          <FeedRatioField
-            params={params}
-            config={ratioConfig}
-            solution={ratioSolution}
-            calculating={calculating}
-            selectedPlanIndex={ratioPlanIndex}
-            onConfigChange={onRatioConfigChange}
-            onSelectPlan={onSelectRatioPlan}
-            onChange={handleChange}
-            locale={locale}
-          />
+              <BasePowerBuilder
+                params={params}
+                onChange={handleChange}
+                locale={locale}
+              />
 
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+            </>
+          )}
 
-          <BasePowerBuilder
-            params={params}
-            onChange={handleChange}
-            locale={locale}
-          />
+          {feedMode === "ratio" && (
+            <>
+              <FeedRatioField
+                params={params}
+                config={ratioConfig}
+                solution={ratioSolution}
+                calculating={calculating}
+                selectedPlanIndex={ratioPlanIndex}
+                onConfigChange={onRatioConfigChange}
+                onSelectPlan={onSelectRatioPlan}
+                onChange={handleChange}
+                locale={locale}
+              />
 
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+            </>
+          )}
 
           <OtherSettingsField
             params={params}

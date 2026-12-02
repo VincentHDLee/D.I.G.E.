@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState } from "react";
+import { useI18n } from "../../i18n";
+import Icon from "../ui/Icon";
+
+/**
+ * 顶栏一级「发电方式」切换。
+ *
+ * 桌面端平铺三个标签；移动端收成一个按钮，点开列表、选中后自动折起——
+ * 与早期「周期图表 / 时间显示」的切换手感一致，因为用户并不经常切来切去。
+ */
+
+export type FeedMode = "oscillate" | "custom" | "ratio";
+
+const MODES: Array<{ value: FeedMode; labelKey: string }> = [
+  { value: "oscillate", labelKey: "feedModeOscillate" },
+  { value: "custom", labelKey: "feedModeCustom" },
+  { value: "ratio", labelKey: "feedModeRatio" },
+];
+
+export interface FeedModeSwitchProps {
+  mode: FeedMode;
+  onChange: (mode: FeedMode) => void;
+}
+
+export default function FeedModeSwitch({
+  mode,
+  onChange,
+}: FeedModeSwitchProps) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [open]);
+
+  const current = MODES.find((item) => item.value === mode) ?? MODES[0];
+
+  return (
+    <div ref={containerRef} className="relative">
+      {/* 桌面端：平铺标签 */}
+      <div
+        className="hidden lg:flex items-center gap-1"
+        role="tablist"
+        aria-label={t("feedModeLabel")}
+      >
+        {MODES.map((item) => {
+          const active = item.value === mode;
+          return (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(item.value)}
+              className={`h-7 px-2.5 text-xs border transition-colors whitespace-nowrap ${
+                active
+                  ? "border-endfield-yellow text-endfield-yellow bg-endfield-yellow/15"
+                  : "border-endfield-gray-light text-endfield-text-light/70 hover:text-endfield-yellow hover:border-endfield-yellow/60"
+              }`}
+            >
+              {t(item.labelKey)}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 移动端：抽屉式 */}
+      <div className="lg:hidden">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={t("feedModeLabel")}
+          onClick={() => setOpen((value) => !value)}
+          className="h-8 px-2 flex items-center gap-1 text-xs border border-endfield-yellow/60 text-endfield-yellow bg-endfield-yellow/10"
+        >
+          <Icon name="swap_horiz" className="w-4 h-4" />
+          <span className="max-w-[72px] truncate">{t(current.labelKey)}</span>
+        </button>
+        {open && (
+          <ul
+            aria-label={t("feedModeLabel")}
+            className="absolute left-0 top-full mt-1 z-50 min-w-[140px] bg-endfield-gray border border-endfield-gray-light shadow-xl list-none p-0"
+          >
+            {MODES.map((item) => (
+              <li key={item.value}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={item.value === mode}
+                  onClick={() => {
+                    onChange(item.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 text-xs transition-colors ${
+                    item.value === mode
+                      ? "text-endfield-yellow bg-endfield-yellow/10"
+                      : "text-endfield-text-light hover:text-endfield-yellow"
+                  }`}
+                >
+                  {t(item.labelKey)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
