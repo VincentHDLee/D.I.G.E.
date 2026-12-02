@@ -454,7 +454,7 @@ export default function Header({
         <button
           type="button"
           onClick={onCalculate}
-          className="h-9 sm:h-10 px-3 flex items-center gap-1.5 bg-endfield-yellow text-endfield-black font-bold text-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
+          className="hidden md:flex h-9 sm:h-10 px-3 items-center gap-1.5 bg-endfield-yellow text-endfield-black font-bold text-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
           title={t("calculate")}
           aria-label={t("calculate")}
         >
