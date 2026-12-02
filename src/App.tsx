@@ -36,6 +36,10 @@ import {
   type DiagnosisResult,
   diagnoseNoSolution,
 } from "./utils/failureDiagnose";
+import {
+  projectParamsForMode as projectParamsByMode,
+  shouldUseRatioCalculation,
+} from "./utils/feedRatio/modePolicy";
 import { solveSeparateFeed } from "./utils/feedRatio/ratioSearch";
 import { paramsFromFeedPlan } from "./utils/feedRatio/toCalcParams";
 import { buildGridCode } from "./utils/gridCode";
@@ -169,12 +173,23 @@ function AppContent({
     useState<RatioConfig>(DEFAULT_RATIO_CONFIG);
   const [ratioPlanIndex, setRatioPlanIndex] = useState(0);
   // 发电方式：记住上次使用的方式；不写入存档与分享
+  const feedModeRef = useRef<FeedMode>("oscillate");
   const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
     if (typeof window === "undefined") return "oscillate";
     const saved = window.localStorage.getItem(FEED_MODE_STORAGE_KEY);
     return saved === "custom" || saved === "ratio" ? saved : "oscillate";
   });
+  feedModeRef.current = feedMode;
   const setFeedMode = useCallback((mode: FeedMode) => {
+    if (feedModeRef.current !== mode) {
+      // 上一模式的结果与当前页面无关，清掉避免误读
+      setSolutions([]);
+      setMatrix(null);
+      setSelectedIndex(0);
+      setParamsDirty(false);
+      setShowDirtyOverlay(false);
+    }
+    feedModeRef.current = mode;
     setFeedModeState(mode);
     try {
       window.localStorage.setItem(FEED_MODE_STORAGE_KEY, mode);
@@ -184,6 +199,7 @@ function AppContent({
   }, []);
   const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
   const ratioSolution = useMemo(() => {
+    if (feedMode !== "ratio") return null;
     if (!ratioConfig.enabled || !(Number(params.targetPower) > 0)) return null;
     return solveSeparateFeed({
       region: ratioRegion,
@@ -194,6 +210,7 @@ function AppContent({
       excludeItemGateLimiter: Boolean(params.excludeItemGateLimiter),
     });
   }, [
+    feedMode,
     ratioConfig.enabled,
     ratioConfig.parts,
     ratioConfig.crossRegion,
@@ -836,36 +853,55 @@ function AppContent({
    * 按发电方式投影参数：比例与震荡模式都必须剥离「自定义常驻」与「自定义震荡池」，
    * 否则旧模式的输入会串进本次计算。
    */
-  const _projectParamsForMode = useCallback(
-    (source: CalcParams): CalcParams => {
-      if (feedMode === "custom") return source;
-      return {
-        ...source,
-        oscPools: [],
-        manualBaseLines: [],
-        autoPlanBasePools: false,
-      };
-    },
-    [feedMode],
-  );
 
   /**
    * 主计算入口：比例模式启用时，先把选中的比例方案投影成求解参数，
    * 再走同一条 worker 管线，从而得到图表 / 燃料消耗 / 方案流程图。
    */
+  const projectParamsForMode = useCallback(
+    (source: CalcParams): CalcParams => projectParamsByMode(source, feedMode),
+    [feedMode],
+  );
+
   const handleCalculate = useCallback(() => {
-    const plan = ratioSolution?.plans[ratioPlanIndex];
-    if (ratioConfig.enabled && plan) {
-      void runCalculation(paramsFromFeedPlan(params, plan));
+    const allPlans = ratioSolution?.plans ?? [];
+    const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
+    if (
+      shouldUseRatioCalculation(feedMode, ratioConfig.enabled, Boolean(chosen))
+    ) {
+      const expressible = allPlans.filter((p) => p.poolExpressible);
+      const plan = chosen?.poolExpressible ? chosen : expressible[0];
+      if (plan) {
+        void runCalculation(
+          paramsFromFeedPlan(params, plan, {
+            primaryFuelId: ratioConfig.primaryFuelId,
+          }),
+        );
+        return;
+      }
+      // 该组合没有可落地的池方案：退回普通求解，保证仍能看到可建结果
+      const dominant = [...(chosen?.actualRates ?? [])].sort(
+        (left, right) => right.ratePerMin - left.ratePerMin,
+      )[0]?.fuelId;
+      void runCalculation({
+        ...projectParamsForMode(params),
+        primaryFuelId:
+          ratioConfig.primaryFuelId || dominant || params.primaryFuelId,
+        secondaryFuelId: "none",
+      });
       return;
     }
-    void runCalculation();
+    // 震荡 / 自定义模式：剥离其它模式的输入
+    void runCalculation(projectParamsForMode(params));
   }, [
+    feedMode,
     ratioConfig.enabled,
+    ratioConfig.primaryFuelId,
     ratioSolution,
     ratioPlanIndex,
     runCalculation,
     params,
+    projectParamsForMode,
   ]);
 
   return (
