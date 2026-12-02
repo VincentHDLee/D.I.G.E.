@@ -11,14 +11,14 @@ export type FeedMode = "oscillate" | "custom" | "ratio";
 
 /**
  * 这次计算是否应该走比例方案。
- * 三个条件缺一不可：当前在比例模式、比例开关打开、确实有选中方案。
+ * 条件：当前在比例模式，且确实有选中方案（比例投料页没有额外开关）。
  */
 export function shouldUseRatioCalculation(
   mode: FeedMode,
-  ratioEnabled: boolean,
   hasPlan: boolean,
 ): boolean {
-  return mode === "ratio" && ratioEnabled && hasPlan;
+  // 比例投料已是独立页面，开关恒为开，只需判断模式与是否有方案
+  return mode === "ratio" && hasPlan;
 }
 
 /**

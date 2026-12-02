@@ -58,10 +58,10 @@ export default function FeedModeSwitch({
               role="tab"
               aria-selected={active}
               onClick={() => onChange(item.value)}
-              className={`h-7 px-2.5 text-xs border transition-colors whitespace-nowrap ${
+              className={`h-10 px-3 text-sm border transition-colors whitespace-nowrap flex items-center ${
                 active
                   ? "border-endfield-yellow text-endfield-yellow bg-endfield-yellow/15"
-                  : "border-endfield-gray-light text-endfield-text-light/70 hover:text-endfield-yellow hover:border-endfield-yellow/60"
+                  : "bg-endfield-gray border-endfield-gray-light text-endfield-text-light hover:text-endfield-yellow hover:border-endfield-yellow"
               }`}
             >
               {t(item.labelKey)}
@@ -77,9 +77,9 @@ export default function FeedModeSwitch({
           aria-expanded={open}
           aria-label={t("feedModeLabel")}
           onClick={() => setOpen((value) => !value)}
-          className="h-8 px-2 flex items-center gap-1 text-xs border border-endfield-yellow/60 text-endfield-yellow bg-endfield-yellow/10"
+          className="h-10 px-3 flex items-center gap-2 text-sm border border-endfield-yellow/60 text-endfield-yellow bg-endfield-yellow/10"
         >
-          <Icon name="swap_horiz" className="w-4 h-4" />
+          <Icon name="swap_horiz" />
           <span className="max-w-[72px] truncate">{t(current.labelKey)}</span>
         </button>
         {open && (

@@ -27,7 +27,6 @@ const TOLERANCE_PRESETS = [0, 5, 10, 20] as const;
 const MAX_PARTS = 4;
 
 export interface RatioConfig {
-  enabled: boolean;
   parts: Array<{ fuelId: string; share: number }>;
   /** 互斥的主燃料：决定求解与图表默认展示的那一种 */
   primaryFuelId: string;
@@ -36,7 +35,6 @@ export interface RatioConfig {
 }
 
 export const DEFAULT_RATIO_CONFIG: RatioConfig = {
-  enabled: false,
   parts: [
     { fuelId: "wulingHigh", share: 1 },
     { fuelId: "wulingMid", share: 1 },
@@ -92,7 +90,7 @@ export default function FeedRatioField({
     [locale],
   );
 
-  const { enabled, parts, primaryFuelId, tolerancePct, crossRegion } = config;
+  const { parts, primaryFuelId, tolerancePct, crossRegion } = config;
   const plans = solution?.plans ?? [];
   const hasPhaseDependent = plans.some(
     (plan) => plan.evidence === "needs-phase-check",
@@ -244,204 +242,183 @@ export default function FeedRatioField({
 
   return (
     <div className="px-3 sm:px-4 py-3">
-      <SidebarSection
-        icon="percent"
-        title={t("feedRatioTitle")}
-        right={
-          <button
-            type="button"
-            aria-pressed={enabled}
-            onClick={() => patch({ enabled: !enabled })}
-            className={`h-6 px-2 text-[11px] border transition-colors ${
-              enabled
-                ? "border-endfield-yellow text-endfield-yellow bg-endfield-yellow/15"
-                : "border-endfield-gray-light text-endfield-text/60"
-            }`}
-          >
-            {enabled ? t("feedRatioEnableOn") : t("feedRatioEnableOff")}
-          </button>
-        }
-      >
+      <SidebarSection icon="percent" title={t("feedRatioTitle")}>
         <p className="text-[11px] leading-4 text-endfield-text/60">
           {t("feedRatioHint")}
         </p>
 
-        {enabled && (
-          <>
-            <div className="space-y-2">
-              {parts.map((part, index) => (
-                <div
-                  key={`${part.fuelId}-${index}`}
-                  className="flex gap-2 items-center"
+        <div className="space-y-2">
+          {parts.map((part, index) => (
+            <div
+              key={`${part.fuelId}-${index}`}
+              className="flex gap-2 items-center"
+            >
+              <input
+                type="radio"
+                name="feed-ratio-primary"
+                checked={primaryFuelId === part.fuelId}
+                aria-label={t("feedRatioPrimaryFuel")}
+                title={t("feedRatioPrimaryFuel")}
+                onChange={() => patch({ primaryFuelId: part.fuelId })}
+                className="w-4 h-4 shrink-0 accent-endfield-yellow cursor-pointer"
+              />
+              <div className="flex-1 min-w-0">
+                <Select
+                  id={`feed-ratio-fuel-${index}`}
+                  value={part.fuelId}
+                  options={fuelOptions}
+                  onChange={(option) =>
+                    updatePart(index, { fuelId: option.value })
+                  }
+                  ariaLabel={t("feedRatioFuel")}
+                  renderOption={(option) => (
+                    <>
+                      {option.image ? (
+                        <img
+                          src={String(option.image)}
+                          alt=""
+                          className="w-5 h-5 object-contain"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span>{option.label}</span>
+                    </>
+                  )}
+                />
+              </div>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={part.share}
+                aria-label={t("feedRatioShare")}
+                onChange={(event) =>
+                  updatePart(index, {
+                    share: Math.max(
+                      1,
+                      Math.round(Number(event.target.value) || 1),
+                    ),
+                  })
+                }
+                className="w-14 h-9 px-1 text-center text-sm bg-endfield-gray border border-endfield-gray-light text-endfield-text"
+              />
+              {parts.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => removePart(index)}
+                  aria-label={t("feedRatioRemoveFuel")}
+                  className="w-8 h-9 flex items-center justify-center border border-endfield-gray-light text-endfield-text/60 hover:text-endfield-yellow"
                 >
-                  <input
-                    type="radio"
-                    name="feed-ratio-primary"
-                    checked={primaryFuelId === part.fuelId}
-                    aria-label={t("feedRatioPrimaryFuel")}
-                    title={t("feedRatioPrimaryFuel")}
-                    onChange={() => patch({ primaryFuelId: part.fuelId })}
-                    className="w-4 h-4 shrink-0 accent-endfield-yellow cursor-pointer"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <Select
-                      id={`feed-ratio-fuel-${index}`}
-                      value={part.fuelId}
-                      options={fuelOptions}
-                      onChange={(option) =>
-                        updatePart(index, { fuelId: option.value })
-                      }
-                      ariaLabel={t("feedRatioFuel")}
-                      renderOption={(option) => (
-                        <>
-                          {option.image ? (
-                            <img
-                              src={String(option.image)}
-                              alt=""
-                              className="w-5 h-5 object-contain"
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                          <span>{option.label}</span>
-                        </>
-                      )}
-                    />
-                  </div>
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={part.share}
-                    aria-label={t("feedRatioShare")}
-                    onChange={(event) =>
-                      updatePart(index, {
-                        share: Math.max(
-                          1,
-                          Math.round(Number(event.target.value) || 1),
-                        ),
-                      })
-                    }
-                    className="w-14 h-9 px-1 text-center text-sm bg-endfield-gray border border-endfield-gray-light text-endfield-text"
-                  />
-                  {parts.length > 2 && (
+                  <Icon name="close" className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {parts.length < MAX_PARTS && (
+            <button
+              type="button"
+              onClick={addPart}
+              className="h-7 px-2 text-[11px] border border-endfield-gray-light text-endfield-text/70 hover:text-endfield-yellow"
+            >
+              + {t("feedRatioAddFuel")}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-pressed={crossRegion}
+            onClick={() => patch({ crossRegion: !crossRegion })}
+            className={`h-7 px-2 text-[11px] border transition-colors ${
+              crossRegion
+                ? "border-amber-400 text-amber-400 bg-amber-400/10"
+                : "border-endfield-gray-light text-endfield-text/60"
+            }`}
+          >
+            {t("feedRatioCrossRegion")}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1 flex-wrap">
+          <span className="text-[11px] text-endfield-text/60 mr-1">
+            {t("feedRatioTolerance")}
+          </span>
+          {TOLERANCE_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={tolerancePct === preset}
+              onClick={() => patch({ tolerancePct: preset })}
+              className={`h-6 px-1.5 text-[11px] border transition-colors ${
+                tolerancePct === preset
+                  ? "border-endfield-yellow text-endfield-yellow bg-endfield-yellow/15"
+                  : "border-endfield-gray-light text-endfield-text/60"
+              }`}
+            >
+              {preset === 0 ? t("feedRatioToleranceStrict") : `${preset}%`}
+            </button>
+          ))}
+        </div>
+
+        <div className="pt-1 space-y-2">
+          {calculating && (
+            <p className="text-[11px] text-endfield-text/60">
+              {t("feedRatioCalculating")}
+            </p>
+          )}
+
+          {!calculating && solution?.warnings?.length
+            ? solution.warnings.map(renderWarning)
+            : null}
+
+          {!calculating && plans.length > 0 && (
+            <>
+              <p className="text-[11px] font-bold text-endfield-text/80">
+                {t("feedRatioResults", { count: plans.length })}
+              </p>
+              <ul className="space-y-1.5">
+                {plans.slice(0, 5).map(renderPlan)}
+              </ul>
+              <p className="text-[11px] leading-4 text-endfield-yellow/80">
+                {t("feedRatioApplyHint")}
+              </p>
+            </>
+          )}
+
+          {!calculating && plans.length === 0 && solution?.failure && (
+            <p className="text-[11px] leading-4 text-red-400">
+              {t(FAILURE_KEYS[solution.failure] ?? solution.failure)}
+            </p>
+          )}
+
+          {!calculating && fallbacks.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-[11px] font-bold text-endfield-text/80">
+                {t("feedRatioFallbackTitle")}
+              </p>
+              <ul className="space-y-1">
+                {fallbacks.map((fallback) => (
+                  <li key={fallback.id}>
                     <button
                       type="button"
-                      onClick={() => removePart(index)}
-                      aria-label={t("feedRatioRemoveFuel")}
-                      className="w-8 h-9 flex items-center justify-center border border-endfield-gray-light text-endfield-text/60 hover:text-endfield-yellow"
+                      onClick={() => applyFallback(fallback.id)}
+                      className="w-full text-left text-[11px] leading-4 text-endfield-text/70 hover:text-endfield-yellow"
                     >
-                      <Icon name="close" className="w-3 h-3" />
+                      {t(fallback.messageKey)}
+                      {fallback.changesIntent ? (
+                        <span className="text-endfield-yellow/80">
+                          {" "}
+                          · {t("feedRatioChangesIntent")}
+                        </span>
+                      ) : null}
                     </button>
-                  )}
-                </div>
-              ))}
+                  </li>
+                ))}
+              </ul>
             </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              {parts.length < MAX_PARTS && (
-                <button
-                  type="button"
-                  onClick={addPart}
-                  className="h-7 px-2 text-[11px] border border-endfield-gray-light text-endfield-text/70 hover:text-endfield-yellow"
-                >
-                  + {t("feedRatioAddFuel")}
-                </button>
-              )}
-              <button
-                type="button"
-                aria-pressed={crossRegion}
-                onClick={() => patch({ crossRegion: !crossRegion })}
-                className={`h-7 px-2 text-[11px] border transition-colors ${
-                  crossRegion
-                    ? "border-amber-400 text-amber-400 bg-amber-400/10"
-                    : "border-endfield-gray-light text-endfield-text/60"
-                }`}
-              >
-                {t("feedRatioCrossRegion")}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1 flex-wrap">
-              <span className="text-[11px] text-endfield-text/60 mr-1">
-                {t("feedRatioTolerance")}
-              </span>
-              {TOLERANCE_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-pressed={tolerancePct === preset}
-                  onClick={() => patch({ tolerancePct: preset })}
-                  className={`h-6 px-1.5 text-[11px] border transition-colors ${
-                    tolerancePct === preset
-                      ? "border-endfield-yellow text-endfield-yellow bg-endfield-yellow/15"
-                      : "border-endfield-gray-light text-endfield-text/60"
-                  }`}
-                >
-                  {preset === 0 ? t("feedRatioToleranceStrict") : `${preset}%`}
-                </button>
-              ))}
-            </div>
-
-            <div className="pt-1 space-y-2">
-              {calculating && (
-                <p className="text-[11px] text-endfield-text/60">
-                  {t("feedRatioCalculating")}
-                </p>
-              )}
-
-              {!calculating && solution?.warnings?.length
-                ? solution.warnings.map(renderWarning)
-                : null}
-
-              {!calculating && plans.length > 0 && (
-                <>
-                  <p className="text-[11px] font-bold text-endfield-text/80">
-                    {t("feedRatioResults", { count: plans.length })}
-                  </p>
-                  <ul className="space-y-1.5">
-                    {plans.slice(0, 5).map(renderPlan)}
-                  </ul>
-                  <p className="text-[11px] leading-4 text-endfield-yellow/80">
-                    {t("feedRatioApplyHint")}
-                  </p>
-                </>
-              )}
-
-              {!calculating && plans.length === 0 && solution?.failure && (
-                <p className="text-[11px] leading-4 text-red-400">
-                  {t(FAILURE_KEYS[solution.failure] ?? solution.failure)}
-                </p>
-              )}
-
-              {!calculating && fallbacks.length > 0 && (
-                <div className="space-y-1">
-                  <p className="text-[11px] font-bold text-endfield-text/80">
-                    {t("feedRatioFallbackTitle")}
-                  </p>
-                  <ul className="space-y-1">
-                    {fallbacks.map((fallback) => (
-                      <li key={fallback.id}>
-                        <button
-                          type="button"
-                          onClick={() => applyFallback(fallback.id)}
-                          className="w-full text-left text-[11px] leading-4 text-endfield-text/70 hover:text-endfield-yellow"
-                        >
-                          {t(fallback.messageKey)}
-                          {fallback.changesIntent ? (
-                            <span className="text-endfield-yellow/80">
-                              {" "}
-                              · {t("feedRatioChangesIntent")}
-                            </span>
-                          ) : null}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </>
-        )}
+          )}
+        </div>
       </SidebarSection>
     </div>
   );

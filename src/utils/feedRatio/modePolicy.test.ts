@@ -23,19 +23,18 @@ const base: CalcParams = {
   autoPlanBasePools: true,
 };
 
-describe("shouldUseRatioCalculation：必须同时满足三个条件", () => {
-  it("比例模式 + 开关打开 + 有方案 → 走比例", () => {
-    assert.equal(shouldUseRatioCalculation("ratio", true, true), true);
+describe("shouldUseRatioCalculation：按模式判定", () => {
+  it("比例模式且有方案 → 走比例", () => {
+    assert.equal(shouldUseRatioCalculation("ratio", true), true);
   });
 
-  it("切到震荡或自定义后，即使比例开关还开着也不走比例", () => {
-    assert.equal(shouldUseRatioCalculation("oscillate", true, true), false);
-    assert.equal(shouldUseRatioCalculation("custom", true, true), false);
+  it("切到震荡或自定义后不走比例", () => {
+    assert.equal(shouldUseRatioCalculation("oscillate", true), false);
+    assert.equal(shouldUseRatioCalculation("custom", true), false);
   });
 
-  it("比例模式但开关关闭、或没有方案 → 不走比例", () => {
-    assert.equal(shouldUseRatioCalculation("ratio", false, true), false);
-    assert.equal(shouldUseRatioCalculation("ratio", true, false), false);
+  it("比例模式但没有方案 → 不走比例", () => {
+    assert.equal(shouldUseRatioCalculation("ratio", false), false);
   });
 });
 

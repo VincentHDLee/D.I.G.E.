@@ -200,7 +200,7 @@ function AppContent({
   const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
   const ratioSolution = useMemo(() => {
     if (feedMode !== "ratio") return null;
-    if (!ratioConfig.enabled || !(Number(params.targetPower) > 0)) return null;
+    if (!(Number(params.targetPower) > 0)) return null;
     return solveSeparateFeed({
       region: ratioRegion,
       parts: ratioConfig.parts,
@@ -211,7 +211,6 @@ function AppContent({
     });
   }, [
     feedMode,
-    ratioConfig.enabled,
     ratioConfig.parts,
     ratioConfig.crossRegion,
     ratioConfig.tolerancePct,
@@ -866,9 +865,7 @@ function AppContent({
   const handleCalculate = useCallback(() => {
     const allPlans = ratioSolution?.plans ?? [];
     const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
-    if (
-      shouldUseRatioCalculation(feedMode, ratioConfig.enabled, Boolean(chosen))
-    ) {
+    if (shouldUseRatioCalculation(feedMode, Boolean(chosen))) {
       const expressible = allPlans.filter((p) => p.poolExpressible);
       const plan = chosen?.poolExpressible ? chosen : expressible[0];
       if (plan) {
@@ -895,7 +892,6 @@ function AppContent({
     void runCalculation(projectParamsForMode(params));
   }, [
     feedMode,
-    ratioConfig.enabled,
     ratioConfig.primaryFuelId,
     ratioSolution,
     ratioPlanIndex,
