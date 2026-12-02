@@ -118,3 +118,43 @@ export function choosePoolRateDown(
   }
   return best;
 }
+
+/**
+ * 当前池构造（尚未支持准入口）实际能给出的速率。
+ *
+ * 与 `splitPoolFeedForFuel` + `matchDenominator(down)` 的行为保持一致：
+ * 1. 先按十分位取整；
+ * 2. 拆成「常驻满速台数 + 余量」；
+ * 3. 余量向下取格到 30 / D。
+ *
+ * 用途：判断比例方案能否被池**逐位复现**，而不是只看理论上是否可达。
+ */
+export function poolReproducibleRatePerMin(
+  burnTimeSec: number,
+  requestedPerMin: number,
+): number {
+  if (!(burnTimeSec > 0) || !(requestedPerMin > 0)) return 0;
+  const fullSpeed = 60 / burnTimeSec;
+  const tenths = Math.round(Number((requestedPerMin * 10).toFixed(6)));
+  if (!(tenths > 0)) return 0;
+  const _rate = tenths / 10;
+  const feedTenthSeconds = tenths * burnTimeSec;
+  const residentCount = Math.floor((feedTenthSeconds + 1e-9) / 600);
+  const remainder =
+    (feedTenthSeconds - residentCount * 600) / (10 * burnTimeSec);
+  let actualRemainder = 0;
+  if (remainder > 1e-9) {
+    const down = choosePoolRateDown(remainder, false);
+    actualRemainder = down?.ratePerMin ?? 0;
+  }
+  return residentCount * fullSpeed + actualRemainder;
+}
+
+/** 池能否逐位复现该速率（误差 < 1e-6） */
+export function isRatePoolReproducible(
+  burnTimeSec: number,
+  requestedPerMin: number,
+): boolean {
+  const actual = poolReproducibleRatePerMin(burnTimeSec, requestedPerMin);
+  return Math.abs(actual - requestedPerMin) < 1e-6;
+}

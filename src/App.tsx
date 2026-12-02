@@ -41,6 +41,7 @@ import {
   shouldUseRatioCalculation,
 } from "./utils/feedRatio/modePolicy";
 import { solveSeparateFeed } from "./utils/feedRatio/ratioSearch";
+import { paramsFromFeedPlan } from "./utils/feedRatio/toCalcParams";
 import { buildGridCode } from "./utils/gridCode";
 import { findAdjustTargetPool } from "./utils/poolAdjustChain";
 import {
@@ -865,9 +866,17 @@ function AppContent({
     const allPlans = ratioSolution?.plans ?? [];
     const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
     if (shouldUseRatioCalculation(feedMode, Boolean(chosen))) {
-      // 用比例方案决定"烧哪几种电池、谁做主燃料"，具体支路由求解器按可建性给出。
-      // 不直接把推荐速率落成震荡池：池格会把 2.19 量化成 2.167，
-      // 零头熄火几十秒后富余不够，反而把整批候选删光。
+      if (chosen?.poolExpressible) {
+        // 池能逐位复现该方案：按推荐速率投影，图表与列表完全一致
+        void runCalculation(
+          paramsFromFeedPlan(params, chosen, {
+            primaryFuelId: ratioConfig.primaryFuelId,
+          }),
+        );
+        return;
+      }
+      // 池复现不了（多为需要物品准入口的速率）：退回普通求解，
+      // 由求解器按可建性给出构造，比例可能偏离，界面已注明为参考速率
       const byRate = [...(chosen?.actualRates ?? [])].sort(
         (left, right) => right.ratePerMin - left.ratePerMin,
       );
@@ -882,7 +891,6 @@ function AppContent({
       });
       return;
     }
-    // 震荡 / 自定义模式：剥离其它模式的输入
     void runCalculation(projectParamsForMode(params));
   }, [
     feedMode,

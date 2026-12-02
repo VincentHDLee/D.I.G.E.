@@ -83,6 +83,8 @@ export interface FeedPlan {
    * false 表示当前池构造无法复现，投影后会得到 0 候选。
    */
   poolExpressible: boolean;
+  /** 若落成震荡池，各燃料实际能达到的速率 */
+  poolActualRates: Array<{ fuelId: string; ratePerMin: number }>;
   evidence: PlanEvidence;
 }
 

@@ -15,10 +15,10 @@
 import { FUEL_SUPPLY, isGateRestricted } from "../../config/batterySupply";
 import { GAME_CONFIG } from "../../config/game";
 import {
-  buildRateOptions,
-  isPoolExpressible,
-  type RateOption,
-} from "./rateLattice";
+  isRatePoolReproducible,
+  poolReproducibleRatePerMin,
+} from "./poolGateOptions";
+import { buildRateOptions, type RateOption } from "./rateLattice";
 import {
   aggregateRippleJ,
   type FuelPhysics,
@@ -384,16 +384,23 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
               ? (supply.usage.importOrePerMin / oreCostPerMin) * 100
               : 0,
           rippleJ,
+          // 必须按"池实际能给出的速率"判断，不能用理论上是否可达；
+          // 否则方案标着"可精确复现"，投影后却对不上。
           poolExpressible: fuels.every((fuel) => {
             const total = lanes
               .filter((lane) => lane.fuelId === fuel.fuelId)
               .reduce((sum, lane) => sum + lane.ratePerMin, 0);
-            return isPoolExpressible(
-              fuel.physics.burnTimeSec,
-              total,
-              lanesPerFuel,
-            );
+            return isRatePoolReproducible(fuel.physics.burnTimeSec, total);
           }),
+          poolActualRates: fuels.map((fuel) => ({
+            fuelId: fuel.fuelId,
+            ratePerMin: poolReproducibleRatePerMin(
+              fuel.physics.burnTimeSec,
+              lanes
+                .filter((lane) => lane.fuelId === fuel.fuelId)
+                .reduce((sum, lane) => sum + lane.ratePerMin, 0),
+            ),
+          })),
           evidence: rippleOk ? "derived" : "needs-phase-check",
         });
       }
