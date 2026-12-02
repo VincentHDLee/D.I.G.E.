@@ -685,3 +685,154 @@ B3：只有在实测显示 B 的"省取货口"确有价值时，才在界面暴�
 3. 现有仿真已经能接收"分支 + 到达序列"，B 的增量只是生成这些序列。
 
 如果将来实测表明混带确实更优、且规则稳定，再把 B 的构造提升为默认候选即可——那时它的验证链仍然是这一套，不需要重写。
+## 十五、三燃料优先级场景：极限葛朗台玩家
+
+### 1. 先把需求翻译对：这不是比例问题
+
+该玩家的要求可以写成：
+
+```text
+燃料：高谷（≤4/分）、中武、高武（中武+高武 ≤12/分，内部比例自由）
+目标：高谷优先用；中武尽量不烧（留调度券）；高武按需兜底
+用法：粗调用中武/高武，最后用高谷的细粒度抹平残余缺口
+```
+
+所以约束集是 **每条燃料的供给上限 + 功率落窗 + 纹波**，**没有跨燃料等式**。这与 1:1 定比是两类问题：定比是"等式约束"，这里是"上限 + 优先级排序"。定比实际上是它的特例。
+
+### 2. 5000 W：存在浪费为 0 的精确解
+
+高谷 4/分 = `4 × 44000 / 60 = 2933.33 W`（3 条通道：1.5 + 1.5 + 1.0），剩余 `1866.67 W` 由中武单通道 `0.875/分` 承担：
+
+```text
+合计 2933.33 + 1866.67 = 4800 W，加基地 200 W = 5000 W，浪费 0
+池数：高谷 3 + 中武 1 = 4（正好等于分享槽上限）
+纹波：中武 53333 J + 高谷 14667 J = 68000 J（最坏同相）< 95000 J ✓
+```
+
+**这条解同时满足"用满高谷上限"和"中武消耗最小"**：因为把中武压到 0.875 时，高谷恰好顶到 4/分的上限。玩家的直觉与优化目标在这里是自洽的。
+
+### 3. 7000 W：同时撞两堵墙
+
+```text
+高谷 4/分已用满 → 武陵侧需 3866.67 W
+中武：单通道满速 3200 W 后还差 667 W，但 667 W 对应 0.3125/分 < 0.3867/分 下限
+      → 第二通道必须提到下限，得 825 W，合计 6958 W（浪费 158 W，可接受）
+池数：高谷 3 + 中武 2 = 5 > 4 个分享槽 → 无法分享
+纹波：中武下限通道刚好 95000 J（零余量）+ 高谷 14667 J = 109667 J > 95000 J
+      → 最坏同相下不通过，必须靠相位错开，可靠性下降
+```
+
+若改用高武：单通道最低 4025 W，`高谷 + 高武 = 6959 W`（浪费 159 W），池数回到 4，但高武通道纹波 `95,000 J` 是零余量，同样吃紧。
+
+**这说明：低功率段高武被纹波下限排除；中功率段通道数与纹波同时吃紧。**
+
+### 4. 一个值得注意的巧合
+
+纹波摆幅 `E(1−d)` 与单件能量成正比，所以**高谷（44 kJ）最温和、高武（256 kJ）最粗暴**。玩家"优先高谷、少碰高武"的直觉，恰好与纹波安全的排序一致——**策略偏好和物理稳健在这里不冲突**，不需要在两者之间折中。
+
+### 5. A / B / C 谁处理得了
+
+| 路线 | 能否处理 | 说明 |
+| --- | --- | --- |
+| A 分投 | **能** | 每燃料独立通道；去掉比例等式后**约束更少**，只需 cap + 功率窗 + 纹波 + 池数 |
+| C 基荷 | **能，且是自然形态** | 粗调用中武/高武满速基荷，细调用高谷尾段，正是 C 的结构 |
+| B 混带 | **帮不上** | 混带的组成即比例；"尽量少烧某种燃料"要求改变组成，等于每次改比例；且高谷仍需独立细调通道，混带省不掉 |
+
+### 6. 三燃料甚至更多、无定比：能不能、有没有必要
+
+**能。** 且比定比更容易：
+
+```text
+定比：需跨燃料等式（R_i = k·a_i），k 受最紧的那条燃料限制
+无定比：只需 0 ≤ r_i ≤ cap_i、Σr_i·E_i/60 ≈ target、纹波通过 → 独立枚举后求和
+```
+
+复杂度也从"跨燃料乘积匹配"退化为"各燃料候选求和"，与前一节实测的 A+C 同构。
+
+**有必要。** 理由：真实玩家的目标是"少烧某样、用掉某样"，而不是精确比例；定比反而是更严的特例。同一套通道枚举可以同时支持两者，**定比只是把"求和相等"换成"和为 k·a_i"**。
+
+但真正的成本不在求解器，而在三处：
+
+1. **目标语义**：需要显式表达"优先级 + 上限"，这是一项新的界面与分享语义（现有 `preferredFuelId` 只是软偏好，不带 cap）；
+2. **分享槽**：本例 5000 W 已用满 4 槽，7000 W 直接超限；
+3. **排序**：多目标必须给用户可解释的次序（字典序），不能用隐含权重。
+
+### 7. C 的伪代码
+
+```ts
+// C：整数满速基荷 + 单燃料精调尾段（无比例约束版本）
+function* enumerateLayered(target, fuels, caps, window) {
+  for (const combo of integerFullSpeedLanes(fuels, caps)) {
+    // combo: m_i ∈ [0, floor(cap_i / fullSpeed_i)]
+    const baseW = combo.reduce((s, m, i) => s + m * P[i], 0);
+    if (baseW > target + window) continue;        // 超供即纯浪费，剪掉
+    const restW = target - baseW;                  // 尾段需补的量
+    if (restW <= 0) { yield { combo, tail: [] }; continue; }
+
+    // 尾段优先落在 E 最小的燃料上：纹波最宽松，也符合"优先高谷"
+    for (const tail of enumerateFineTail(restW, window, fuels.sortBy(E), capsLeft(combo))) {
+      yield { combo, tail };
+    }
+  }
+}
+
+// 单燃料细调：只走池格 30/2^a·3^b，天然满足现有 splitPoolFeed
+function* enumerateFineTail(needW, window, fuelsByE, capsLeft) {
+  const f = fuelsByE[0];                          // 高谷 → 中武 → 高武
+  for (const D of allowedDenominators) {
+    const rate = min(30 / D, fullSpeed(f));
+    if (rate > capsLeft[f]) continue;
+    const w = rate * E[f] / 60;
+    if (w > needW + window) break;
+    if (Math.abs(w - needW) <= window) yield [{ f, rate, D }];
+    else yield* enumerateFineTail(needW - w, window - Math.abs(w - needW), fuelsByE.slice(1), capsLeft);
+  }
+}
+```
+
+关键点：**尾段按 `E` 升序选燃料**，与第 4 节的纹波排序一致；池数在最后统一核算，超过 `poolSlots` 时标记"不可分享"而不是丢弃解。
+
+### 8. B 的伪代码
+
+```ts
+// B：混带 = 序列 → 分流树划分 → 准入口 → 每叶到达序列（复用现有仿真）
+function buildMixedBelt(spec) {
+  const p = spec.sequence.length;
+  const lanes = [];
+
+  for (const leaf of leavesOf(spec.tree)) {
+    const s = leaf.stride;                        // 路径分支因子乘积
+    // 1) 类型：理想轮转下，叶只看得到 n ≡ leaf.index (mod s)
+    const types = residueTypes(spec.sequence, p, s, leaf.index);
+    const balanced = gcd(s, p) === 1;             // 互素才得到与全厂相同的混合
+    // 2) 时序：准入口 n-of-5 + 路径 → 到达时刻（复用现成函数）
+    const arrivals = branchArrivalTimes(spec.gate.rate, leaf.path, spec.gate.phase);
+    // 3) 阻塞：任一叶到达率超过该叶燃烧能力 → 整带阻塞（已知机制）
+    if (arrivalRate(arrivals) > burnCapacity(leaf.fuel)) {
+      return { blocked: true, atLeaf: leaf };
+    }
+    lanes.push({ fuel: dominantFuel(types), arrivals, mixed: !balanced });
+  }
+
+  // 4) 比例与时序核对，然后交给同一个整厂仿真
+  const ratio = countByFuel(lanes, jointPeriod(lanes));
+  const swing = lanes.reduce((s, l) => s + E[l.fuel] * (1 - duty(l)), 0);
+  return evaluate({ lanes, target: spec.target, claims: { ratio, swing } });
+}
+```
+
+三处"未验证规则"必须先做成开关，默认为最保守：
+
+```ts
+const ASSUMPTIONS = {
+  gateTreatsTypesEqually: false,   // 准入口是否对任意燃料等权
+  headOfLineBlocking: true,        // 已确认：任一出口阻塞即整带阻塞
+  poolBufferSingleType: true,      // 已确认：池入口 50 格单品种
+};
+```
+
+### 9. 需要你定的三件事
+
+1. **优先级语义**：是"字典序最小化各燃料消耗"，还是"每条燃料单独设上限后求可行"？两者的界面与分享表达不同。
+2. **池槽政策**：本例 5000 W 已用满 4 槽、7000 W 超限。是提高 `poolSlots`、允许"超出即不可分享"，还是限制通道数优先保证可分享？
+3. **是否把"高谷当精调层"设为默认排序**：这会让结果稳定、可解释，但也固定了一种策略倾向，需要确认是否符合其它玩家预期。
