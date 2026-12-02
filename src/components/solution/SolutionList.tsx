@@ -6,7 +6,9 @@ import { MIN_BATTERY_CUTOFF } from "../../types/matrix";
 import type { PowerGridProfile } from "../../types/profile";
 import { findSelectionForSolution } from "../../utils/decisionMatrix";
 import type { DiagnosisResult } from "../../utils/failureDiagnose";
+import type { FeedPlan } from "../../utils/feedRatio/types";
 import { buildPoolSegments } from "../../utils/poolChartSegments";
+import type { FeedMode } from "../layout/FeedModeSwitch";
 import PoolAdjustNotice from "../PoolAdjustNotice";
 import CollapsibleSection from "../ui/CollapsibleSection";
 import FloatingPanel from "../ui/FloatingPanel";
@@ -40,6 +42,11 @@ export interface SolutionListProps {
   diagnosis?: DiagnosisResult | null;
   profile?: SolutionListProfileProps | null;
   matrix?: DecisionMatrixGrid | null;
+  /** 发电方式；比例投料下用方案切换器替代决策盘 */
+  feedMode?: FeedMode;
+  ratioPlans?: FeedPlan[];
+  selectedRatioPlanIndex?: number;
+  onSelectRatioPlan?: (index: number) => void;
   defaultSelection?: MatrixSelection | null;
   /** 调整提示条「套用到参数」：把放宽后的冗余上限写回参数 */
   onApplyMaxWaste?: (used: number) => void;
@@ -145,6 +152,10 @@ export default function SolutionList({
   diagnosis = null,
   profile = null,
   matrix = null,
+  feedMode,
+  ratioPlans,
+  selectedRatioPlanIndex = 0,
+  onSelectRatioPlan,
   defaultSelection = null,
   onApplyMaxWaste,
   onApplyPoolRate,
@@ -235,7 +246,56 @@ export default function SolutionList({
     // PC 悬浮窗常驻，切换策略后不自动关闭；移动端弹层在外部处理
   };
 
-  const matrixCard = (
+  // 比例投料：决策盘没有意义（比例是用户给定的），改成方案切换器
+  const showRatioPicker =
+    feedMode === "ratio" && (ratioPlans?.length ?? 0) > 0 && onSelectRatioPlan;
+  const matrixCard = showRatioPicker ? (
+    <section className="border border-endfield-gray-light bg-endfield-dark/60 p-2">
+      <p className="text-[11px] font-bold uppercase tracking-widest text-endfield-text/80 mb-1.5">
+        {t("feedRatioPlanPicker")}
+      </p>
+      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 list-none p-0 m-0">
+        {(ratioPlans ?? []).slice(0, 9).map((plan, index) => {
+          const active = index === selectedRatioPlanIndex;
+          return (
+            <li key={`${plan.powerW}-${index}`}>
+              <button
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelectRatioPlan?.(index)}
+                className={`w-full text-left px-2 py-1.5 border transition-colors ${
+                  active
+                    ? "border-endfield-yellow bg-endfield-yellow/15"
+                    : "border-endfield-gray-light bg-endfield-dark/40 hover:border-endfield-yellow/60"
+                }`}
+              >
+                <span className="block text-sm font-bold text-endfield-text">
+                  {plan.powerW.toFixed(0)}w
+                </span>
+                <span className="block text-[11px] text-endfield-text/70">
+                  {t("feedRatioWaste")} {plan.wasteW.toFixed(0)}w
+                  {plan.ratioDeviationPct > 0.005
+                    ? ` · ±${plan.ratioDeviationPct.toFixed(1)}%`
+                    : ""}
+                </span>
+                <span
+                  className={`block text-[11px] ${
+                    plan.poolExpressible
+                      ? "text-green-400"
+                      : "text-endfield-yellow"
+                  }`}
+                >
+                  {plan.poolExpressible
+                    ? t("feedRatioExactRepro")
+                    : `⚠ ${t("feedRatioNeedsGate")}`}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ) : (
     <DecisionMatrixCard
       matrix={matrix}
       selection={selection}

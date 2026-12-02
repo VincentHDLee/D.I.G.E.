@@ -42,6 +42,7 @@ import {
 } from "./utils/feedRatio/modePolicy";
 import { solveSeparateFeed } from "./utils/feedRatio/ratioSearch";
 import { paramsFromFeedPlan } from "./utils/feedRatio/toCalcParams";
+import type { FeedPlan } from "./utils/feedRatio/types";
 import { buildGridCode } from "./utils/gridCode";
 import { findAdjustTargetPool } from "./utils/poolAdjustChain";
 import {
@@ -862,12 +863,14 @@ function AppContent({
     [feedMode],
   );
 
-  const handleCalculate = useCallback(() => {
-    const allPlans = ratioSolution?.plans ?? [];
-    const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
-    if (shouldUseRatioCalculation(feedMode, Boolean(chosen))) {
-      if (chosen?.poolExpressible) {
-        // 池能逐位复现该方案：按推荐速率投影，图表与列表完全一致
+  /** 按指定比例方案计算；不可复现时退回普通求解 */
+  const calculateWithPlan = useCallback(
+    (chosen: FeedPlan | undefined) => {
+      if (!chosen) {
+        void runCalculation(projectParamsForMode(params));
+        return;
+      }
+      if (chosen.poolExpressible) {
         void runCalculation(
           paramsFromFeedPlan(params, chosen, {
             primaryFuelId: ratioConfig.primaryFuelId,
@@ -875,9 +878,7 @@ function AppContent({
         );
         return;
       }
-      // 池复现不了（多为需要物品准入口的速率）：退回普通求解，
-      // 由求解器按可建性给出构造，比例可能偏离，界面已注明为参考速率
-      const byRate = [...(chosen?.actualRates ?? [])].sort(
+      const byRate = [...chosen.actualRates].sort(
         (left, right) => right.ratePerMin - left.ratePerMin,
       );
       const primary = ratioConfig.primaryFuelId || byRate[0]?.fuelId;
@@ -889,17 +890,37 @@ function AppContent({
         secondaryFuelId: secondary,
         multiFuelMode: secondary === "none" ? "primaryOnly" : "mixed",
       });
+    },
+    [params, projectParamsForMode, ratioConfig.primaryFuelId, runCalculation],
+  );
+
+  /** 切换方案即重算：选谁就出谁的图 */
+  const handleSelectRatioPlan = useCallback(
+    (index: number) => {
+      setRatioPlanIndex(index);
+      if (feedMode !== "ratio") return;
+      const plan = ratioSolution?.plans[index];
+      if (plan) calculateWithPlan(plan);
+    },
+    [feedMode, ratioSolution, calculateWithPlan],
+  );
+
+  const handleCalculate = useCallback(() => {
+    const allPlans = ratioSolution?.plans ?? [];
+    const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
+    if (shouldUseRatioCalculation(feedMode, Boolean(chosen))) {
+      calculateWithPlan(chosen);
       return;
     }
     void runCalculation(projectParamsForMode(params));
   }, [
     feedMode,
-    ratioConfig.primaryFuelId,
     ratioSolution,
     ratioPlanIndex,
-    runCalculation,
+    calculateWithPlan,
     params,
     projectParamsForMode,
+    runCalculation,
   ]);
 
   return (
@@ -939,7 +960,7 @@ function AppContent({
           ratioSolution={ratioSolution}
           ratioPlanIndex={ratioPlanIndex}
           onRatioConfigChange={setRatioConfig}
-          onSelectRatioPlan={setRatioPlanIndex}
+          onSelectRatioPlan={handleSelectRatioPlan}
           feedMode={feedMode}
           onOpenAnnouncement={onOpenAnnouncement}
           onOpenPrivacyPolicy={onOpenPrivacyPolicy}
@@ -964,6 +985,10 @@ function AppContent({
               onApplyMaxWaste={handleApplyMaxWaste}
               onApplyPoolRate={handleApplyPoolRate}
               matrix={matrix}
+              feedMode={feedMode}
+              ratioPlans={ratioSolution?.plans ?? []}
+              selectedRatioPlanIndex={ratioPlanIndex}
+              onSelectRatioPlan={handleSelectRatioPlan}
               defaultSelection={defaultSelection}
               profile={{
                 profiles: profileState.profiles,

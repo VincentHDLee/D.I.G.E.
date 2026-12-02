@@ -179,6 +179,7 @@
   "feedRatioNeedsGate": "Benötigt ein Item-Gate; aktueller Pool-Aufbau kann es nicht bauen",
   "feedRatioNoExpressible": "Kein Plan mit Pools baubar; normale Berechnung ausgeführt",
   "feedRatioOre": "Erz",
+  "feedRatioPlanPicker": "Plan wechseln",
   "feedRatioPrimaryFuel": "Hauptbrennstoff",
   "feedRatioRatio": "Verhältnis",
   "feedRatioRemoveFuel": "Batterie entfernen",

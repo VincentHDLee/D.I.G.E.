@@ -179,6 +179,7 @@
   "feedRatioNeedsGate": "Nécessite une porte d'objet ; la configuration de bassins actuelle ne peut pas le construire",
   "feedRatioNoExpressible": "Aucun plan constructible avec des bassins ; calcul normal effectué",
   "feedRatioOre": "Minerai",
+  "feedRatioPlanPicker": "Changer de plan",
   "feedRatioPrimaryFuel": "Combustible principal",
   "feedRatioRatio": "Ratio",
   "feedRatioRemoveFuel": "Retirer la batterie",
