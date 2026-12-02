@@ -1299,3 +1299,192 @@ interface TrafficLightPolicy {
 红绿灯可以**在 A 阶段就上线**：它只需要 `oreCostPerMin`、`localOreBudget`、`importedOrePerMin` 三个量，而这几个量在 A 的出解流程里本来就已算出。B/C 接入后，同一套标注逻辑直接复用，不需要重做。
 
 这也是"先 A"策略的一个额外好处：**跨区依赖提示与构造方式无关**，越早做越省事。
+## 二十二、A 路径伪代码（用于流程梳理）
+
+### 0. 口径修正：跨区容量是真约束
+
+用户补充：跨区靠**背包手动搬运（2000/包）**或**超库存传输**；超库存传输对高谷是 **150 个/小时 = 2.5 个/分**，其它燃料价格待补。
+
+这把"传输不构成瓶颈"的结论**推翻了**：2.5/分 的高谷只相当于 75 矿/分，远小于本地预算。因此：
+
+```text
+供给上限 = 本地矿预算 + min( 跨区可运量折算的矿, 远区矿预算 )
+```
+
+跨区是否可行必须逐燃料校验，不能简单把两区矿相加。
+
+### 1. 输入契约
+
+```ts
+type Request = {
+  region: "wuling" | "valley";          // 基地所在电网
+  parts: Array<{ fuelId: string; share: number }>;  // 原始份额，如 1:1:1
+  targetPowerW: number;                 // 含基地 200 W 的总缺口
+  windowW: number;                      // 默认 1200
+  crossRegion: boolean;                 // 是否允许跨区补给
+};
+```
+
+### 2. 静态数据（来自 AKEData + 截图核对）
+
+```ts
+const FUEL = {
+  fuelId: { ratedW, burnTimeS, oreCost, energyJ }   // energyJ = ratedW * burnTimeS
+};
+const TR_ANSFER = { fuelId: itemsPerMin };            // 高谷 2.5，其余待补
+const ORE_BUDGET = { wuling: 600, valley: 560 };
+const USABLE_J = 95000;                               // 100kJ × (1 − 5%)
+const MAX_LANES = 4;                                  // 分享槽上限
+```
+
+### 3. 主流程
+
+```ts
+function solveA(req: Request): FeedPlan[] {
+  // ---- 1. 归一化：保留原始份额，另算约分比例
+  const raw = req.parts;
+  const a = normalizeShares(raw);                  // gcd 约分，a_i > 0
+  if (!valid(a)) return [reject("ratio-invalid")];
+
+  const sumE   = Σ a_i * energyJ_i;
+  const sumOre = Σ a_i * oreCost_i;
+
+  // ---- 2. 速率集：按燃料 + 地区限流许可
+  //    武陵基地：所有燃料可用带准入口的格点 5·2^a·3^b/k
+  //    谷地基地：武陵电池只能用纯分母 30/2^a·3^b
+  const rateSet = (fuelId, lanes) =>
+      buildRateSums(fuelId, lanes, gatedAllowed(req.region, fuelId));
+      // 返回 [{ rate, parts: [{rate, D|null}] }]，已按 rate 升序
+
+  // ---- 3. 供给上限
+  const localBudget = ORE_BUDGET[req.region];
+  const remoteBudget = req.crossRegion
+      ? ORE_BUDGET[otherRegion(req.region)] : 0;
+
+  const plans: FeedPlan[] = [];
+
+  // ---- 4. 枚举通道分配（总数 ≤ MAX_LANES）
+  for (const alloc of laneAllocations(a.length, MAX_LANES)) {
+    // alloc = [L_1, L_2, ...]，例如 (1,1) / (1,2) / (2,1) / (2,2)
+
+    // ---- 5. k 空间求交（不是功率相加）
+    const K = intersectScaled(alloc.map((L, i) => rateSet(a[i].fuelId, L).div(a_i)));
+    // 交集用约分后的 num/den 精确比较，禁止浮点
+
+    for (const { k, partsByFuel } of K) {
+      // ---- 6. 供给：矿耗与跨区可运量
+      const oreRate = k * sumOre;
+      if (oreRate > localBudget + remoteBudget) continue;
+
+      const localUsed  = Math.min(oreRate, localBudget);
+      const importOre  = oreRate - localUsed;
+      if (importOre > 0 && !req.crossRegion) continue;
+
+      // 进口按"每物品矿量高的优先"分配，以最少件数搬运最多矿量
+      if (!allocateImport(importOre, partsByFuel, TR_ANSFER)) continue;
+      //   allocateImport 逐燃料检查 imported_i ≤ transferCap_i，超则返回 false
+
+      // ---- 7. 功率窗口
+      const power = k * sumE / 60;
+      if (power < req.targetPowerW - req.windowW) continue;
+      if (power > req.targetPowerW) continue;
+
+      // ---- 8. 构造支路
+      const lanes = flatten(partsByFuel);          // [{fuelId, rate, D}]
+      if (lanes.length > MAX_LANES) continue;      // 池槽
+
+      // ---- 9. 纹波（聚合）
+      const ripple = Σ lanes.map(l => energyJ(l.fuelId) *
+                        (1 - Math.min(1, l.rate / fullSpeed(l.fuelId))));
+      const rippleOk = ripple <= USABLE_J;
+
+      // ---- 10. 红绿灯（功率占比 + 矿占比 双口径）
+      const importPower = Σ imported_i * energyJ_i / 60;
+      const powerShare  = importPower / req.targetPowerW;
+      const oreShare    = importOre / oreRate;
+      const light = classify(powerShare, oreShare);
+
+      plans.push({
+        feasible: true,
+        construction: "separate-feed",
+        powerW: power,
+        wasteW: power + 200 - req.targetPowerW,
+        kItemsPerMin: k,
+        lanes, oreRate, localUsed, importOre,
+        rippleJ: ripple,
+        rippleOk,                                  // false 时降级为"需相位验证"
+        powerSharePct: powerShare * 100,
+        oreSharePct: oreShare * 100,
+        light,
+        evidence: rippleOk ? "derived" : "needs-phase-check",
+      });
+    }
+  }
+
+  return dedupeAndRank(plans);                     // 硬门槛已过，按 Pareto 排序
+}
+```
+
+### 4. 关键子过程
+
+```ts
+// 分解一个燃料的总速率到支路：满速带 + 至多一条余量支路
+function decompose(fuelId, rate) {
+  const full = 60 / burnTimeS(fuelId);
+  const resident = Math.floor(rate / full + 1e-9);
+  const rest = rate - resident * full;
+  if (rest <= 1e-9) return { resident, remainder: null };
+  if (rest < rippleFloor(fuelId)) return null;     // 余量低于纹波下限 → 不可用
+  return { resident, remainder: rest };
+}
+
+// 纹波下限：单通道占空比低于此值会耗尽电池
+function rippleFloor(fuelId) {
+  const e = energyJ(fuelId);
+  if (e <= USABLE_J) return 0;                     // 高谷一类永远安全
+  return fullSpeed(fuelId) * (1 - USABLE_J / e);
+}
+```
+
+### 5. 失败原因必须分类返回
+
+```text
+ratio-invalid             份额非法（0/负/重复燃料）
+ratio-window-empty        k 交集为空，或功率窗口内无 k
+supply-exhausted          矿耗超出本地 + 可运量
+transfer-cap-exceeded     需要跨区，但超出该燃料运输上限
+lane-below-floor          余量支路低于纹波下限
+aggregate-ripple          逐通道合格但聚合超标（可尝试相位）
+pool-slot-exceeded        通道数 > 4
+phase-unverified          依赖相位交错，尚未验证可复现
+```
+
+**用户看到的原因不同，要采取的动作也不同**——这是比"无解"三个字有价值得多的地方。
+
+### 6. 红绿灯：双口径叠加
+
+```ts
+function classify(powerShare, oreShare) {
+  // 功率占比反映"断电风险"，矿占比反映"产能占用"，取较严者定色
+  const risk = Math.max(powerShare, oreShare);
+  if (risk <= 0.10) return "green";
+  if (risk <= 0.20) return "yellow";
+  return "red";
+}
+```
+
+- **绿色**：进口 ≤10%，本地基本自给；
+- **黄色**：10–20%，提示确认补给线吞吐与在途缓冲；
+- **红色**：>20%，提示"补给中断则本地燃料不足以维持目标功率"。
+
+另外，若 `imported_i` 已接近 `transferCap_i`（例如高谷 2.5/分），应额外提示"已接近跨区运输上限"，因为这说明方案对物流非常敏感。
+
+### 7. 与后续 B/C 的接口
+
+A 产出的 `FeedPlan` 与 B/C 共用同一契约（见第二十一节）。切换构造方式时，只有第 4–8 步变化，**第 9–10 步（纹波、矿耗、红绿灯、排序）完全复用**。
+
+### 8. 待确认
+
+1. **其它燃料的超库存传输价格**（用户后续提供截图）——目前只有高谷 2.5/分。
+2. **背包手动搬运是否建模**：2000/包属人工操作，建议不计入自动上限，但在提示中提及。
+3. **`transferCap` 与 `oreBudget` 的优先级**：当两者冲突时，是否需要提示"提高运输档位"。
