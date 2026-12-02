@@ -10,6 +10,7 @@ import {
 import CloseButton from "../../ui/CloseButton";
 import AdvancedSettingsField from "./AdvancedSettingsField";
 import BasePowerBuilder from "./BasePowerBuilder";
+import FeedRatioField from "./FeedRatioField";
 import FuelConfigField from "./FuelConfigField";
 import OscillationPoolField from "./OscillationPoolField";
 import OtherSettingsField from "./OtherSettingsField";
@@ -173,6 +174,14 @@ export default function Sidebar({
             solution={solution}
             calculating={calculating}
             onLockFeedChange={onLockFeedChange}
+            onChange={handleChange}
+            locale={locale}
+          />
+
+          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+
+          <FeedRatioField
+            params={params}
             onChange={handleChange}
             locale={locale}
           />
