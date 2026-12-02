@@ -41,7 +41,6 @@ import {
   shouldUseRatioCalculation,
 } from "./utils/feedRatio/modePolicy";
 import { solveSeparateFeed } from "./utils/feedRatio/ratioSearch";
-import { paramsFromFeedPlan } from "./utils/feedRatio/toCalcParams";
 import { buildGridCode } from "./utils/gridCode";
 import { findAdjustTargetPool } from "./utils/poolAdjustChain";
 import {
@@ -866,25 +865,20 @@ function AppContent({
     const allPlans = ratioSolution?.plans ?? [];
     const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
     if (shouldUseRatioCalculation(feedMode, Boolean(chosen))) {
-      const expressible = allPlans.filter((p) => p.poolExpressible);
-      const plan = chosen?.poolExpressible ? chosen : expressible[0];
-      if (plan) {
-        void runCalculation(
-          paramsFromFeedPlan(params, plan, {
-            primaryFuelId: ratioConfig.primaryFuelId,
-          }),
-        );
-        return;
-      }
-      // 该组合没有可落地的池方案：退回普通求解，保证仍能看到可建结果
-      const dominant = [...(chosen?.actualRates ?? [])].sort(
+      // 用比例方案决定"烧哪几种电池、谁做主燃料"，具体支路由求解器按可建性给出。
+      // 不直接把推荐速率落成震荡池：池格会把 2.19 量化成 2.167，
+      // 零头熄火几十秒后富余不够，反而把整批候选删光。
+      const byRate = [...(chosen?.actualRates ?? [])].sort(
         (left, right) => right.ratePerMin - left.ratePerMin,
-      )[0]?.fuelId;
+      );
+      const primary = ratioConfig.primaryFuelId || byRate[0]?.fuelId;
+      const secondary =
+        byRate.find((rate) => rate.fuelId !== primary)?.fuelId || "none";
       void runCalculation({
         ...projectParamsForMode(params),
-        primaryFuelId:
-          ratioConfig.primaryFuelId || dominant || params.primaryFuelId,
-        secondaryFuelId: "none",
+        primaryFuelId: primary ?? params.primaryFuelId,
+        secondaryFuelId: secondary,
+        multiFuelMode: secondary === "none" ? "primaryOnly" : "mixed",
       });
       return;
     }

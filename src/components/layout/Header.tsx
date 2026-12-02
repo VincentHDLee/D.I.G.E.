@@ -450,6 +450,18 @@ export default function Header({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
+        {/* header-calculate：计算捷径，放在隐私入口左侧 */}
+        <button
+          type="button"
+          onClick={onCalculate}
+          className="h-9 sm:h-10 px-3 flex items-center gap-1.5 bg-endfield-yellow text-endfield-black font-bold text-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
+          title={t("calculate")}
+          aria-label={t("calculate")}
+        >
+          <Icon name="calculate" />
+          <span className="hidden sm:inline">{t("calculate")}</span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenPrivacyPolicy}
