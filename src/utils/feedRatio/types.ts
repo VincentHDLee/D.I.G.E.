@@ -20,6 +20,11 @@ export interface RatioRequest {
   maxLanes?: number;
   /** 比例容差（百分数），默认 10；0 表示严格 */
   ratioTolerancePct?: number;
+  /**
+   * 是否排除物品准入口，与前端「排除物品准入口」开关同名同义。
+   * 注意方向：true 表示**不允许**使用准入口。默认 false。
+   */
+  excludeItemGateLimiter?: boolean;
 }
 
 /** 单条支路 */
@@ -76,8 +81,23 @@ export interface FeedPlan {
   evidence: PlanEvidence;
 }
 
+/**
+ * 告警：不阻止求解，但需要让用户知道"他要的能力没被用上"。
+ * 准入口的双重校验冲突走这里，而不是静默降级。
+ */
+export type RatioWarningCode =
+  | "gate-disabled-by-switch"
+  | "gate-region-blocked";
+
+export interface RatioWarning {
+  code: RatioWarningCode;
+  /** 受影响的燃料 */
+  fuelIds: string[];
+}
+
 /** 求解结果：要么有方案，要么给出失败原因 */
 export interface RatioSolution {
   plans: FeedPlan[];
   failure?: FeedFailureReason;
+  warnings?: RatioWarning[];
 }

@@ -30,6 +30,7 @@ import type {
   LanePlan,
   RatioRequest,
   RatioSolution,
+  RatioWarning,
 } from "./types";
 
 const BASE_POWER = GAME_CONFIG.grid.basePower;
@@ -149,11 +150,46 @@ function estimateImportPowerShare(
   return (best / targetPowerW) * 100;
 }
 
+/**
+ * 准入口的双重校验：
+ * 1. **前端开关**：`excludeItemGateLimiter` 为真时一律不允许；
+ * 2. **地区规则**：谷地不允许给武陵电池上准入口。
+ * 两者都放行才可用——任一否决即视为不可用，并把冲突回传给调用方。
+ */
+function gateAllowedFor(
+  region: RatioRequest["region"],
+  fuelId: string,
+  gateExcluded: boolean,
+): boolean {
+  if (gateExcluded) return false;
+  return region === "wuling" ? true : !isGateRestricted(fuelId);
+}
+
+/** 收集准入口相关告警，供界面提示"你要的能力没被用上" */
+function collectGateWarnings(
+  region: RatioRequest["region"],
+  fuelIds: string[],
+  gateExcluded: boolean,
+): RatioWarning[] {
+  const warnings: RatioWarning[] = [];
+  if (gateExcluded && fuelIds.length > 0) {
+    warnings.push({ code: "gate-disabled-by-switch", fuelIds: [...fuelIds] });
+  }
+  if (region !== "wuling") {
+    const blocked = fuelIds.filter((id) => isGateRestricted(id));
+    if (blocked.length > 0) {
+      warnings.push({ code: "gate-region-blocked", fuelIds: blocked });
+    }
+  }
+  return warnings;
+}
+
 export function solveSeparateFeed(req: RatioRequest): RatioSolution {
   const window = req.windowW ?? DEFAULT_WINDOW;
   const maxLanes = Math.max(1, Math.min(4, req.maxLanes ?? DEFAULT_MAX_LANES));
   const tolerance = Math.max(0, req.ratioTolerancePct ?? DEFAULT_TOLERANCE_PCT);
   const crossRegion = req.crossRegion ?? false;
+  const gateExcluded = req.excludeItemGateLimiter ?? false;
 
   // ---- 1. 校验与归一化
   if (!Array.isArray(req.parts) || req.parts.length < 2) {
@@ -190,7 +226,7 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
       share: shares[i],
       physics,
       oreCost: FUEL_SUPPLY[fuelId].oreCost,
-      gatedAllowed: req.region === "wuling" ? true : !isGateRestricted(fuelId),
+      gatedAllowed: gateAllowedFor(req.region, fuelId, gateExcluded),
     });
   }
 
@@ -362,8 +398,15 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
     return a.lanes.length - b.lanes.length;
   });
 
+  const fuelIds = fuels.map((f) => f.fuelId);
+  const warnings = collectGateWarnings(req.region, fuelIds, gateExcluded);
+
   const limited = plans.slice(0, MAX_PLANS);
-  if (limited.length > 0) return { plans: limited };
+  if (limited.length > 0) {
+    return warnings.length > 0
+      ? { plans: limited, warnings }
+      : { plans: limited };
+  }
 
   const failure: FeedFailureReason = !sawPowerWindow
     ? "ratio-window-empty"
@@ -376,5 +419,7 @@ export function solveSeparateFeed(req: RatioRequest): RatioSolution {
           : rippleFailure
             ? "aggregate-ripple"
             : "ratio-window-empty";
-  return { plans: [], failure };
+  return warnings.length > 0
+    ? { plans: [], failure, warnings }
+    : { plans: [], failure };
 }

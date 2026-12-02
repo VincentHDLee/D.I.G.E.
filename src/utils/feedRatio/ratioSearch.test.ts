@@ -195,6 +195,52 @@ describe("ratioSearch：输入校验", () => {
   });
 });
 
+describe("ratioSearch：准入口双重校验", () => {
+  const midHigh = [
+    { fuelId: "wulingMid", share: 1 },
+    { fuelId: "wulingHigh", share: 1 },
+  ];
+
+  it("武陵 + 排除准入口开关 → 拿不到 4/3，并给出开关告警", () => {
+    const result = solveSeparateFeed({
+      region: "wuling",
+      parts: midHigh,
+      targetPowerW: 8305,
+      excludeItemGateLimiter: true,
+    });
+    assert.ok(
+      result.warnings?.some((w) => w.code === "gate-disabled-by-switch"),
+    );
+    const exactGatePlan = result.plans.some(
+      (plan) =>
+        Math.abs(plan.powerW - 8733.33) < 0.05 && plan.ratioDeviationPct === 0,
+    );
+    assert.equal(exactGatePlan, false);
+  });
+
+  it("谷地 + 允许开关 → 地区规则仍然否决，并给出版区告警", () => {
+    const result = solveSeparateFeed({
+      region: "valley",
+      parts: midHigh,
+      targetPowerW: 8305,
+    });
+    const warning = result.warnings?.find(
+      (w) => w.code === "gate-region-blocked",
+    );
+    assert.ok(warning);
+    assert.deepEqual(warning.fuelIds.sort(), ["wulingHigh", "wulingMid"]);
+  });
+
+  it("武陵 + 允许开关 → 无告警", () => {
+    const result = solveSeparateFeed({
+      region: "wuling",
+      parts: midHigh,
+      targetPowerW: 8305,
+    });
+    assert.equal(result.warnings, undefined);
+  });
+});
+
 describe("ratioSearch：已知案例", () => {
   const midHigh = [
     { fuelId: "wulingMid", share: 1 },
