@@ -4,6 +4,7 @@ import type { CalcParams, SolutionResult } from "../../types/calc";
 import type { DecisionMatrixGrid, MatrixSelection } from "../../types/matrix";
 import { MIN_BATTERY_CUTOFF } from "../../types/matrix";
 import type { PowerGridProfile } from "../../types/profile";
+import { FUEL_OPTIONS_DISPLAY } from "../../utils/constants";
 import { findSelectionForSolution } from "../../utils/decisionMatrix";
 import type { DiagnosisResult } from "../../utils/failureDiagnose";
 import type { FeedPlan } from "../../utils/feedRatio/types";
@@ -249,6 +250,29 @@ export default function SolutionList({
   // 比例投料：决策盘没有意义（比例是用户给定的），改成方案切换器
   const showRatioPicker =
     feedMode === "ratio" && (ratioPlans?.length ?? 0) > 0 && onSelectRatioPlan;
+  const fuelLabelOfForRatio = (fuelId: string) => {
+    const fuel = FUEL_OPTIONS_DISPLAY.find((option) => option.id === fuelId);
+    return fuel?.name?.[locale] || fuel?.name?.en || fuelId;
+  };
+
+  // 比例投料：把当前方案的达成比例与每分钟消耗取出来展示
+  const ratioSummaryInfo = (() => {
+    if (feedMode !== "ratio") return null;
+    const plan = ratioPlans?.[selectedRatioPlanIndex];
+    if (!plan) return null;
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    const values = plan.actualRates.map((r) => Math.round(r.ratePerMin * 100));
+    const divisor = values.reduce((acc, v) => gcd(acc, v), 0) || 1;
+    return {
+      ratioLabel: values.map((v) => v / divisor).join(":"),
+      deviationPct: plan.ratioDeviationPct,
+      depletion: plan.actualRates.map((r) => ({
+        fuelId: r.fuelId,
+        perMinute: r.ratePerMin,
+      })),
+    };
+  })();
+
   const matrixCard = showRatioPicker ? (
     <section className="border border-endfield-gray-light bg-endfield-dark/60 p-2">
       <p className="text-[11px] font-bold uppercase tracking-widest text-endfield-text/80 mb-1.5">
@@ -404,7 +428,11 @@ export default function SolutionList({
 
         {isMobile && hasSolutions && selectedSolution ? (
           <div className="px-2 sm:px-4 pt-2">
-            <SolutionSummary solution={selectedSolution} />
+            <SolutionSummary
+              solution={selectedSolution}
+              ratioInfo={ratioSummaryInfo}
+              fuelLabelOf={fuelLabelOfForRatio}
+            />
           </div>
         ) : null}
 

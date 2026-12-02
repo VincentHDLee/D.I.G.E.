@@ -179,6 +179,7 @@
   "feedRatioNeedsGate": "需物品准入口，当前池构造无法落地",
   "feedRatioNoExpressible": "当前没有可用震荡池落地的方案，已按普通计算处理",
   "feedRatioOre": "矿耗",
+  "feedRatioPerMinute": "每分钟",
   "feedRatioPlanPicker": "方案切换",
   "feedRatioPrimaryFuel": "主燃料",
   "feedRatioRatio": "比例",
