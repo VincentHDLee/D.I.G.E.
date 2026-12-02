@@ -407,6 +407,8 @@ export default function SolutionList({
                     params={displayParams}
                     selection={selection}
                     profile={profile}
+                    ratioInfo={ratioSummaryInfo}
+                    fuelLabelOf={fuelLabelOfForRatio}
                   />
                 </div>
               </div>
