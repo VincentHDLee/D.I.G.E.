@@ -236,8 +236,6 @@ function AppContent({
         // 没有快照：切过去后自动算一次
         autoCalculatePendingRef.current = true;
       }
-      setParamsDirty(false);
-      setShowDirtyOverlay(false);
 
       feedModeRef.current = mode;
       setFeedModeState(mode);
