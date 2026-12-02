@@ -313,6 +313,8 @@ export function perMinuteToWatt(fuel: Fuel, perMinute: number): number {
 
 export interface DenominatorMatch {
   denominator: number;
+  /** 物品准入口档位；30 表示未使用准入口 */
+  limiterPerMin: number;
   watt: number;
   deviceCost: number;
   lossFraction: number;
@@ -332,6 +334,11 @@ export function matchDenominator(
     lossTolerance?: number;
     beltPerMinute?: number;
     mode?: "nearest" | "down";
+    /**
+     * 是否允许用物品准入口表达速率（rate = limiterPerMin / D）。
+     * 默认关闭，保持既有行为不变。
+     */
+    gateAllowed?: boolean;
   } = {},
 ): DenominatorMatch | null {
   const range = singleBranchRange(fuel, options);
@@ -339,26 +346,41 @@ export function matchDenominator(
   const mode = options.mode ?? "nearest";
   const costLimit = normalizeDeviceLimit(options.deviceLimit);
 
+  // 无准入口：rate = 30 / D；有准入口：rate = limiterPerMin / D
+  const limiters = options.gateAllowed ? [30, 6, 12, 18, 24] : [30];
+
   let best: DenominatorMatch | null = null;
-  for (let d = 1; d <= range.deviceMaxDenominator; d += 1) {
-    const cost = deviceCostOfDenominator(d);
-    if (!cost || cost.total > costLimit) continue;
-    const w = branchWatt(fuel, d, beltPerMinute);
-    if (w <= 0) continue;
-    if (mode === "down" && w > watt + 1e-9) continue;
-    const delta = w - watt;
-    if (
-      !best ||
-      Math.abs(delta) < Math.abs(best.deltaWatt) ||
-      (Math.abs(delta) === Math.abs(best.deltaWatt) && w > best.watt)
-    ) {
-      best = {
-        denominator: d,
-        watt: w,
-        deviceCost: cost.total,
-        lossFraction: branchLossFraction(fuel, d, beltPerMinute),
-        deltaWatt: delta,
-      };
+  for (const limiterPerMin of limiters) {
+    for (let d = 1; d <= range.deviceMaxDenominator; d += 1) {
+      const usesGate = limiterPerMin !== 30;
+      const cost = deviceCostOfDenominator(d, usesGate);
+      if (!cost || cost.total > costLimit) continue;
+
+      const w = usesGate
+        ? perMinuteToWatt(fuel, limiterPerMin / d)
+        : branchWatt(fuel, d, beltPerMinute);
+      if (w <= 0) continue;
+      if (mode === "down" && w > watt + 1e-9) continue;
+      const delta = w - watt;
+      if (
+        !best ||
+        Math.abs(delta) < Math.abs(best.deltaWatt) - 1e-9 ||
+        (Math.abs(Math.abs(delta) - Math.abs(best.deltaWatt)) <= 1e-9 &&
+          (best.limiterPerMin !== 30
+            ? limiterPerMin === 30 || w > best.watt
+            : w > best.watt))
+      ) {
+        best = {
+          denominator: d,
+          limiterPerMin,
+          watt: w,
+          deviceCost: cost.total,
+          lossFraction: usesGate
+            ? 0
+            : branchLossFraction(fuel, d, beltPerMinute),
+          deltaWatt: delta,
+        };
+      }
     }
   }
   return best;
