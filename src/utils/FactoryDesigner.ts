@@ -1200,6 +1200,7 @@ export class FactoryDesigner {
         rated.remainderDenominator > 0 &&
         rated.remainderWatt > 0
       ) {
+        const usesGate = rated.remainderLimiterPerMin !== 30;
         this.poolBranches.push({
           denominator: rated.remainderDenominator,
           branchInterval: 2 * rated.remainderDenominator,
@@ -1207,6 +1208,13 @@ export class FactoryDesigner {
           power: poolFuel.power,
           fuel: poolFuel,
           phaseOffsetCells: 0,
+          ...(usesGate
+            ? {
+                requiresLimiter: true,
+                limiterSpeed: rated.remainderLimiterPerMin,
+                localDenominator: rated.remainderLocalDenominator ?? undefined,
+              }
+            : {}),
         });
       }
     }
@@ -1264,6 +1272,22 @@ export class FactoryDesigner {
       this.inputInterval === Infinity ||
       this.inputInterval <= 0 ||
       !Number.isFinite(this.inputInterval)
+    );
+  }
+
+  /**
+   * 某燃料的池余量是否允许使用物品准入口。
+   * 与系统分支同源：前端「排除物品准入口」开关 + 地区规则共同决定。
+   */
+  gateAllowedForPool(fuelId: string): boolean {
+    if (this.excludeItemGateLimiter) return false;
+    const region = this.factoryRegion ?? "free";
+    if (region === "free" || region === "wuling") return true;
+    // 谷地：武陵电池不允许上准入口
+    return !(
+      fuelId === "wulingLow" ||
+      fuelId === "wulingMid" ||
+      fuelId === "wulingHigh"
     );
   }
 
