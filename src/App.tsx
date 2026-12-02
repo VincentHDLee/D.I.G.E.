@@ -148,6 +148,25 @@ function AppContent({
   const [defaultSelection, setDefaultSelection] =
     useState<MatrixSelection | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  /**
+   * 各发电模式的结果快照：切回时直接还原，避免重跑 worker 并保留用户选中项。
+   * 只存内存，不落盘。
+   */
+  const modeSnapshotRef = useRef<
+    Map<
+      FeedMode,
+      {
+        solutions: SolutionResult[];
+        matrix: DecisionMatrixGrid | null;
+        defaultSelection: MatrixSelection | null;
+        selectedIndex: number;
+        lastDiagnosis: DiagnosisResult | null;
+        lastPoolAdjust: PoolAdjustSummary | null;
+      }
+    >
+  >(new Map());
+  /** 目标模式没有快照时才自动计算 */
+  const autoCalculatePendingRef = useRef(false);
   const selectedIndexRef = useRef(0);
   const autoPreferredRef = useRef(false);
   const paramsVersionRef = useRef(0);
@@ -181,23 +200,62 @@ function AppContent({
     return saved === "custom" || saved === "ratio" ? saved : "oscillate";
   });
   feedModeRef.current = feedMode;
-  const setFeedMode = useCallback((mode: FeedMode) => {
-    if (feedModeRef.current !== mode) {
-      // 上一模式的结果与当前页面无关，清掉避免误读
-      setSolutions([]);
-      setMatrix(null);
-      setSelectedIndex(0);
+  const setFeedMode = useCallback(
+    (mode: FeedMode) => {
+      if (feedModeRef.current === mode) return;
+      const previous = feedModeRef.current;
+
+      // 先把当前模式的结果存起来，切回来时直接还原
+      modeSnapshotRef.current.set(previous, {
+        solutions,
+        matrix,
+        defaultSelection,
+        selectedIndex,
+        lastDiagnosis,
+        lastPoolAdjust,
+      });
+
+      const cached = modeSnapshotRef.current.get(mode);
+      if (cached) {
+        setSolutions(cached.solutions);
+        setMatrix(cached.matrix);
+        setDefaultSelection(cached.defaultSelection);
+        setSelectedIndex(cached.selectedIndex);
+        setLastDiagnosis(cached.lastDiagnosis);
+        setLastPoolAdjust(cached.lastPoolAdjust);
+        setShowError(false);
+        autoCalculatePendingRef.current = false;
+      } else {
+        setSolutions([]);
+        setMatrix(null);
+        setDefaultSelection(null);
+        setSelectedIndex(0);
+        setLastDiagnosis(null);
+        setLastPoolAdjust(null);
+        setShowError(false);
+        // 没有快照：切过去后自动算一次
+        autoCalculatePendingRef.current = true;
+      }
       setParamsDirty(false);
       setShowDirtyOverlay(false);
-    }
-    feedModeRef.current = mode;
-    setFeedModeState(mode);
-    try {
-      window.localStorage.setItem(FEED_MODE_STORAGE_KEY, mode);
-    } catch {
-      // 隐私模式下写入失败不影响使用
-    }
-  }, []);
+
+      feedModeRef.current = mode;
+      setFeedModeState(mode);
+      try {
+        window.localStorage.setItem(FEED_MODE_STORAGE_KEY, mode);
+      } catch {
+        // 隐私模式下写入失败不影响使用
+      }
+    },
+    [
+      solutions,
+      matrix,
+      defaultSelection,
+      selectedIndex,
+      lastDiagnosis,
+      lastPoolAdjust,
+    ],
+  );
   const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
   const ratioSolution = useMemo(() => {
     if (feedMode !== "ratio") return null;
@@ -922,6 +980,13 @@ function AppContent({
     projectParamsForMode,
     runCalculation,
   ]);
+
+  // 切到没有缓存的模式后自动算一次，用户不必再点计算
+  useEffect(() => {
+    if (!autoCalculatePendingRef.current) return;
+    autoCalculatePendingRef.current = false;
+    handleCalculate();
+  }, [handleCalculate]);
 
   return (
     <div className="bg-endfield-black text-endfield-text-light font-sans h-screen flex flex-col overflow-hidden">
