@@ -80,18 +80,17 @@
 - 模块说明已按两段整理在[外置比较稿](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-comparison.md)，不与候选代码一起提交。
 - 已推送 fork/upstream-v1.12.2-web 并创建到 djkcyl/D.I.G.E. main 的 [PR #21](https://github.com/djkcyl/D.I.G.E./pull/21)。PR 为 open、非 draft；[quality](https://github.com/djkcyl/D.I.G.E./actions/runs/46645627252) 返回 completed/success。**未改写旧 upstream-pr、fork/main 或既有公开历史，未执行合并，也未创建上游标签。** 后续评审与是否接受由上游维护者决定，不把 mergeable=true 当作已获认可。
 
-## 比例投料 A 路径（实现任务书，待审批）
+## 比例投料 A 路径（已可试用）
 
-设计已完成，进入实现准备阶段：[比例投料 A 路径实现任务书](dev-history/2026-12-02_比例投料_A路径实现任务书.md)。
+侧栏新增「比例投料」分组（`src/components/layout/Sidebar/FeedRatioField.tsx`），**未启用时不影响任何现有流程**。
 
-- **只做 A（分投）**：`src/config/batterySupply.ts` 数据层 + `src/utils/feedRatio/` 五个纯函数模块（`rateLattice` / `ratioSearch` / `ripple` / `supply` / `fallback` / `trafficLight`）+ 结果契约 `FeedPlan`。
-- **关键结论**：一个池可承载任意速率，`poolSlots = 4` 只限制池个数（≈燃料数），因此 2–3 种燃料不受槽位限制；真正瓶颈是纹波与运力。
-- **跨区供给**：传输 25 值/分（1500/60 分钟），远小于远区矿量，故必须先查运力再查矿量；跨区本质只能小幅补差。
-- **红黄灯**：红灯文案统一为「所选电池非地区主产电池，请注意库存」；黄灯同位置仅换色。
-- 兜底共 13 项（F-01…F-13），另列 4 项不建议做法（N-01…N-04）。
-- **M1 已完成（9794da9）**：`src/config/batterySupply.ts`（矿耗/传输值/地区预算/地区常规燃料）+ `src/utils/feedRatio/rateLattice.ts`（精确分数速率格）+ 13 条单测，已注册 CI。全量回归 192/192、33 suites；两套 typecheck 与 Biome 通过。
-- 速率格实测规模：限速时 1 路 33 / 2 路 376 / 3 路 1762；禁止限速时 16 / 119 / 476。`4/3` 只在允许限速时存在——这直接决定 `8305 W / 1:1` 能否求解。
-- 后续：M2（`ratioSearch` + `ripple` + `supply`）、M3（`fallback` + `trafficLight` + i18n）、M4（界面）、M5（文档回写）。
+- 领域层：`src/utils/feedRatio/`（`rateLattice` / `ripple` / `supply` / `trafficLight` / `fallback` / `ratioSearch` / `types`），全部纯函数并有单测。
+- 数据层：`src/config/batterySupply.ts`（矿耗、传输值、地区矿预算、地区常规燃料）。
+- **地区与准入口双重校验**：`excludeItemGateLimiter` 为真一律禁用准入口；谷地地区禁止给武陵电池上准入口。任一否决即降级，并通过 `warnings` 回报（`gate-disabled-by-switch` / `gate-region-blocked`）。
+- **排序**：比例偏差作为容差门槛（默认 10%，预设 0/5/10/20），门槛内按浪费升序，纹波可接受（`derived`）优先于依赖相位（`needs-phase-check`）。
+- **未写入存档与分享**：面板状态全部留在组件内，不改协议、不影响旧存档。
+- 已验证（3001 开发容器）：四个新模块均可由 Vite 转译并 HMR 生效；生产构建通过；全量回归 224/224、40 suites。
+- 已知边界：结果列表只展示前 5 条；兜底建议中仅 F-04（放宽浪费窗）、F-05（比例容差）、F-12（开启跨区）可一键应用，其余仅作提示。
 
 ## 移动端布局对元素隐藏的韧性（待办）
 
