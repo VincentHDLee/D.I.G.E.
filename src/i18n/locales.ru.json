@@ -182,6 +182,7 @@
   "feedRatioNeedsGate": "Нужен шлюз предметов; текущая схема пулов не построит это",
   "feedRatioNoExpressible": "Нет плана, строящегося из пулов; выполнен обычный расчёт",
   "feedRatioOre": "Руда",
+  "feedRatioOreBudget": "Руда / местный лимит",
   "feedRatioPerMinute": "В минуту",
   "feedRatioPlanPicker": "Выбор плана",
   "feedRatioPrimaryFuel": "Основное топливо",

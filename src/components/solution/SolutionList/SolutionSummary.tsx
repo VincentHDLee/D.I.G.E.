@@ -9,6 +9,9 @@ export interface SolutionSummaryProps {
     ratioLabel: string;
     deviationPct: number;
     depletion: Array<{ fuelId: string; perMinute: number }>;
+    oreCostPerMin: number;
+    localOreBudget: number;
+    importOrePerMin: number;
   } | null;
   /** 燃料显示名解析 */
   fuelLabelOf?: (fuelId: string) => string;

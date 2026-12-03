@@ -15,6 +15,9 @@ export interface DecisionMatrixDashboardProps {
     ratioLabel: string;
     deviationPct: number;
     depletion: Array<{ fuelId: string; perMinute: number }>;
+    oreCostPerMin: number;
+    localOreBudget: number;
+    importOrePerMin: number;
   } | null;
   fuelLabelOf?: (fuelId: string) => string;
 }
@@ -175,6 +178,21 @@ export default function DecisionMatrixDashboard({
                 <span className="text-endfield-yellow">
                   {" "}
                   (±{ratioInfo.deviationPct.toFixed(1)}%)
+                </span>
+              ) : null}
+            </div>
+            <div>
+              <span className="text-endfield-text">
+                {t("feedRatioOreBudget")}:{" "}
+              </span>
+              <span className="text-endfield-text-light tabular-nums">
+                {ratioInfo.oreCostPerMin.toFixed(0)} /{" "}
+                {ratioInfo.localOreBudget.toFixed(0)}
+              </span>
+              {ratioInfo.importOrePerMin > 0.5 ? (
+                <span className="text-endfield-yellow">
+                  {" "}
+                  (+{ratioInfo.importOrePerMin.toFixed(0)})
                 </span>
               ) : null}
             </div>

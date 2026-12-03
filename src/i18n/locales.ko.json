@@ -182,6 +182,7 @@
   "feedRatioNeedsGate": "아이템 게이트가 필요해 현재 풀 구성으로는 구현할 수 없습니다",
   "feedRatioNoExpressible": "현재 풀로 구현 가능한 안이 없어 일반 계산으로 전환했습니다",
   "feedRatioOre": "광석",
+  "feedRatioOreBudget": "광석 / 현지 상한",
   "feedRatioPerMinute": "분당",
   "feedRatioPlanPicker": "안 전환",
   "feedRatioPrimaryFuel": "주 연료",

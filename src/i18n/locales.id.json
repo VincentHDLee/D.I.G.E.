@@ -182,6 +182,7 @@
   "feedRatioNeedsGate": "Memerlukan gerbang item; susunan kolam saat ini tidak dapat membangunnya",
   "feedRatioNoExpressible": "Tidak ada rencana yang bisa dibangun dengan kolam; beralih ke perhitungan biasa",
   "feedRatioOre": "Bijih",
+  "feedRatioOreBudget": "Bijih / batas lokal",
   "feedRatioPerMinute": "Per menit",
   "feedRatioPlanPicker": "Ganti rencana",
   "feedRatioPrimaryFuel": "Bahan bakar utama",

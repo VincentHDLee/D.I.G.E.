@@ -182,6 +182,7 @@
   "feedRatioNeedsGate": "アイテムゲートが必要で、現行のプール構成では構築できません",
   "feedRatioNoExpressible": "現行のプールで構築できる案がないため、通常計算に切り替えました",
   "feedRatioOre": "鉱石",
+  "feedRatioOreBudget": "鉱石 / 現地上限",
   "feedRatioPerMinute": "毎分",
   "feedRatioPlanPicker": "案の切替",
   "feedRatioPrimaryFuel": "主燃料",

@@ -270,6 +270,9 @@ export default function SolutionList({
         fuelId: r.fuelId,
         perMinute: r.ratePerMin,
       })),
+      oreCostPerMin: plan.oreCostPerMin,
+      localOreBudget: plan.localOreUsedPerMin + plan.importOrePerMin,
+      importOrePerMin: plan.importOrePerMin,
     };
   })();
 
