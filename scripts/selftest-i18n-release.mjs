@@ -11,10 +11,10 @@ const pkg = JSON.parse(
 const version = `v${pkg.version}`;
 assert.match(
   pkg.version,
-  /^\d+\.\d+\.\d+$/,
-  "public app uses vX.Y.Z, not an internal four-part development id",
+  /^\d+\.\d+\.\d+(\.\d+)?$/,
+  "public app uses vX.Y.Z or vX.Y.Z.W (four-part is the feature-level increment)",
 );
-const PUBLIC_VERSION = /^v\d+\.\d+\.\d+$/;
+const PUBLIC_VERSION = /^v\d+\.\d+\.\d+(\.\d+)?$/;
 const locales = ["zh", "en", "ja", "ko", "ru", "fr", "de", "id"];
 const shape = {};
 

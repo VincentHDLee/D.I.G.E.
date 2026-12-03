@@ -79,9 +79,21 @@
   "changelog": {
     "sections": [
       {
+        "version": "v1.12.2.1",
+        "title": "v1.12.2.1 What's new",
+        "defaultOpen": true,
+        "items": [
+          "Header now offers three power modes and remembers your last choice",
+          "New Ratio supply: pick several batteries and set integer ratios",
+          "Ratio plans support a tolerance setting and mark whether they can be reproduced exactly",
+          "Plan summary now shows the ratio, per-minute consumption and the ore cap",
+          "Each mode keeps its own results and invalidates them when parameters change"
+        ]
+      },
+      {
         "version": "v1.12.2",
         "title": "v1.12.2 What's new",
-        "defaultOpen": true,
+        "defaultOpen": false,
         "items": [
           "Improved draft-pool preservation, clearer failure diagnostics, and more reliable ends of multi-day charts."
         ]
