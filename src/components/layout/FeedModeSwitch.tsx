@@ -50,7 +50,28 @@ export default function FeedModeSwitch({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [open]);
 
+  // 只在真正支持 hover 的设备上启用悬浮提示：
+  // 安卓浏览器会把触摸模拟成 mouseenter，导致提示被"点开"且不消失。
+  const [hoverCapable] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches,
+  );
+
   const current = MODES.find((item) => item.value === mode) ?? MODES[0];
+
+  useEffect(() => {
+    if (!hintMode) return;
+    const dismiss = () => setHintMode(null);
+    // capture 阶段监听，保证先于按钮自身的点击处理；点击别处也能收起
+    window.addEventListener("pointerdown", dismiss, true);
+    window.addEventListener("scroll", dismiss, true);
+    return () => {
+      window.removeEventListener("pointerdown", dismiss, true);
+      window.removeEventListener("scroll", dismiss, true);
+    };
+  }, [hintMode]);
 
   const startLongPress = (value: FeedMode) => {
     if (longPressRef.current) clearTimeout(longPressRef.current);
@@ -81,9 +102,14 @@ export default function FeedModeSwitch({
               aria-selected={active}
               onClick={() => onChange(item.value)}
               title={t(item.descKey)}
-              onMouseEnter={() => setHintMode(item.value)}
-              onMouseLeave={() =>
-                setHintMode((prev) => (prev === item.value ? null : prev))
+              onMouseEnter={
+                hoverCapable ? () => setHintMode(item.value) : undefined
+              }
+              onMouseLeave={
+                hoverCapable
+                  ? () =>
+                      setHintMode((prev) => (prev === item.value ? null : prev))
+                  : undefined
               }
               className={`h-10 px-3 text-sm border transition-colors whitespace-nowrap flex items-center ${
                 active
@@ -147,7 +173,7 @@ export default function FeedModeSwitch({
       {hintMode ? (
         <div
           role="tooltip"
-          className="absolute left-0 top-full mt-1 z-50 max-w-[260px] px-2.5 py-1.5 text-[11px] leading-4 bg-endfield-gray border border-endfield-yellow/60 text-endfield-text-light shadow-xl"
+          className="pointer-events-none absolute left-0 top-full mt-1 z-50 max-w-[260px] px-2.5 py-1.5 text-[11px] leading-4 bg-endfield-gray border border-endfield-yellow/60 text-endfield-text-light shadow-xl"
         >
           {t(
             (MODES.find((item) => item.value === hintMode) ?? MODES[0]).descKey,
