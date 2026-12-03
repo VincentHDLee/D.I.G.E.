@@ -407,8 +407,11 @@ export default function OscillationPoolField({
                   >
                     {t("oscPoolPerMinLimit")}
                   </label>
-                  <span className="inline-flex shrink-0 items-center gap-2 text-xs text-endfield-text-light">
-                    <span>{t("oscPoolLockFeed")}</span>
+                  <span
+                    className="inline-flex shrink-0 items-center gap-2 text-xs text-endfield-text-light"
+                    title={t("oscPoolLockFeedHint")}
+                  >
+                    <span className="cursor-help">{t("oscPoolLockFeed")}</span>
                     <Toggle
                       checked={active.lockFeedRate === true}
                       disabled={!enabled || !(Number(active.maxPerMin) > 0)}
