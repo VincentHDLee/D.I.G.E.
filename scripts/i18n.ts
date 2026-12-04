@@ -519,7 +519,23 @@ Changelog Commands
 
   pnpm run i18n changelog append <version> --zh "..." --en "..." --ja "..." --ko "..." --ru "..." --fr "..." --de "..." --id "..."
     Append one changelog item to an existing section in src/i18n/announcement/locales.*.json
+
+  pnpm run i18n changelog rename <from> <to> --zh "..." --en "..." --ja "..." --ko "..." --ru "..." --fr "..." --de "..." --id "..."
+    Rename a section across locales and replace its localized full titles.
+    The historical items and defaultOpen state are retained. Public version tags use vX.Y.Z.
 `);
+}
+
+/** Public app/announcement tags are three-part, unlike internal development records. */
+function normalizePublicChangelogVersion(version: string | undefined): string {
+  const normalized = isNonEmptyString(version) ? version.trim() : "";
+  if (!/^v\d+\.\d+\.\d+$/.test(normalized)) {
+    console.error(
+      `Error: public version "${normalized}" must use vX.Y.Z (three parts). Keep internal four-part development identifiers out of the app and public announcements.`,
+    );
+    process.exit(1);
+  }
+  return normalized;
 }
 
 async function appendChangelogItem(
@@ -534,6 +550,7 @@ async function appendChangelogItem(
     process.exit(1);
   }
 
+  version = normalizePublicChangelogVersion(version);
   const translations = parseLocaleFlagArgs(args);
   const missingLocales = getMissingLocales(translations);
   if (missingLocales.length > 0) {
@@ -629,7 +646,7 @@ async function createChangelogSection(
     process.exit(1);
   }
 
-  const normalizedVersion = version.trim();
+  const normalizedVersion = normalizePublicChangelogVersion(version);
   const titles = parseLocaleFlagArgs(args);
   const missing = getMissingLocales(titles);
   if (missing.length > 0) {
@@ -683,6 +700,78 @@ async function createChangelogSection(
   );
 }
 
+/** Rename only the public version/title, retaining all historical content. */
+async function renameChangelogSection(
+  from: string | undefined,
+  to: string | undefined,
+  args: string[],
+): Promise<void> {
+  if (!isNonEmptyString(from)) {
+    console.error("Error: the existing changelog version is required.");
+    printChangelogUsage();
+    process.exit(1);
+  }
+  const normalizedFrom = from.trim();
+  const normalizedTo = normalizePublicChangelogVersion(to);
+  const titles = parseLocaleFlagArgs(args);
+  const missing = getMissingLocales(titles);
+  if (missing.length > 0) {
+    console.error(
+      `Error: missing translations for locales: ${missing.map((locale) => `--${locale}`).join(" ")}`,
+    );
+    process.exit(1);
+  }
+  for (const locale of ALL_LOCALES) {
+    if (!titles[locale].includes(normalizedTo)) {
+      console.error(
+        `Error: title for locale "${locale}" must contain target version "${normalizedTo}".`,
+      );
+      process.exit(1);
+    }
+  }
+
+  const files: Record<string, AnnouncementLocaleFile> = {};
+  for (const locale of ALL_LOCALES) {
+    const data = await readAnnouncementLocaleFile(locale);
+    const sections = data.changelog?.sections;
+    if (!Array.isArray(sections)) {
+      console.error(
+        `Error: changelog.sections is missing or invalid in locale "${locale}".`,
+      );
+      process.exit(1);
+    }
+    if (!sections.some((section) => section?.version === normalizedFrom)) {
+      console.error(
+        `Error: version "${normalizedFrom}" was not found in locale "${locale}".`,
+      );
+      process.exit(1);
+    }
+    if (
+      normalizedFrom !== normalizedTo &&
+      sections.some((section) => section?.version === normalizedTo)
+    ) {
+      console.error(
+        `Error: target version "${normalizedTo}" already exists in locale "${locale}". Refusing to merge or duplicate history.`,
+      );
+      process.exit(1);
+    }
+    files[locale] = data;
+  }
+
+  for (const locale of ALL_LOCALES) {
+    const file = files[locale];
+    const section = file.changelog?.sections?.find(
+      (item) => item?.version === normalizedFrom,
+    );
+    if (!section)
+      throw new Error("Invariant: source section was not validated");
+    section.version = normalizedTo;
+    section.title = titles[locale].trim();
+    await writeAnnouncementLocaleFile(locale, file);
+    console.log(`  RENAME [${locale}] ${normalizedFrom} -> ${section.title}`);
+  }
+}
+
 async function runChangelogCommand(args: string[]): Promise<void> {
   if (args.includes("--help") || args.includes("-h")) {
     printChangelogUsage();
@@ -699,6 +788,11 @@ async function runChangelogCommand(args: string[]): Promise<void> {
     const version = rest[0];
     const translationArgs = rest.slice(1);
     await createChangelogSection(version, translationArgs);
+    return;
+  }
+
+  if (command === "rename") {
+    await renameChangelogSection(rest[0], rest[1], rest.slice(2));
     return;
   }
 

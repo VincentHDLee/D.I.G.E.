@@ -87,8 +87,8 @@
         ]
       },
       {
-        "version": "v1.12.1.0",
-        "title": "Nouveautés v1.12.1.0",
+        "version": "v1.12.1",
+        "title": "Nouveautés v1.12.1",
         "defaultOpen": false,
         "items": [
           "Sur mobile, le tableau de décision et les profils restent fixés en haut, avec puissance et batterie sur une deuxième ligne dédiée.",
