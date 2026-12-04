@@ -1,7 +1,8 @@
 # v1.12.0 维护交接
 
 应用规范版本：v1.12.0（社区维护分支；游戏 1.7 口径）
-本轮开发文档：v1.12.0.1｜日期：2026-11-27｜[版本规则](dev-history/VERSIONING.md)（不自动改包版本）
+本轮开发文档：v1.12.0.2｜更新日期：2026-11-28｜[版本规则](dev-history/VERSIONING.md)（不自动改包版本）
+当前阶段：v1.12.0.2 **已验收（本地）**。六项代码与真机返修均完成，用户确认手机小窗全部达标、HUD 第二行排版观感可接受；后续待办以第九节为准。代码基线 `f423084`。上一轮 v1.12.0.1 已验收并推送，过程见[任务文档](dev-history/2026-11-27_CI修复与池调整语义固化方案.md)。
 
 本文给后续维护者：产品与代码现状、关键接口、设计取舍与已知坑。
 
@@ -13,6 +14,7 @@
 | 本项目 | `https://github.com/VincentHDLee/D.I.G.E.` |
 | `package.json` | `dige@1.12.0` |
 | 演示站 | Cloudflare Pages 静态部署，构建命令 `pnpm build`，产物 `dist` |
+| Docker 开发环境 | 宿主 `3001` → 容器 `5173`；本开发机真机入口 `http://192.168.1.100:3001`；本机 `pnpm dev` 仍为 3000。提交 `89724b2` |
 
 分支：
 
@@ -72,7 +74,7 @@ Sidebar 精简参数
     → { solutions, matrix, defaultSelection }
   → SolutionList
        PC: 左 3×3 + 右 Dashboard；滚过 sentinel 后 38px StickyHud + Popover
-       Mobile: 顶栏 StickyHud；点开居中 Modal
+       Mobile: 常驻 sticky HUD（67d44b6）+ 可拖动无遮罩非模态决策盘（200084f；清晰化 46e3399）
 ```
 
 ## 五、关键接口
@@ -83,13 +85,17 @@ Sidebar 精简参数
 
 - 电量底线固定 `MIN_BATTERY_CUTOFF(5)`，内部枚举 4 路。`maxWaste` 默认 = 1200，只接受有限且 >1200 的显式外部值；不是继续忽略更大的冗余上限参数。
 - `solveCandidates()`：先 `autoPlanBasePools=true` 再 `false`，合并签名去重；`solve()` 再建盘，不自行跑 worker 的预检调整链。
-- `solveWithPoolAdjustChain`：仅预检剔光时按固定 `[2000,3000]` → 降投料 → 升投料重试；首个有解即停。输入投料和计划档位统一 ≤1.5/分，计划至多 17 步（另加 initial）。详见[专章](pool-adjust-chain.md)。
+- `solveWithPoolAdjustChain`：仅预检剔光时按固定 `[2000,3000]` → 降投料 → 升投料重试；首个有解即停。投料不再截到 1.5/分，在当前满速带附近有限调整，计划至多 17 步（另加 initial）。详见[专章](pool-adjust-chain.md)。
 - `_getDirectBaseConfigs`：覆盖硬顶（covering hard-top）即使浪费 > 1200 也发出，供右上角纯常驻格。
 - `calculateBasePower()`：核心 200W + 手动常驻行 + 自动补齐（`floor(剩余/主燃料功率)`）。
 
 ### 分桶
 
 `src/utils/decisionMatrix.ts`：浪费 5W 容差 → 分流器数 → 分支数 → 副燃料震荡速率 → 方差；右上 (0,2) 纯常驻特权格；右下 (2,2) 永不填。
+
+### 无解诊断
+
+`src/utils/failureDiagnose.ts`：`diagnoseNoSolution(params, t, precheck, adjustmentError?)` 仍返回原来的 `primaryHint / secondaryHints`，另加可选 `inferredCause`，只根据参数与预检报告推断用户可能做过的操作（零头投料、池供电超过目标、关闭自动常驻、燃料与分支上限、电量不足、综合约束）。`ErrorState` 先显示推断，再显示原主提示；`poolAdjust.error` 另行展示为可选中复制的等宽原文。本字段不改变 fail-open 或 `unsimulated` 删除逻辑，`requiredWaste=0` 的第 7 项仍待议。
 
 ### 分享码
 
@@ -111,7 +117,7 @@ Sidebar 精简参数
 ## 六、测试与检查
 
 ```bash
-pnpm run i18n translate                             # 8 语言同步（314 keys）
+pnpm run i18n translate                             # 8 语言同步（327 keys）
 pnpm run typecheck                                  # 两套 tsconfig 均 0 错
 pnpm run lint                                       # Biome 0 错
 pnpm exec tsx scripts/selftest-matrix-7665.mjs      # 7665W 九宫格回归
@@ -141,7 +147,7 @@ pnpm build                                          # 产物 dist/
 | `selftest-solve-timeout.mjs` | worker 超时、取消与 App 接线 |
 | `selftest-pool-adjust-chain.mjs` | 固定冗余档、升降档、真实窗口与投料边界 |
 
-`src/utils/` 的 `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 五个 `.test.ts` 也已用 `tsx --test` 接入 CI。
+`src/components/ui/useDraggablePanel.test.ts` 与 `src/utils/` 的 `failureDiagnose` / `poolFeedSplit` / `poolAdjustChain` / `poolChartSegments` / `poolPulseRegression` / `poolOverSupplyRegression` 共七个 `.test.ts` 也已用 `tsx --test` 接入 CI。当前总断言数为 67（2026-11-28，随用例扩展以 CI 实际输出为准）。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -159,14 +165,26 @@ pnpm build                                          # 产物 dist/
 8. Biome：仓库历史代码是双引号 + 80 列，配置已按此对齐；不要单方面改成单引号，否则全仓 diff 爆炸。
 9. 新脚本要接 CI、开发文档要记日期与四位版本；待议文件不是开工批准。详见[版本规则](dev-history/VERSIONING.md)和[边界待议](dev-history/2026-11-27_池预检调整链边界_待议.md)。
 
-## 九、待办
+## 九、需求排序与后续计划
 
-当前轮次 v1.12.0.1 已收口，过程见[任务文档](dev-history/2026-11-27_CI修复与池调整语义固化方案.md)；更早的二开记录见[合订日志](dev-history/2026-11-26_二开早期开发日志合订.md)。
+以下是 2026-11-27 定下的需求顺序，以及 2026-11-28 用户逐条答复后的处理。排序保留原编号，便于换话题后追溯；「另出方案 / 待议」均不是编码授权。当前 v1.12.0.2 任务书见[修复小包方案](dev-history/2026-11-28_v1.12.0.2修复小包方案.md)，更早记录见[合订日志](dev-history/2026-11-26_二开早期开发日志合订.md)。
 
-1. **图表黄色池曲线**：仍缺与游戏内波形的人工对照；程序自测不能冒称完整游戏验收；
-2. 移动端决策盘悬浮化、决策盘「重置位置」入口（低优先级）；
-3. 多池联合调参、严格超时与错误诊断边缘见[待议清单](dev-history/2026-11-27_池预检调整链边界_待议.md)，开工前先审批。
-4. **周期图表拨档开关**：默认左档「周期显示」按 0.5 + 1 + 0.5 显示 2 个周期；右档「时间显示」对齐游戏本体 10min / 30min / 2h / 12h / 1day / 7days。见[待议](dev-history/2026-11-27_周期图表拨档开关_待议.md)，开工前先审批。
+| 原顺序 | 需求 | 难度 / 体验收益 | 当前处理与决策追溯 |
+| --- | --- | --- | --- |
+| 1 | 错误页显示 `summary.error` | 低 / 中高 | **已完成本地验收 `d931a75`**：先推断用户可能做过什么，再显示主提示；trace 下附可复制的 `poolAdjust.error`，8 组诊断测试入 CI。方案第一节 |
+| 2 | 原设想：投料限到 1.5/分或提示截断 | 低 / 中 | **已完成本地验收 `8ef5072`**：不加输入上限；多条满速常驻 + 零头震荡 + UI 拆分与设备预算提示；调整链不拆已有常驻带。方案第二节 |
+| 3 | 超时提示修正 | 低至中 / 中 | **本轮不做**：玩家瓦数需求集中在四号谷地 4–6k、武陵 5–9k，分布集中，很快有解，超时基本不出现 |
+| 4 | 周期图表拨档开关 | 中 / 高 | **下一功能轮预计 v1.12.1.0**：主拨档「周期显示 / 时间显示」，仅时间档显示时间窗口小拉条；仍待细化[待议文档](dev-history/2026-11-27_周期图表拨档开关_待议.md)中的 4 个问题 |
+| 5 | 决策盘「重置位置」入口 | 低 / 低 | **真机通过**：黄按钮右、白字左的绿色「决策盘居中」和移动端图标工作正常。提交 `f1dfea4` |
+| 6 | 移动端决策盘悬浮化 | 中 / 低至中 | **小窗真机验收通过**：HUD 置顶 `67d44b6`；拖动、窗外滑动与空白不关闭 `200084f`；取消毛玻璃 `46e3399`，用户确认全部小窗预期已达到。HUD 状态第二行修补 `1ddfd1e` 也已通过观感确认 |
+| 7 | `unsimulated` 导致 `requiredWaste=0` 却报「富余不足」 | 中 / 中 | **仍待用户选择 A / B / C**：白话解释与选项见方案第五节，未获得选择前不动 |
+| 8 | 多池预检的保守近似（可能误删相位错开的可行解） | 高 / 中 | **暂缓立项**：需游戏内或独立仿真的相位对照，不能用相同口径自测互相证明。见[边界待议](dev-history/2026-11-27_池预检调整链边界_待议.md) |
+| 9 | 多池联合调参 | 高 / 中 | **方向已确认，另出方案**：首个有效解后，继续按取货数与冗余电量扩展出解、调整表头排序，后台继续直到求解结束再正常显示；须先卡住求解开销 |
+| 10 | 上游 #2 编码器 + 分流链 | 很高 / 低 | **搁置**：上游已关闭，存在降级计算风险；保持记录在案、暂不实现 |
+| 11（补充核验） | 高级时序参数与分支相位差是否实际使用 | 只读调查 | **已完成**：相位差在用且一直生效；完整链路与两个附带边界见方案第六节 |
+| — | 图表黄色池曲线和游戏对照 | 无需开发 | 仍缺人工游戏截图对照，可与第 4 项验收一起做；程序自测不能冒称完整游戏验收 |
+
+当前实施顺序：**5 → 12 → 6 → 13 → 2 → 1**，按开发难度与意见清晰度排序（编号 12、13 为手机实测新增项）；第 7 项另行拍板，第 4 项在修复轮后单独开功能方案。上游 issue #13、#14、#16 已由自定义池覆盖，#2 已关闭，见第十二节。
 
 ## 十、相关文档
 
@@ -187,6 +205,7 @@ pnpm build                                          # 产物 dist/
 - 结果后处理：把池功率加回 `avgPower`/`powerLog`；纯常驻 + 池方案会按各池周期 LCM（封顶 600s）合成 `powerLog`/`batteryLog`，`poolPowerLog` 与 `powerLog` 同长同索引，图表按同一套重采样绘制。
 - 燃料 BOM 计入池消耗（`poolBandCount` / `poolOscRatePerMin`），「每天节省」按满带满载 + 余量震荡折算，池只贡献消耗不吞掉节省。
 - 分享码尾部可选组：`_hasPools` + 4×(燃料 5 / 投料量 10 / 设备 7 / 启用 2)，以及 `_hasBase` + 4×(燃料 5 / 台数 4)。
+- **多位投料（v1.12.0.2，`8ef5072`）**：不再截到一台满速，每满 1.5/分（源矿 7.5）就是一条常驻；零头照常震荡。`solution.poolFeedSplit[]` 统一记录拆分与设备占用，UI 有拆分 / 超预算提示。调整链保留当前常驻带，原本全零头时才允许降到 0，计划仍最多 17 步（另加 initial）。投料超过目标功率是新的正常诊断场景，旧“8/分固定若干解”不得当基准。
 
 ## 十二、上游 issue 处理情况
 
@@ -199,3 +218,15 @@ pnpm build                                          # 产物 dist/
 | [#14](https://github.com/djkcyl/D.I.G.E./issues/14) 常驻燃料上限 | 想把基础供电限制成指定的燃料与台数 | **已由「自定义常驻热能池」实现**：每行独立指定燃料与台数，例如「基础只放 1× 高容谷地」直接照排即可 |
 | [#2](https://github.com/djkcyl/D.I.G.E./issues/2) 回灌分流 / 能量泄漏 | 用 loopback 实现任意 1/x 精度 | **暂不实现**：调研与取舍记录在 [`docs/upstream-issue-2-loopback.md`](upstream-issue-2-loopback.md) |
 | [#9](https://github.com/djkcyl/D.I.G.E./issues/9) 赞助渠道 | 想赞助项目 | 不属于代码范畴，未处理 |
+
+## 十三、当前轮次与跨话题交接快照（2026-11-28）
+
+1. **接手入口**：当前分支 `main`，代码基线 `f423084`；主任务书为 [v1.12.0.2 修复小包方案](dev-history/2026-11-28_v1.12.0.2修复小包方案.md)。步骤、验收和完整需求顺序分别在任务书第九节和本文第九节。接手时仍须重新查询 `git status`，不能把这个日期快照当成实时工作区状态。
+2. **第 5 项已提交且真机通过**：`SolutionList.tsx` 的绿色「决策盘居中」按钮与移动端居中图标已被用户实际操作确认正常。提交 `f1dfea4`，8 个 locale JSON 使用 `hudRecenterPicker`，i18n / Biome / typecheck / build 通过。
+3. **第 6 项已提交、环境已验证**：运行中容器已是 `0.0.0.0:3001 → 5173`，无需重复重建。`vite.config.ts` 原先把 HMR 写死 `localhost:3000`，手机会连自己；已改为沿用页面 hostname + `clientPort=3001`。HTTP 200、实际客户端参数和 WebSocket 均已验证，提交 `89724b2`。上游同步默认排除该提交（含根目录 README 变化），不能照旧无条件带入。
+4. **第 12 项已完成并真机通过**：`67d44b6` 解决移动 HUD 不跟随置顶。三按钮挤压状态数字的问题由 `1ddfd1e` 使用移动端 `flex-wrap` + 状态 `order-last w-full` 改为同栏第二行完整展示，桌面保持 38px 单行；lint / typecheck / 67 条单测 / build 通过，用户确认观感可接受。
+5. **第 13 项已通过全部小窗预期**：`200084f` 的共用拖动、sticky HUD、周围页面滚动 / 折叠收放、空白不关闭与居中均经用户真机认可。原毛玻璃遮罩已按反馈整层删除，面板改回实体底色，提交 `46e3399`；源码不再含遮罩、body overflow 锁或 `aria-modal`，lint / typecheck、全部 67 条单测及构建通过。用户随后明确确认“手机上对小窗的预期都达到了”。HUD 状态文字第二行另记第 4 条，不影响本项结论。
+6. **长期约定**：i18n 同义 key 取信息更完整、更易懂的名称，本次保留 `hudRecenterPicker`；每完成一个模块就同步本文与相关现行专章。规范已写入[项目 CLAUDE.md](../CLAUDE.md)和[开发流程](dev-workflow.md)，后续模型不得依赖聊天记忆判脏或判验收。
+7. **第 2 项已完成本地验收**：提交 `8ef5072`，支持多条满速常驻 + 零头震荡，调整链只在当前满速带附近有限尝试，方案统一挂 `poolFeedSplit`。59 条单测、12 个 CI 自测、i18n 318 keys、全仓 lint、typecheck、build 全过。多组真人输入已确认拆分提示正常；高投料超过目标功率时按实际供给诊断，不沿用旧截断后解数。后续 9 个诊断 key 加入后总语言键数为 327。
+8. **第 1 项已完成本地验收**：提交 `d931a75`。`DiagnosisResult.inferredCause` 由已有参数 / 预检推断，用户先看可能原因再看主提示，随后可复制 `poolAdjust.error` 原文。8 个原文 / 标题 key 已补齐 8 语言（总 327 keys）；`failureDiagnose.test.ts` 8 组入 CI，全部 67 条单测通过。第 7 项保持未拍板，`requiredWaste=0` 不冒认零头原因。
+9. **本轮已验收（本地）**：六项代码已按「5 → 12 → 6 → 13 → 2 → 1」全提交。`46e3399` 去掉毛玻璃后，用户确认手机小窗全部预期实现；`1ddfd1e` 将状态文字改到第二行后，用户又确认观感可接受。自动测试 / lint / typecheck / 67 条单测 / build 全过。上游发布尚未做，仍只 commit、未 push、未动 PR。后续明确待办为第 4 项图表拨档（另开功能方案及 4 待决问题）、第 7 项选择 A/B/C、第 8 项多池相位实测、第 9 项联合调参细化；图表黄色池曲线还缺游戏内人工对照。第 3 项不做，第 10 项搁置，不是欠开发项。
