@@ -209,7 +209,10 @@ base = max(1200, params.maxWaste)
 - `factoryDesigner.worker.ts` 保持可选 `progressive=true` 的 `first_result / update_result / search_complete`；普通调用仍返回单次 `result`。App 已显式开启渐进请求，并在接收层 `progressiveRunClient.ts` 维护单轮消息状态、预算、同批引用和完成/取消的错误边界：首解即发可见，完成才结清，取消或错误不破坏现有有效结果。
 - App 以每个新 worker 作为一轮身份，途中所有事件先校验 worker 身份；实时 `selectedIndexRef` 保留用户格坐标。输入版本变更后，旧结果不能把新输入的 dirty 状态清除。后台扩展中首解即收起遮罩，但 `runWithSolveTimeout` 直到完整结束才 resolve，默认 10 秒超时与新一代 cancel/terminate 语义保持。
 - 初次调整链和渐进批次分别把实际采用的 `effectiveParams` 附给最终保留的方案，后续池图、蓝图、分享沿用该参数，不用旧输入冒充调整后的方案。`wasteRelax` 不改变池投料原值。
+- **比例供能走独立的一次性消息**（2026-12-04）：`{ type: "ratio", params, request }` → `ratio_result`，由 `src/utils/feedRatio/ratioPipeline.ts` 的 `solveRatioPipeline()` 执行「搜索 → 真投影验证前 8 条 → 放宽窗回退」。它不进渐进式判别联合（响应类型是独立的 `RatioWorkerResponse`），也不参与 `cancelRequested`；App 侧以请求 nonce 配对结果、换请求即 `terminate` 旧 Worker，旧结果一律丢弃。搜索与验证的代码因此只存在于 worker 产物中，主包不再包含。
+- 该管线的判据仍是求解器本身（`verifyPlans` 真投影 `solveCandidates → filterByPoolBattery`），不得换成公式近似或代理指标——历史上「绿色可精确复现、点开无解」全部源于这一点。
 - 余量预算先扣满速带，`remaining > 0` 才搜索零头支路，并复核 `bands.cost + remainder.cost <= deviceLimit`。没有采用尚未获得游戏证据的跨分支总设备 48 扣减；复产回归包含 5965W 池蓄电数据及原来的 7665W 矩阵、1274 候选和 8 个格位解。
+- **分母枚举只走 `2^a·3^b` 表**（2026-12-04，`oscBudget.denominatorsUpTo`）：设备上限 48 对应分母上限 32768，其中合法分母只有 84 个；`matchDenominator` 与 `singleBranchRange` 不再按整数逐个筛。`singleBranchRange` 另按「燃料 + 设备参数」备忘，`boundedMemo.ts` 只用于纯函数且调用方不得修改返回值。
 
 ---
 
@@ -312,9 +315,9 @@ pnpm build
 pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存资源断言
 ```
 
-原有 12 个 `scripts/selftest-*.mjs`，加上发布小节工具与重复保护的 `selftest-i18n-release.mjs` 后，当前 CI 共执行 13 个脚本，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **21 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 21 文件测试。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
+原有 12 个 `scripts/selftest-*.mjs`，加上发布小节工具与重复保护的 `selftest-i18n-release.mjs` 后，当前 CI 共执行 13 个脚本，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **23 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 23 文件测试。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
 
-较早的功能实现阶段实测 **178/178（29 suites）、0 fail、0 skip/todo**；21 个 TS 文件包含新增草稿保真、旧辅助预算和无活动池截止边界，另有既有诊断分发用例扩展。实际日志：[21文件与lint](../../.tmp-recovery/upstream-review/v1.12.1.6-lint-and-all-typescript.log)、[脚本与构建产物](../../.tmp-recovery/upstream-review/v1.12.1.6-scripts-and-build.log)。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
+较早的功能实现阶段实测 **178/178（29 suites）、0 fail、0 skip/todo**；23 个 TS 文件包含新增草稿保真、旧辅助预算和无活动池截止边界，另有既有诊断分发用例扩展。实际日志：[21文件与lint](../../.tmp-recovery/upstream-review/v1.12.1.6-lint-and-all-typescript.log)、[脚本与构建产物](../../.tmp-recovery/upstream-review/v1.12.1.6-scripts-and-build.log)。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
 
 当前加入七天末端回归后的总回归结果为 **21 files、179/179、29 suites、0 fail、0 skip/todo**，Node `24.21.0` 下的 `453 modules` 生产构建记录见[完整自动检查日志](../../.tmp-recovery/upstream-review/v1.12.1.6-seven-day-endpoint-full-validation.log)。图表窗口回归 **8/8**，既保留原周期拼接，也覆盖末端脉冲反例；浏览器中实际 Chart.js 的末端与本桶均值一致，差值为0。该合计不包含此前被取消或已停止的执行。
 

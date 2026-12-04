@@ -15,6 +15,7 @@
  */
 
 import { GAME_CONFIG } from "../config/game";
+import { createBoundedMemo } from "./boundedMemo";
 import type { Fuel } from "./constants";
 import { splitPoolFeedForFuel } from "./poolFeedSplit";
 
@@ -52,6 +53,35 @@ export function storagePortsFor(split3: number): number {
   return split3 > 0
     ? GAME_CONFIG.device.storagePortsWithThree
     : GAME_CONFIG.device.storagePortsBinaryOnly;
+}
+
+/**
+ * 合法分母表：不超过 maxD 的全部 2^a·3^b，升序。
+ *
+ * 为什么单独列出来：设备上限 48 对应 `deviceMaxDenominator = 32768`，
+ * 而 32768 以内只有 84 个合法分母。原来按 1..32768 逐个筛，
+ * 等于为了 84 个结果跑了 32768 次判断——比例搜索一次要跑几百上千遍这个循环，
+ * 这就是 96% 耗时所在（见 2026-12-04 卡顿归因梳理）。表很小，按上限备忘即可。
+ */
+const latticeMemo = createBoundedMemo<number, readonly number[]>(64);
+
+export function denominatorsUpTo(maxD: number): readonly number[] {
+  const limit = Math.floor(maxD);
+  if (!(limit >= 1)) return [];
+  const remembered = latticeMemo.get(limit);
+  if (remembered) return remembered;
+  const out: number[] = [];
+  for (let a = 0; a < 64; a += 1) {
+    const p2 = 2 ** a;
+    if (p2 > limit) break;
+    for (let b = 0; b < 64; b += 1) {
+      const d = p2 * 3 ** b;
+      if (d > limit) break;
+      out.push(d);
+    }
+  }
+  out.sort((left, right) => left - right);
+  return latticeMemo.set(limit, out);
 }
 
 /** 整方案默认可用的震荡系统设备容量 */
@@ -227,6 +257,9 @@ export interface SingleBranchRange {
   deviceLimit: number;
 }
 
+/** 单支区间备忘：键是「燃料 + 设备参数」，值是只读结果（同一次搜索里这些参数不变） */
+const singleBranchRangeMemo = createBoundedMemo<string, SingleBranchRange>(512);
+
 /**
  * 单支震荡区间（口径 B）：
  * - 上限 = 燃料额定功率（母带速率 ≥ 满速耗料）；
@@ -243,7 +276,21 @@ export function singleBranchRange(
   const deviceLimit = normalizeDeviceLimit(options.deviceLimit);
   const lossTolerance = options.lossTolerance ?? DEFAULT_LOSS_TOLERANCE;
   const beltPerMinute = options.beltPerMinute ?? BELT_ITEMS_PER_MINUTE;
+  const memoKey = `${fuel.id}|${fuel.power}|${fuel.burnTime}|${deviceLimit}|${lossTolerance}|${beltPerMinute}`;
+  const remembered = singleBranchRangeMemo.get(memoKey);
+  if (remembered) return remembered;
+  return singleBranchRangeMemo.set(
+    memoKey,
+    computeSingleBranchRange(fuel, deviceLimit, lossTolerance, beltPerMinute),
+  );
+}
 
+function computeSingleBranchRange(
+  fuel: Fuel,
+  deviceLimit: number,
+  lossTolerance: number,
+  beltPerMinute: number,
+): SingleBranchRange {
   const deviceMaxD = maxDenominatorForDeviceLimit(deviceLimit);
   const lossMaxD = maxDenominatorForLossTolerance(lossTolerance);
 
@@ -258,7 +305,9 @@ export function singleBranchRange(
   const hardMax = Math.min(deviceMaxD, Math.floor(lossMaxD));
   let bestD = 0;
   let bestCost = 0;
-  for (let d = oscillationFloor; d <= hardMax; d += 1) {
+  // 只遍历合法分母（2^a·3^b），不再按整数逐个筛：32768 以内只有 84 个
+  for (const d of denominatorsUpTo(hardMax)) {
+    if (d < oscillationFloor) continue;
     const cost = deviceCostOfDenominator(d);
     if (!cost || cost.total > deviceLimit) continue;
     // 取最大的合法分母 → 最低功率
@@ -353,8 +402,11 @@ export function matchDenominator(
   const limiters = options.gateAllowed ? [30, 6, 12, 18, 24] : [30];
 
   let best: DenominatorMatch | null = null;
+  // 只遍历合法分母（2^a·3^b）。原来按 1..deviceMaxDenominator 逐个筛，
+  // 32768 次判断里只有 84 个有用——比例搜索要跑几百上千遍，这是主瓶颈。
+  const lattice = denominatorsUpTo(range.deviceMaxDenominator);
   for (const limiterPerMin of limiters) {
-    for (let d = 1; d <= range.deviceMaxDenominator; d += 1) {
+    for (const d of lattice) {
       const usesGate = limiterPerMin !== 30;
       const cost = deviceCostOfDenominator(d, usesGate);
       if (!cost || cost.total > costLimit) continue;

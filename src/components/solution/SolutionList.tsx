@@ -4,10 +4,9 @@ import type { CalcParams, SolutionResult } from "../../types/calc";
 import type { DecisionMatrixGrid, MatrixSelection } from "../../types/matrix";
 import { MIN_BATTERY_CUTOFF } from "../../types/matrix";
 import type { PowerGridProfile } from "../../types/profile";
-import { FUEL_OPTIONS_DISPLAY } from "../../utils/constants";
 import { findSelectionForSolution } from "../../utils/decisionMatrix";
 import type { DiagnosisResult } from "../../utils/failureDiagnose";
-import type { FeedPlan } from "../../utils/feedRatio/types";
+import { poolEstimatedFloorPercent } from "../../utils/poolBatteryPrecheck";
 import { buildPoolSegments } from "../../utils/poolChartSegments";
 import type { FeedMode } from "../layout/FeedModeSwitch";
 import PoolAdjustNotice from "../PoolAdjustNotice";
@@ -45,9 +44,11 @@ export interface SolutionListProps {
   matrix?: DecisionMatrixGrid | null;
   /** 发电方式；比例投料下用方案切换器替代决策盘 */
   feedMode?: FeedMode;
-  ratioPlans?: FeedPlan[];
-  selectedRatioPlanIndex?: number;
-  onSelectRatioPlan?: (index: number) => void;
+  /** 池的黄档告警：solution.waste 低于 warnWaste 时提示电池最低电量 */
+  poolBatteryWarn?: {
+    need: { remW: number; tOff: number };
+    warnWaste: number;
+  } | null;
   defaultSelection?: MatrixSelection | null;
   /** 调整提示条「套用到参数」：把放宽后的冗余上限写回参数 */
   onApplyMaxWaste?: (used: number) => void;
@@ -153,10 +154,7 @@ export default function SolutionList({
   diagnosis = null,
   profile = null,
   matrix = null,
-  feedMode,
-  ratioPlans,
-  selectedRatioPlanIndex = 0,
-  onSelectRatioPlan,
+  poolBatteryWarn = null,
   defaultSelection = null,
   onApplyMaxWaste,
   onApplyPoolRate,
@@ -248,81 +246,7 @@ export default function SolutionList({
   };
 
   // 比例投料：决策盘没有意义（比例是用户给定的），改成方案切换器
-  const showRatioPicker =
-    feedMode === "ratio" && (ratioPlans?.length ?? 0) > 0 && onSelectRatioPlan;
-  const fuelLabelOfForRatio = (fuelId: string) => {
-    const fuel = FUEL_OPTIONS_DISPLAY.find((option) => option.id === fuelId);
-    return fuel?.name?.[locale] || fuel?.name?.en || fuelId;
-  };
-
-  // 比例投料：把当前方案的达成比例与每分钟消耗取出来展示
-  const ratioSummaryInfo = (() => {
-    if (feedMode !== "ratio") return null;
-    const plan = ratioPlans?.[selectedRatioPlanIndex];
-    if (!plan) return null;
-    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-    const values = plan.actualRates.map((r) => Math.round(r.ratePerMin * 100));
-    const divisor = values.reduce((acc, v) => gcd(acc, v), 0) || 1;
-    return {
-      ratioLabel: values.map((v) => v / divisor).join(":"),
-      deviationPct: plan.ratioDeviationPct,
-      depletion: plan.actualRates.map((r) => ({
-        fuelId: r.fuelId,
-        perMinute: r.ratePerMin,
-      })),
-      oreCostPerMin: plan.oreCostPerMin,
-      localOreBudget: plan.localOreUsedPerMin + plan.importOrePerMin,
-      importOrePerMin: plan.importOrePerMin,
-    };
-  })();
-
-  const matrixCard = showRatioPicker ? (
-    <section className="border border-endfield-gray-light bg-endfield-dark/60 p-2">
-      <p className="text-[11px] font-bold uppercase tracking-widest text-endfield-text/80 mb-1.5">
-        {t("feedRatioPlanPicker")}
-      </p>
-      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 list-none p-0 m-0">
-        {(ratioPlans ?? []).slice(0, 9).map((plan, index) => {
-          const active = index === selectedRatioPlanIndex;
-          return (
-            <li key={`${plan.powerW}-${index}`}>
-              <button
-                type="button"
-                aria-pressed={active}
-                onClick={() => onSelectRatioPlan?.(index)}
-                className={`w-full text-left px-2 py-1.5 border transition-colors ${
-                  active
-                    ? "border-endfield-yellow bg-endfield-yellow/15"
-                    : "border-endfield-gray-light bg-endfield-dark/40 hover:border-endfield-yellow/60"
-                }`}
-              >
-                <span className="block text-sm font-bold text-endfield-text">
-                  {plan.powerW.toFixed(0)}w
-                </span>
-                <span className="block text-[11px] text-endfield-text/70">
-                  {t("feedRatioWaste")} {plan.wasteW.toFixed(0)}w
-                  {plan.ratioDeviationPct > 0.005
-                    ? ` · ±${plan.ratioDeviationPct.toFixed(1)}%`
-                    : ""}
-                </span>
-                <span
-                  className={`block text-[11px] ${
-                    plan.poolExpressible
-                      ? "text-green-400"
-                      : "text-endfield-yellow"
-                  }`}
-                >
-                  {plan.poolExpressible
-                    ? t("feedRatioExactRepro")
-                    : `⚠ ${t("feedRatioNeedsGate")}`}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  ) : (
+  const matrixCard = (
     <DecisionMatrixCard
       matrix={matrix}
       selection={selection}
@@ -410,8 +334,6 @@ export default function SolutionList({
                     params={displayParams}
                     selection={selection}
                     profile={profile}
-                    ratioInfo={ratioSummaryInfo}
-                    fuelLabelOf={fuelLabelOfForRatio}
                   />
                 </div>
               </div>
@@ -433,11 +355,7 @@ export default function SolutionList({
 
         {isMobile && hasSolutions && selectedSolution ? (
           <div className="px-2 sm:px-4 pt-2">
-            <SolutionSummary
-              solution={selectedSolution}
-              ratioInfo={ratioSummaryInfo}
-              fuelLabelOf={fuelLabelOfForRatio}
-            />
+            <SolutionSummary solution={selectedSolution} />
           </div>
         ) : null}
 
@@ -467,6 +385,22 @@ export default function SolutionList({
               onApplyMaxWaste={onApplyMaxWaste}
               onApplyPoolRate={onApplyPoolRate}
             />
+            {selectedSolution &&
+            poolBatteryWarn &&
+            selectedSolution.waste < poolBatteryWarn.warnWaste ? (
+              <div className="px-2 sm:px-4 pt-2">
+                <output className="block border-l-2 border-endfield-yellow bg-endfield-yellow/10 px-2 py-1 text-[11px] leading-4 text-endfield-yellow">
+                  {t("poolBatteryThinMargin", {
+                    percent: (
+                      poolEstimatedFloorPercent(
+                        poolBatteryWarn.need,
+                        selectedSolution.waste,
+                      ) ?? 0
+                    ).toFixed(1),
+                  })}
+                </output>
+              </div>
+            ) : null}
             <div
               className={`${
                 collapsedSections.chart
@@ -543,7 +477,6 @@ export default function SolutionList({
           </>
         ) : null}
       </div>
-
       {isMobile ? (
         <DecisionMatrixModal
           show={pickerOpen}

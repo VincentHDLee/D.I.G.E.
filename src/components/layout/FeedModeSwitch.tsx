@@ -5,12 +5,12 @@ import Icon from "../ui/Icon";
 /**
  * 顶栏一级「发电方式」切换。
  *
- * - 桌面端：三个标签平铺，鼠标悬浮时说明吸附在**该标签正下方**
+ * - 桌面端：两个标签平铺，鼠标悬浮时说明吸附在**该标签正下方**
  * - 移动端：收成一个按钮，点开抽屉；说明直接写在每个条目下方，
  *   不使用浮层，避免与抽屉本身重叠遮挡
  */
 
-export type FeedMode = "oscillate" | "custom" | "ratio";
+export type FeedMode = "oscillate" | "custom";
 
 const MODES: Array<{ value: FeedMode; labelKey: string; descKey: string }> = [
   {
@@ -23,7 +23,6 @@ const MODES: Array<{ value: FeedMode; labelKey: string; descKey: string }> = [
     labelKey: "feedModeCustom",
     descKey: "feedModeCustomDesc",
   },
-  { value: "ratio", labelKey: "feedModeRatio", descKey: "feedModeRatioDesc" },
 ];
 
 export interface FeedModeSwitchProps {

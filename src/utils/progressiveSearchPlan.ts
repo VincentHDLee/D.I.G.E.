@@ -24,6 +24,12 @@ export interface ProgressiveVariant {
   kind: ProgressiveVariantKind;
   tenths: number;
   maxWaste: number;
+  /**
+   * 池构造策略：
+   * - 缺省 / "auto"：按地区与全局开关自动判定是否用物品准入口
+   * - "force-off"：强制该池不使用准入口（无解时的回退变体）
+   */
+  gatePolicy?: "auto" | "force-off";
   /** 从这个变体自身基线派生，不替代调用方未选择的原始参数。 */
   params: CalcParams;
 }
@@ -46,27 +52,30 @@ function activePoolIndices(params: CalcParams): number[] {
 function applyVariant(
   source: CalcParams,
   poolIndex: number,
-  step: { tenths: number; maxWaste: number },
+  step: { tenths: number; maxWaste: number; gatePolicy?: "auto" | "force-off" },
 ): CalcParams {
   return {
     ...source,
     maxWaste: step.maxWaste,
     oscPools: source.oscPools?.map((pool, index): OscPoolConfig => {
       if (index !== poolIndex) return pool;
-      if (isLockedFeed(pool)) {
-        const tenths = toRateTenths(pool.maxPerMin);
-        if (tenths <= 0 || pool.enabled === false) return pool;
-        // 锁定只保留用户原档位，禁止扩展试探把它调档或关闭。
-        return { ...pool, enabled: true, maxPerMin: tenths / 10 };
+      // 先落 gatePolicy，再按原有规则调整启停与投料
+      const base: OscPoolConfig =
+        step.gatePolicy === "force-off" ? { ...pool, allowGate: false } : pool;
+      if (isLockedFeed(base)) {
+        const tenths = toRateTenths(base.maxPerMin);
+        if (tenths <= 0 || base.enabled === false) return base;
+        // 固定投料只保留用户原档位，禁止扩展试探把它调档或关闭。
+        return { ...base, enabled: true, maxPerMin: tenths / 10 };
       }
       const enabled = step.tenths > 0;
       if (
-        toRateTenths(pool.maxPerMin) === step.tenths &&
-        (pool.enabled ?? true) === enabled
+        toRateTenths(base.maxPerMin) === step.tenths &&
+        (base.enabled ?? true) === enabled
       ) {
-        return pool;
+        return base;
       }
-      return { ...pool, enabled, maxPerMin: step.tenths / 10 };
+      return { ...base, enabled, maxPerMin: step.tenths / 10 };
     }),
   };
 }
@@ -170,6 +179,30 @@ export function* planProgressiveVariants(
         params: applyVariant(baseline, plan.poolIndex, step),
       };
     }
-    if (!yielded) return;
+    if (!yielded) break;
+  }
+
+  // 最后的回退：把每个启用池改为「强制不使用准入口」。
+  // 带准入口虽更精确，但可能让剩余缺口落进台阶空档而整体无解；
+  // 此时宁可牺牲精度也要给出可建方案。
+  for (const poolIndex of ordered) {
+    const cfg = params.oscPools?.[poolIndex];
+    if (!cfg || isLockedFeed(cfg)) continue;
+    const tenths = toRateTenths(cfg.maxPerMin);
+    if (!(tenths > 0)) continue;
+    const variantParams = applyVariant(baseline, poolIndex, {
+      tenths,
+      maxWaste: baseWaste,
+      gatePolicy: "force-off",
+    });
+    if (JSON.stringify(variantParams) === JSON.stringify(baseline)) continue;
+    yield {
+      poolIndex,
+      kind: "down",
+      tenths,
+      maxWaste: baseWaste,
+      gatePolicy: "force-off",
+      params: variantParams,
+    };
   }
 }

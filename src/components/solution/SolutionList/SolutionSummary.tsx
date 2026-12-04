@@ -4,24 +4,9 @@ import { formatTime } from "../../../utils/constants";
 
 export interface SolutionSummaryProps {
   solution: SolutionResult | undefined;
-  /** 比例投料模式下的比例与消耗信息 */
-  ratioInfo?: {
-    ratioLabel: string;
-    deviationPct: number;
-    depletion: Array<{ fuelId: string; perMinute: number }>;
-    oreCostPerMin: number;
-    localOreBudget: number;
-    importOrePerMin: number;
-  } | null;
-  /** 燃料显示名解析 */
-  fuelLabelOf?: (fuelId: string) => string;
 }
 
-export default function SolutionSummary({
-  solution,
-  ratioInfo,
-  fuelLabelOf,
-}: SolutionSummaryProps) {
+export default function SolutionSummary({ solution }: SolutionSummaryProps) {
   const { t } = useI18n();
 
   if (!solution) return null;
@@ -38,34 +23,6 @@ export default function SolutionSummary({
 
   return (
     <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-4 text-sm">
-      {ratioInfo ? (
-        <>
-          <div className="flex items-center gap-1 sm:gap-2">
-            <span className="text-endfield-text">{t("feedRatioRatio")}:</span>
-            <span className="text-endfield-text-light font-bold">
-              {ratioInfo.ratioLabel}
-            </span>
-            {ratioInfo.deviationPct > 0.005 ? (
-              <span className="text-endfield-yellow">
-                (±{ratioInfo.deviationPct.toFixed(1)}%)
-              </span>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
-            <span className="text-endfield-text">
-              {t("feedRatioPerMinute")}:
-            </span>
-            <span className="text-endfield-text-light">
-              {ratioInfo.depletion
-                .map(
-                  (item) =>
-                    `${fuelLabelOf ? fuelLabelOf(item.fuelId) : item.fuelId} ${item.perMinute.toFixed(2)}`,
-                )
-                .join(" · ")}
-            </span>
-          </div>
-        </>
-      ) : null}
       <div className="flex items-center gap-1 sm:gap-2">
         <span className="text-endfield-text">{t("branchesShort")}:</span>
         <span className="text-endfield-text-light">{solution.branchCount}</span>

@@ -2,10 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Footer from "./components/Footer";
 import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
-import {
-  DEFAULT_RATIO_CONFIG,
-  type RatioConfig,
-} from "./components/layout/Sidebar/FeedRatioField";
+
 import Announcement, {
   shouldShowAnnouncement,
 } from "./components/modals/Announcement";
@@ -28,6 +25,11 @@ const FEED_MODE_STORAGE_KEY = "dige_feed_mode_v1";
 import type { FeedMode } from "./components/layout/FeedModeSwitch";
 import type { DecisionMatrixGrid, MatrixSelection } from "./types/matrix";
 import type { ProfileModalMode, ProfilesStorageState } from "./types/profile";
+import {
+  type CalcInputSnapshot,
+  sameCalcInput,
+  takeCalcInput,
+} from "./utils/calcInputSnapshot";
 import type {
   PoolAdjustSummary,
   WorkerResponse,
@@ -36,15 +38,13 @@ import {
   type DiagnosisResult,
   diagnoseNoSolution,
 } from "./utils/failureDiagnose";
-import {
-  projectParamsForMode as projectParamsByMode,
-  shouldUseRatioCalculation,
-} from "./utils/feedRatio/modePolicy";
-import { solveSeparateFeed } from "./utils/feedRatio/ratioSearch";
-import { paramsFromFeedPlan } from "./utils/feedRatio/toCalcParams";
-import type { FeedPlan } from "./utils/feedRatio/types";
 import { buildGridCode } from "./utils/gridCode";
+import { projectParamsForMode as projectParamsByMode } from "./utils/modePolicy";
 import { findAdjustTargetPool } from "./utils/poolAdjustChain";
+import {
+  computePoolBatteryNeed,
+  POOL_SURPLUS_MARGIN_W,
+} from "./utils/poolBatteryPrecheck";
 import {
   choosePreferredSolution,
   hasPreferredPoolIntent,
@@ -61,6 +61,7 @@ import {
   ProgressiveClientError,
   type ProgressiveRunSnapshot,
 } from "./utils/progressiveRunClient";
+import { POOL_GUARD_USABLE_J } from "./utils/ripple";
 import {
   buildShareUrl,
   getShareParamsFromUrl,
@@ -91,6 +92,8 @@ const getBootstrapState = (): BootstrapState => {
   if (typeof window !== "undefined") {
     const sharedParams = getShareParamsFromUrl();
     if (sharedParams) {
+      // 分享码是不可信输入：先归一化，坏数据一律丢弃，绝不进求解链路。
+      // 旧码里的 ratioConfig 已不再识别，按未知字段忽略。
       return {
         params: normalizeProfileParams(sharedParams),
         profileState,
@@ -162,21 +165,16 @@ function AppContent({
         selectedIndex: number;
         lastDiagnosis: DiagnosisResult | null;
         lastPoolAdjust: PoolAdjustSummary | null;
-        /** 生成该快照时的参数指纹；参数变了不应还原旧结果 */
-        fingerprint: string;
+        /** 生成这组结果时用的输入；与当前输入不符就不能直接还原 */
+        input: CalcInputSnapshot<CalcParams> | null;
       }
     >
   >(new Map());
+
   /** 目标模式没有快照时才自动计算 */
   const autoCalculatePendingRef = useRef(false);
   const selectedIndexRef = useRef(0);
   const autoPreferredRef = useRef(false);
-  const paramsVersionRef = useRef(0);
-  const currentParamsRef = useRef(params);
-  if (currentParamsRef.current !== params) {
-    currentParamsRef.current = params;
-    paramsVersionRef.current += 1;
-  }
   const [isLoading, setIsLoading] = useState(false);
   const [showError, setShowError] = useState(false);
   const [lastDiagnosis, setLastDiagnosis] = useState<DiagnosisResult | null>(
@@ -190,29 +188,34 @@ function AppContent({
     return localStorage.getItem(PRIVACY_FOOTER_DISMISSED_KEY) !== "1";
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  // 比例投料：状态提升到 App，主「计算」按钮才能拿到同一份选择生成图表
-  const [ratioConfig, setRatioConfig] =
-    useState<RatioConfig>(DEFAULT_RATIO_CONFIG);
-  const [ratioPlanIndex, setRatioPlanIndex] = useState(0);
   /**
    * 参数指纹：模式缓存的失效依据。
    * 参数一变，旧模式的结果就不再对应当前输入，切回时不能直接还原。
    */
-  const paramsFingerprintRef = useRef("");
   // 发电方式：记住上次使用的方式；不写入存档与分享
   const feedModeRef = useRef<FeedMode>("oscillate");
   const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
     if (typeof window === "undefined") return "oscillate";
     const saved = window.localStorage.getItem(FEED_MODE_STORAGE_KEY);
-    return saved === "custom" || saved === "ratio" ? saved : "oscillate";
+    // 旧版本可能存在 "ratio"：该模式已移除，回落到震荡发电
+    return saved === "custom" ? "custom" : "oscillate";
   });
   feedModeRef.current = feedMode;
+  /**
+   * 各发电方式「这份结果是按哪组输入算的」。既是脏判断的依据，
+   * 也是切模式时「能不能直接复用这份结果」的依据。
+   */
+  const [computedInputs, setComputedInputs] = useState<
+    Partial<Record<FeedMode, CalcInputSnapshot<CalcParams>>>
+  >({});
+  const currentCalcInput = useMemo(() => takeCalcInput(params), [params]);
   const setFeedMode = useCallback(
     (mode: FeedMode) => {
       if (feedModeRef.current === mode) return;
       const previous = feedModeRef.current;
 
-      // 先把当前模式的结果存起来，切回来时直接还原
+      // 先把当前模式的结果存起来，切回来时直接还原。
+      // 同时存「这组结果当初是用哪组输入算的」，不是切走那一刻的参数。
       modeSnapshotRef.current.set(previous, {
         solutions,
         matrix,
@@ -220,13 +223,14 @@ function AppContent({
         selectedIndex,
         lastDiagnosis,
         lastPoolAdjust,
-        fingerprint: paramsFingerprintRef.current,
+        input: computedInputs[previous] ?? null,
       });
 
       const cached = modeSnapshotRef.current.get(mode);
-      // 参数变了就不能还原旧结果，否则会显示与当前输入不符的方案
-      const sameParams = cached?.fingerprint === paramsFingerprintRef.current;
-      if (cached && sameParams) {
+      // 目标模式的结果必须与**当前输入**一致才能还原，否则显示的是按旧输入算的方案
+      const sameInput =
+        cached?.input != null && sameCalcInput(cached.input, currentCalcInput);
+      if (cached && sameInput) {
         setSolutions(cached.solutions);
         setMatrix(cached.matrix);
         setDefaultSelection(cached.defaultSelection);
@@ -236,7 +240,10 @@ function AppContent({
         setShowError(false);
         autoCalculatePendingRef.current = false;
       } else {
-        if (cached) modeSnapshotRef.current.delete(mode);
+        // 有旧结果但输入变了：这是「参数已修改」的场合，交给提示决定重算还是还原，
+        // 不能闷声拿新参数重算——用户会以为看到的是原来那份结果。
+        // 旧快照保留在 map 里：「还原参数」要能把它连同结果一起还原。
+        const staleCache = cached != null && cached.input != null;
         setSolutions([]);
         setMatrix(null);
         setDefaultSelection(null);
@@ -244,8 +251,10 @@ function AppContent({
         setLastDiagnosis(null);
         setLastPoolAdjust(null);
         setShowError(false);
-        // 没有快照：切过去后自动算一次
-        autoCalculatePendingRef.current = true;
+        // 面板这时是空的，不主动提示的话看起来像坏了
+        setShowDirtyOverlay(staleCache);
+        // 从没算过的模式才自动补算一次
+        autoCalculatePendingRef.current = !staleCache;
       }
 
       feedModeRef.current = mode;
@@ -263,35 +272,80 @@ function AppContent({
       selectedIndex,
       lastDiagnosis,
       lastPoolAdjust,
+      computedInputs,
+      currentCalcInput,
     ],
   );
-  paramsFingerprintRef.current = JSON.stringify(params);
 
-  const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
-  const ratioSolution = useMemo(() => {
-    if (feedMode !== "ratio") return null;
-    if (!(Number(params.targetPower) > 0)) return null;
-    return solveSeparateFeed({
-      region: ratioRegion,
-      parts: ratioConfig.parts,
-      targetPowerW: Number(params.targetPower),
-      crossRegion: ratioConfig.crossRegion,
-      ratioTolerancePct: ratioConfig.tolerancePct,
-      excludeItemGateLimiter: Boolean(params.excludeItemGateLimiter),
-    });
-  }, [
-    feedMode,
-    ratioConfig.parts,
-    ratioConfig.crossRegion,
-    ratioConfig.tolerancePct,
-    ratioRegion,
-    params.targetPower,
-    params.excludeItemGateLimiter,
-  ]);
-  const [paramsDirty, setParamsDirty] = useState(false);
+  /**
+   * 池的黄档告警阈值：低于它说明电池最低电量 <15%，增加用电器可能停电。
+   * 红档（≈5% 以下）的方案已在预检阶段剔除，这里只提示剩余余量。
+   */
+  const poolBatteryWarn = useMemo(() => {
+    const need = computePoolBatteryNeed(params);
+    if (!need) return null;
+    return {
+      need,
+      warnWaste:
+        need.remW - POOL_GUARD_USABLE_J / need.tOff + POOL_SURPLUS_MARGIN_W,
+    };
+  }, [params]);
+
+  /**
+   * 目标功率去抖。
+   *
+   * 直接绑输入框会让每敲一个字符就跑一次完整比例搜索（枚举上万组合），
+   * 输入 "9565" 会在 "9"、"95"、"956" 各触发一次，浏览器直接卡死。
+   */
+  const [debouncedTargetPower, setDebouncedTargetPower] = useState(
+    () => Number(params.targetPower) || 0,
+  );
+  useEffect(() => {
+    const next = Number(params.targetPower) || 0;
+    if (next === debouncedTargetPower) return;
+    const timer = setTimeout(() => setDebouncedTargetPower(next), 350);
+    return () => clearTimeout(timer);
+  }, [params.targetPower, debouncedTargetPower]);
+
+  /**
+   * 「参数已修改」的判据：**当前模式的结果**是不是按当前输入算出来的。
+   *
+   * 为什么按模式记：三个发电方式各有一份结果，只有「正在看的这份」与提示相关。
+   * 之前用一个全局快照，切到别的模式后判断对象就错了——会出现
+   * 「结果其实是按旧参数算的，却因为另一次计算而显示不脏」。
+   *
+   * 为什么改成派生：旧实现靠 2 处置位、6 处手工清除，只要有一条路径忘了清，
+   * 或者那一次没算到方案（0 解 / 超时 / 取消），界面就会一直挂着提示。
+   *
+   * 口径：组合参数 + 比例配置；发电方式本身不参与（它就是这份结果的归属）。
+   */
+
+  /** 当前模式这份结果对应的输入；从没算过就是 null */
+  const modeInput = computedInputs[feedMode] ?? null;
+  const paramsDirty =
+    modeInput !== null && !sameCalcInput(currentCalcInput, modeInput);
+
+  /**
+   * 记录「这次计算用的是这组输入」；在**发起**时调用，不等结果。
+   * 记到当前发电方式名下：它既是脏判断的依据，也是切模式时「能不能直接用这份结果」的依据。
+   */
+  const recordCalcInput = useCallback((nextParams: CalcParams) => {
+    const snapshot = takeCalcInput(nextParams);
+    setComputedInputs((prev) => ({
+      ...prev,
+      [feedModeRef.current]: snapshot,
+    }));
+  }, []);
+
   const [showDirtyOverlay, setShowDirtyOverlay] = useState(false);
-  const [dirtyDismissed, setDirtyDismissed] = useState(false);
-  const lastCalcParamsRef = useRef<CalcParams | null>(null);
+  /**
+   * 用户点过「忽略警告」的那一份输入。
+   * 存成输入快照而不是布尔：输入一变，忽略状态自动失效，不用再去各条路径里手工复位。
+   */
+  const [dismissedInput, setDismissedInput] =
+    useState<CalcInputSnapshot<CalcParams> | null>(null);
+  const dirtyDismissed =
+    dismissedInput !== null && sameCalcInput(dismissedInput, currentCalcInput);
   const hasAutoCalculatedRef = useRef(false);
   const workerRef = useRef<Worker | null>(null);
   /** 第 8 步：当前这一轮求解；新一轮开始时 cancel 掉，保证被 terminate 的旧 promise 一定 settle */
@@ -309,15 +363,6 @@ function AppContent({
     saveProfilesStorage(next);
   }, []);
 
-  const setParamsWithDirty = useCallback(
-    (updater: React.SetStateAction<CalcParams>) => {
-      setParams(updater);
-      setParamsDirty(true);
-      setDirtyDismissed(false);
-    },
-    [],
-  );
-
   const handleSelectSolution = useCallback((index: number) => {
     autoPreferredRef.current = false;
     selectedIndexRef.current = index;
@@ -325,30 +370,24 @@ function AppContent({
   }, []);
 
   /** 调整提示条「套用到参数」：放宽后的冗余上限 */
-  const handleApplyMaxWaste = useCallback(
-    (used: number) => {
-      setParamsWithDirty((prev) => ({ ...prev, maxWaste: used }));
-    },
-    [setParamsWithDirty],
-  );
+  const handleApplyMaxWaste = useCallback((used: number) => {
+    setParams((prev) => ({ ...prev, maxWaste: used }));
+  }, []);
 
   /** 调整提示条「套用到参数」：降低后的投料速率（降到 0 = 停用该池，与调整链一致） */
-  const handleApplyPoolRate = useCallback(
-    (toPerMin: number) => {
-      setParamsWithDirty((prev) => {
-        const index = findAdjustTargetPool(prev);
-        if (index < 0 || !prev.oscPools) return prev;
-        const oscPools = prev.oscPools.map((cfg, i) => {
-          if (i !== index || !cfg) return cfg;
-          return toPerMin > 0
-            ? { ...cfg, maxPerMin: toPerMin }
-            : { ...cfg, maxPerMin: 0, enabled: false };
-        });
-        return { ...prev, oscPools };
+  const handleApplyPoolRate = useCallback((toPerMin: number) => {
+    setParams((prev) => {
+      const index = findAdjustTargetPool(prev);
+      if (index < 0 || !prev.oscPools) return prev;
+      const oscPools = prev.oscPools.map((cfg, i) => {
+        if (i !== index || !cfg) return cfg;
+        return toPerMin > 0
+          ? { ...cfg, maxPerMin: toPerMin }
+          : { ...cfg, maxPerMin: 0, enabled: false };
       });
-    },
-    [setParamsWithDirty],
-  );
+      return { ...prev, oscPools };
+    });
+  }, []);
 
   const runCalculation = useCallback(
     async (overrideParams: CalcParams | null = null) => {
@@ -357,11 +396,6 @@ function AppContent({
 
       const calcParams = overrideParams || params;
       autoPreferredRef.current = hasPreferredPoolIntent(calcParams);
-      if (overrideParams) {
-        // 锁定开关携带完整最新配置；不能等着 React 下一轮 state 才开始计算。
-        currentParamsRef.current = calcParams;
-        paramsVersionRef.current += 1;
-      }
 
       // 第 8 步：先结束旧 promise（SolveCancelledError），再 terminate 旧 worker
       solveRunRef.current?.cancel();
@@ -377,7 +411,6 @@ function AppContent({
 
       try {
         const client = createProgressiveRunClient();
-        const requestedParamsVersion = paramsVersionRef.current;
         let hasShownFirst = false;
         const present = (view: ProgressiveRunSnapshot, isFirst: boolean) => {
           const preferred = autoPreferredRef.current
@@ -396,13 +429,9 @@ function AppContent({
             setLastDiagnosis(null);
             setLastPoolAdjust(view.poolAdjust ?? null);
             setShowError(false);
-            if (paramsVersionRef.current === requestedParamsVersion) {
-              setParamsDirty(false);
-              setShowDirtyOverlay(false);
-              setDirtyDismissed(false);
-            }
-            // 即使后来扩展改了参数，也保留用户请求这次搜索的实际输入。
-            lastCalcParamsRef.current = { ...calcParams };
+            // 脏状态不在这里清：它在**发起**计算时由输入快照决定，
+            // 这样 0 解 / 超时 / 取消也不会留下假脏提示。
+            setShowDirtyOverlay(false);
           }
           // 首批数据先可见，不能让加载遮罩挡住它；总 promise 和计时器尚未结束。
           setIsLoading(false);
@@ -609,8 +638,9 @@ function AppContent({
     const shareParams = !paramsDirty
       ? (solutions[selectedIndex]?.effectiveParams ?? params)
       : params;
-    const nextUrl = buildShareUrl(shareParams as ShareParams);
-    const nextCode = buildGridCode(shareParams as ShareParams);
+    const sharePayload = shareParams as ShareParams;
+    const nextUrl = buildShareUrl(sharePayload);
+    const nextCode = buildGridCode(sharePayload);
     if (!nextUrl && !nextCode) {
       showShareStatus(t("shareFailed"));
       return;
@@ -676,8 +706,9 @@ function AppContent({
     const newPower = getRandomTargetPower();
     const newParams = { ...params, targetPower: newPower };
     setParams(newParams);
+    recordCalcInput(newParams);
     runCalculation(newParams);
-  }, [params, runCalculation]);
+  }, [params, recordCalcInput, runCalculation]);
 
   /** 300ms 防抖自动写入当前激活存档（URL 会话跳过） */
   useEffect(() => {
@@ -734,13 +765,18 @@ function AppContent({
       };
       commitProfileState(nextState);
       setParams(nextParams);
-      setParamsDirty(false);
+      recordCalcInput(nextParams);
       setShowDirtyOverlay(false);
-      setDirtyDismissed(false);
       clearUrlSessionFlag();
       runCalculation(nextParams);
     },
-    [profileState, commitProfileState, clearUrlSessionFlag, runCalculation],
+    [
+      profileState,
+      commitProfileState,
+      clearUrlSessionFlag,
+      recordCalcInput,
+      runCalculation,
+    ],
   );
 
   const openSaveAsModal = useCallback(() => {
@@ -793,7 +829,6 @@ function AppContent({
       skipNextAutosaveRef.current = true;
       commitProfileState(next);
       clearUrlSessionFlag();
-      setParamsDirty(false);
     },
     [
       profileModalMode,
@@ -828,14 +863,19 @@ function AppContent({
         skipNextAutosaveRef.current = true;
         const nextParams = { ...target.params };
         setParams(nextParams);
-        setParamsDirty(false);
+        recordCalcInput(nextParams);
         setShowDirtyOverlay(false);
-        setDirtyDismissed(false);
         clearUrlSessionFlag();
         runCalculation(nextParams);
       }
     },
-    [profileState, commitProfileState, clearUrlSessionFlag, runCalculation],
+    [
+      profileState,
+      commitProfileState,
+      clearUrlSessionFlag,
+      recordCalcInput,
+      runCalculation,
+    ],
   );
 
   const handleSaveUrlSessionToLocal = useCallback(() => {
@@ -877,9 +917,8 @@ function AppContent({
       commitProfileState(next);
       clearUrlSessionFlag();
       setParams(nextParams);
-      setParamsDirty(false);
+      recordCalcInput(nextParams);
       setShowDirtyOverlay(false);
-      setDirtyDismissed(false);
       runCalculation(nextParams);
 
       if (prefixMismatch) {
@@ -898,20 +937,12 @@ function AppContent({
       profileState,
       commitProfileState,
       clearUrlSessionFlag,
+      recordCalcInput,
       runCalculation,
       showShareStatus,
       t,
     ],
   );
-
-  useEffect(() => {
-    if (hasAutoCalculatedRef.current) return;
-    hasAutoCalculatedRef.current = true;
-    const timer = setTimeout(() => {
-      runCalculation();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [runCalculation]);
 
   const handleDismissPrivacyFooter = () => {
     setShowPrivacyFooter(false);
@@ -923,81 +954,50 @@ function AppContent({
    * 否则旧模式的输入会串进本次计算。
    */
 
-  /**
-   * 主计算入口：比例模式启用时，先把选中的比例方案投影成求解参数，
-   * 再走同一条 worker 管线，从而得到图表 / 燃料消耗 / 方案流程图。
-   */
   const projectParamsForMode = useCallback(
     (source: CalcParams): CalcParams => projectParamsByMode(source, feedMode),
     [feedMode],
   );
 
-  /** 按指定比例方案计算；不可复现时退回普通求解 */
-  const calculateWithPlan = useCallback(
-    (chosen: FeedPlan | undefined) => {
-      if (!chosen) {
-        void runCalculation(projectParamsForMode(params));
-        return;
-      }
-      if (chosen.poolExpressible) {
-        void runCalculation(
-          paramsFromFeedPlan(params, chosen, {
-            primaryFuelId: ratioConfig.primaryFuelId,
-          }),
-        );
-        return;
-      }
-      const byRate = [...chosen.actualRates].sort(
-        (left, right) => right.ratePerMin - left.ratePerMin,
-      );
-      const primary = ratioConfig.primaryFuelId || byRate[0]?.fuelId;
-      const secondary =
-        byRate.find((rate) => rate.fuelId !== primary)?.fuelId || "none";
-      void runCalculation({
-        ...projectParamsForMode(params),
-        primaryFuelId: primary ?? params.primaryFuelId,
-        secondaryFuelId: secondary,
-        multiFuelMode: secondary === "none" ? "primaryOnly" : "mixed",
-      });
-    },
-    [params, projectParamsForMode, ratioConfig.primaryFuelId, runCalculation],
-  );
-
-  /** 切换方案即重算：选谁就出谁的图 */
-  const handleSelectRatioPlan = useCallback(
-    (index: number) => {
-      setRatioPlanIndex(index);
-      if (feedMode !== "ratio") return;
-      const plan = ratioSolution?.plans[index];
-      if (plan) calculateWithPlan(plan);
-    },
-    [feedMode, ratioSolution, calculateWithPlan],
-  );
-
   const handleCalculate = useCallback(() => {
-    const allPlans = ratioSolution?.plans ?? [];
-    const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
-    if (shouldUseRatioCalculation(feedMode, Boolean(chosen))) {
-      calculateWithPlan(chosen);
-      return;
-    }
+    // 唯一计算入口：顶栏、侧栏底部、脏状态遮罩都走这里，保证同一份输入只有一条管线。
+    // 快照在**发起**时记录，即使后面没算到方案 / 超时 / 取消，也算「已按这组输入算过」。
+    recordCalcInput(params);
     void runCalculation(projectParamsForMode(params));
-  }, [
-    feedMode,
-    ratioSolution,
-    ratioPlanIndex,
-    calculateWithPlan,
-    params,
-    projectParamsForMode,
-    runCalculation,
-  ]);
+  }, [params, projectParamsForMode, recordCalcInput, runCalculation]);
 
-  // 切到没有缓存的模式后自动算一次，用户不必再点计算
+  /**
+   * 首屏自动计算。
+   *
+   * 必须走 `handleCalculate` 而不是直接 `runCalculation`：后者不认发电方式，
+   * 比例模式下会算出一份普通求解结果，界面显示的是空决策盘 + 那份结果，
+   * 用户得再点一次「计算」才看到方案列表——这就是「默认进看到图 1、点了才到图 2」。
+   */
+  useEffect(() => {
+    if (hasAutoCalculatedRef.current) return;
+    hasAutoCalculatedRef.current = true;
+    const timer = setTimeout(() => {
+      handleCalculate();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [handleCalculate]);
+
+  /**
+   * 切换模式后补算。
+   *
+   * 规则：目标模式有匹配当前参数的缓存就直接还原（`setFeedMode` 里做），没有才补算一次，
+   * 用户不必为了看结果再点一次「计算」。
+   *
+   * 这条曾经被禁用（`5a0e094`），原因是当时比例搜索同步跑在主线程，切一次模式卡一次。
+   * 现在搜索已经在 Worker 里、单次几十毫秒，恢复它是安全的。
+   */
   useEffect(() => {
     if (!autoCalculatePendingRef.current) return;
     autoCalculatePendingRef.current = false;
     handleCalculate();
   }, [handleCalculate]);
+
+  // 切模式不再自动计算；只有首屏那一次、以及「计算」按钮与点选方案会触发求解。
 
   return (
     <div className="bg-endfield-black text-endfield-text-light font-sans h-screen flex flex-col overflow-hidden">
@@ -1025,18 +1025,14 @@ function AppContent({
           solution={solutions[selectedIndex]}
           calculating={isLoading}
           onLockFeedChange={(nextParams) => {
+            recordCalcInput(nextParams);
             void runCalculation(nextParams);
           }}
-          setParams={setParamsWithDirty}
+          setParams={setParams}
           collapsed={sidebarCollapsed}
           onClose={() => setSidebarCollapsed(true)}
           onCalculate={handleCalculate}
           onRandomCalculate={handleRandomCalculate}
-          ratioConfig={ratioConfig}
-          ratioSolution={ratioSolution}
-          ratioPlanIndex={ratioPlanIndex}
-          onRatioConfigChange={setRatioConfig}
-          onSelectRatioPlan={handleSelectRatioPlan}
           feedMode={feedMode}
           onOpenAnnouncement={onOpenAnnouncement}
           onOpenPrivacyPolicy={onOpenPrivacyPolicy}
@@ -1062,9 +1058,7 @@ function AppContent({
               onApplyPoolRate={handleApplyPoolRate}
               matrix={matrix}
               feedMode={feedMode}
-              ratioPlans={ratioSolution?.plans ?? []}
-              selectedRatioPlanIndex={ratioPlanIndex}
-              onSelectRatioPlan={handleSelectRatioPlan}
+              poolBatteryWarn={poolBatteryWarn}
               defaultSelection={defaultSelection}
               profile={{
                 profiles: profileState.profiles,
@@ -1079,26 +1073,38 @@ function AppContent({
               }}
             />
 
+            {/* 搜索已搬到 Worker，主线程只负责收发 */}
             <LoadingOverlay isLoading={isLoading} />
           </main>
 
           <DirtyOverlay
-            show={showDirtyOverlay && paramsDirty}
-            canRestore={!!lastCalcParamsRef.current}
+            // 计算进行中不叠脏遮罩：那一刻的 loading 才是用户要看的信息
+            show={showDirtyOverlay && paramsDirty && !isLoading}
+            canRestore={modeInput !== null}
             onCalculate={() => {
-              runCalculation();
+              // 与顶栏 / 侧栏同一个入口：比例模式必须走方案投影，不能直连底层求解
+              handleCalculate();
               setShowDirtyOverlay(false);
             }}
             onRestore={() => {
-              if (lastCalcParamsRef.current) {
-                setParams({ ...lastCalcParamsRef.current });
+              if (!modeInput) return;
+              // 回滚到「当前模式这份结果是按哪组输入算的」，不是内部投影出来的池参数
+              setParams({ ...modeInput.params });
+              // 输入回到旧值后，旧结果也一并拿回来（切模式时只是不显示，没有丢掉）
+              const cached = modeSnapshotRef.current.get(feedModeRef.current);
+              if (cached) {
+                setSolutions(cached.solutions);
+                setMatrix(cached.matrix);
+                setDefaultSelection(cached.defaultSelection);
+                setSelectedIndex(cached.selectedIndex);
+                setLastDiagnosis(cached.lastDiagnosis);
+                setLastPoolAdjust(cached.lastPoolAdjust);
               }
-              setParamsDirty(false);
               setShowDirtyOverlay(false);
             }}
             onDismiss={() => {
               setShowDirtyOverlay(false);
-              setDirtyDismissed(true);
+              setDismissedInput(currentCalcInput);
             }}
           />
         </section>

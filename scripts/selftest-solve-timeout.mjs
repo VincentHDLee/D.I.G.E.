@@ -156,7 +156,9 @@ console.log("  ✓ SOLVE_TIMEOUT_MS = 10000");
 {
   const app = fs.readFileSync(path.join(here, "../src/App.tsx"), "utf8");
   const cancelAt = app.indexOf("solveRunRef.current?.cancel()");
-  const newWorkerAt = app.indexOf("new Worker(");
+  // 只找「取消之后创建的那个 worker」：比例搜索也自己起 Worker，
+  // 直接 indexOf 会命中更靠前的那一处，检查就失去意义了。
+  const newWorkerAt = app.indexOf("new Worker(", cancelAt);
   assert.ok(cancelAt > 0, "App: cancels previous run");
   assert.ok(
     cancelAt < newWorkerAt,

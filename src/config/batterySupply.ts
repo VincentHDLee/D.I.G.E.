@@ -2,7 +2,7 @@
  * 电池供给数据（单一来源）。
  *
  * 这里只放"做电池要花多少矿、运一次能带多少"这类**外部事实**，
- * 不放求解规则。求解规则在 `src/utils/feedRatio/`。
+ * 不放求解规则（求解在 src/utils/ 各模块里）。
  *
  * 数据来源与状态见 `docs/dev-history/2026-12-02_分地区电池产能上限_模型与数据.md`。
  * 修改数值前请先更新那份文档，保持代码与文档同源。
@@ -40,9 +40,16 @@ export const FUEL_SUPPLY: Readonly<Record<string, FuelSupplyMeta>> = {
 
 /** 各地区每分钟可用的源矿量。两者均不枯竭。 */
 export const REGION_ORE_BUDGET = {
-  wuling: 600,
-  valley: 560,
+  wuling: 1160,
+  valley: 1160,
 } as const;
+
+/**
+ * 1160 = 武陵 600 + 谷地 560。
+ *
+ * 不假设玩家只在本地区炼本地区电池：把两地区的源矿都拿去做同一种电池
+ * 是完全可行的玩法，预算按此上限给，才不会误判"矿不够"。
+ */
 
 export type SupplyRegion = keyof typeof REGION_ORE_BUDGET;
 

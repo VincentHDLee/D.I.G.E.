@@ -264,11 +264,17 @@ check(
   !staleTarget,
   "旧单路 1/45 准入口 6/分方案不得出现（游戏实测会耗尽电池）",
 );
-const target = cells.find(hasFeasiblePair);
+// 池带准入口后，该组合可能被网格的同格更优解挤掉，但求解器仍应保留它作为候选。
+const target =
+  cells.find(hasFeasiblePair) ??
+  new FactoryDesigner(params).solveCandidates().find(hasFeasiblePair);
 check(Boolean(target), "求解器保留两路 1/45@6/分 + 1/22.5@12/分 合法解");
 if (target) {
   const poolFuel = resolveFuel("wulingHigh");
-  const rp = poolPowerForRate(poolFuel, 0.5);
+  const rp = poolPowerForRate(poolFuel, 0.5, {
+    gateAllowed: true,
+    exactRate: true,
+  }); // 武陵地区允许准入口，期望口径须与引擎一致
   const pools = [
     {
       fuel: poolFuel,

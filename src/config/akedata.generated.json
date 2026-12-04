@@ -1,0 +1,120 @@
+{
+  "$comment": "由 scripts/akedata-extract.mjs 生成，请勿手改。数据来源见 AKEDatabase 的 DATA_API.md。",
+  "source": {
+    "gameVersion": "1.7.2",
+    "hotfixVersion": "12286495-6",
+    "versionId": "1.7.2@12286495-6",
+    "tableCfgPath": "public/1.7.2/12286495-6/TableCfg",
+    "extractedAt": "2026-12-03T11:34:40.622Z",
+    "manifestUpdatedAt": "2026-12-01T10:02:57+08:00",
+    "files": {
+      "FactoryFuelItemTable.json": {
+        "md5": "9581de46595328cf375fa363f72ce98a",
+        "bytes": 982
+      },
+      "FactoryBatteryItemTable.json": {
+        "md5": "70b4dd9db032ccfa8f33ad6015f2babe",
+        "bytes": 556
+      },
+      "FactoryMachineCraftTable.json": {
+        "md5": "6e4160c8c96a21a6fca2aa9547e5ef4c",
+        "bytes": 360464
+      },
+      "FactoryDomainItemTransmissionTable.json": {
+        "md5": "6b57cdf03c3eab1c09004dd112735e88",
+        "bytes": 1902
+      }
+    }
+  },
+  "fuels": {
+    "wulingLow": {
+      "akedataId": "item_proc_battery_4",
+      "powerW": 1600,
+      "burnTimeSec": 40,
+      "energyJ": 240000,
+      "batteryEnergyJ": 72000,
+      "oreCostPerItem": 30,
+      "oreChain": [
+        "15×item_originium_enr_powder@2"
+      ],
+      "unresolved": []
+    },
+    "wulingMid": {
+      "akedataId": "item_proc_battery_5",
+      "powerW": 3200,
+      "burnTimeSec": 40,
+      "energyJ": 240000,
+      "batteryEnergyJ": 152000,
+      "oreCostPerItem": 40,
+      "oreChain": [
+        "20×item_originium_enr_powder@2"
+      ],
+      "unresolved": []
+    },
+    "wulingHigh": {
+      "akedataId": "item_proc_battery_6",
+      "powerW": 6400,
+      "burnTimeSec": 40,
+      "energyJ": 240000,
+      "batteryEnergyJ": 304000,
+      "oreCostPerItem": 40,
+      "oreChain": [
+        "20×item_originium_enr_powder@2"
+      ],
+      "unresolved": []
+    },
+    "valleyLow": {
+      "akedataId": "item_proc_battery_1",
+      "powerW": 220,
+      "burnTimeSec": 40,
+      "energyJ": 240000,
+      "batteryEnergyJ": 8800,
+      "oreCostPerItem": 10,
+      "oreChain": [
+        "10×item_originium_powder@1"
+      ],
+      "unresolved": []
+    },
+    "valleyMid": {
+      "akedataId": "item_proc_battery_2",
+      "powerW": 420,
+      "burnTimeSec": 40,
+      "energyJ": 240000,
+      "batteryEnergyJ": 20800,
+      "oreCostPerItem": 15,
+      "oreChain": [
+        "15×item_originium_powder@1"
+      ],
+      "unresolved": []
+    },
+    "valleyHigh": {
+      "akedataId": "item_proc_battery_3",
+      "powerW": 1100,
+      "burnTimeSec": 40,
+      "energyJ": 240000,
+      "batteryEnergyJ": 54000,
+      "oreCostPerItem": 30,
+      "oreChain": [
+        "15×item_originium_enr_powder@2"
+      ],
+      "unresolved": []
+    }
+  },
+  "oreFuel": {
+    "akedataId": "item_originium_ore",
+    "powerW": 50,
+    "burnTimeSec": 8,
+    "energyJ": 48000,
+    "oreCostPerItem": 1
+  },
+  "transmissionCapacities": [
+    {
+      "domainId": "domain_1",
+      "maxCapacity": 1500
+    },
+    {
+      "domainId": "domain_2",
+      "maxCapacity": 1500
+    }
+  ]
+}

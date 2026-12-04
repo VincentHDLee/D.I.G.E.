@@ -8,8 +8,7 @@
  * 判据只用于"提前淘汰必然失败的候选"与"解释失败原因"，
  * 最终仍以整厂仿真为准（相位交错可以让聚合纹波小于逐条之和）。
  */
-import { GAME_CONFIG } from "../../config/game";
-import { resolveFuel } from "../constants";
+import { resolveFuel } from "./constants";
 
 export interface FuelPhysics {
   fuelId: string;
@@ -22,10 +21,28 @@ export interface FuelPhysics {
 }
 
 /** 电池可用电量：容量 ×(1 − 最低电量比例) */
+/**
+ * 可用于缓冲的电量（J）。
+ *
+ * 一个地区摆满用电设备约 15000 的耗电，电池余量必须留够，
+ * 因此安全线取 85000（而非容量 ×(1−5%) 的 95000）。
+ */
+export const USABLE_JOULES = 85000;
+
+/**
+ * 池方案的过渡告警分档（可用电量口径）。
+ *
+ * - ≤ GUARD(85000)：电池最低只放到 15%，加用电器也不易停电 → 绿色
+ * - GUARD..WARN(95000)：最低 5%–15%，余量薄 → 黄色，保留并提示具体电量
+ * - ≥ WARN(95000)：已压到 5% 下限附近甚至更低 → 判死剔除
+ *
+ * 95000 与 100000×(1−5%) 恰好重合，因此红档就是"已经贴着断电线下限"。
+ */
+export const POOL_GUARD_USABLE_J = 85000;
+export const POOL_WARN_USABLE_J = 95000;
+
 export function usableJoules(): number {
-  const capacity = GAME_CONFIG.grid.batteryCapacity;
-  const floor = GAME_CONFIG.solver.minBatteryPercent / 100;
-  return capacity * (1 - floor);
+  return USABLE_JOULES;
 }
 
 /** 解析燃料的物理量；未知燃料返回 null，由调用方决定如何报错 */

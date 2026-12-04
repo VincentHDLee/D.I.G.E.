@@ -28,6 +28,11 @@ const LEGACY_TARGET_POWER_MAX = 32767;
 /** 尾部扩展：目标功率超过 32767 时写入（16 bit，最大 65535） */
 const TARGET_POWER_WIDE_BITS = 16;
 /** 自定义震荡热能池：最多分享 4 条；投料量按 0.1 个/分精度编码 */
+/** 比例供能：最多 4 种电池，份额 1–15，容差取预设索引 */
+const RATIO_SLOTS = 4;
+const RATIO_SHARE_BITS = 4;
+const RATIO_SUPPLY_BITS = 2;
+const RATIO_TOLERANCE_STEPS = [0, 5, 10, 20];
 const POOL_SLOTS = GAME_CONFIG.share.poolSlots;
 const BASE_SLOTS = GAME_CONFIG.share.baseSlots;
 
@@ -300,6 +305,40 @@ const SHARE_FIELDS = assignFieldIndices([
     // 历史 15 bit 槽位：超过 32767 的目标功率写进尾部 targetPowerWide
     max: LEGACY_TARGET_POWER_MAX,
   }),
+  /** 比例供能特征位：0=非比例；2/3/4=参与电池种类数 */
+  createNumberField({
+    key: "ratioSupply",
+    bits: RATIO_SUPPLY_BITS,
+    max: RATIO_SLOTS,
+  }),
+  ...Array.from({ length: RATIO_SLOTS }, (_, i) =>
+    createOptionField({
+      key: `ratioPart${i + 1}Fuel`,
+      bits: PRIMARY_FUEL_BITS,
+      options: FUEL_OPTIONS,
+      // 选项字段不支持 optional，空槽靠 fallbackIndex 落 0；解码按 ratioSupply 跳过
+      fallbackIndex: 0,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
+  ...Array.from({ length: RATIO_SLOTS }, (_, i) =>
+    createNumberField({
+      key: `ratioPart${i + 1}Share`,
+      bits: RATIO_SHARE_BITS,
+      min: 1,
+      max: 15,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
+  createNumberField({
+    key: "ratioTolerance",
+    bits: 2,
+    max: RATIO_TOLERANCE_STEPS.length - 1,
+    optional: true,
+  }),
+  createBooleanField({ key: "ratioCrossRegion", optional: true }),
   createOptionField({
     key: "inputSourceId",
     bits: INPUT_SOURCE_BITS,
@@ -664,6 +703,12 @@ export interface ShareParams {
   multiFuelMode?: "auto" | "legacy" | "mixed" | "primaryOnly" | "secondaryOnly";
   /** 建设地区；缺失=App 默认 free */
   factoryRegion?: "free" | "valley" | "wuling";
+  /** 比例供能配置：不带求解结果，只带可复算的输入 */
+  ratioConfig?: {
+    parts: Array<{ fuelId: string; share: number }>;
+    tolerancePct: number;
+    crossRegion: boolean;
+  };
   maxBranches?: number;
   excludeBelt?: boolean;
   fuelOverrides?: Record<string, { power?: number; burnTime?: number }>;
@@ -926,6 +971,28 @@ export function encodeShareParams(params: ShareParams | null): string | null {
   }
   const activeBranchCount = clampMaxBranches(flat.maxBranches);
 
+  // 比例供能：中间特征字段 + 载荷（非比例时全 0）
+  const ratioConfig = (params as ShareParams).ratioConfig;
+  const ratioParts = Array.isArray(ratioConfig?.parts)
+    ? ratioConfig.parts.slice(0, RATIO_SLOTS)
+    : [];
+  if (ratioParts.length === 1) return null;
+  flat.ratioSupply = ratioParts.length;
+  for (let i = 0; i < ratioParts.length; i += 1) {
+    const part = ratioParts[i];
+    const fuelIndex = encodeOptionIndex(FUEL_OPTIONS, part?.fuelId, -1);
+    if (fuelIndex < 0) return null;
+    const share = Math.round(Number(part?.share));
+    if (!Number.isSafeInteger(share) || share < 1 || share > 15) return null;
+    flat[`ratioPart${i + 1}Fuel`] = FUEL_OPTIONS[fuelIndex].id;
+    flat[`ratioPart${i + 1}Share`] = share;
+  }
+  const toleranceIndex = RATIO_TOLERANCE_STEPS.indexOf(
+    Math.round(Number(ratioConfig?.tolerancePct ?? 10)),
+  );
+  flat.ratioTolerance = toleranceIndex >= 0 ? toleranceIndex : 2;
+  flat.ratioCrossRegion = ratioConfig?.crossRegion === true ? true : undefined;
+
   // 自定义震荡热能池
   const pools = Array.isArray((params as { oscPools?: unknown[] }).oscPools)
     ? (
@@ -1120,6 +1187,43 @@ export function decodeShareParams(value: unknown): ShareParams | null {
   delete decoded._hasBase;
   delete decoded._hasDraftBase;
   for (const field of WIDE_CONFIG_FIELDS) delete decoded[field.key];
+
+  // 比例供能：先还原特征位，再做合法性校验（策略 A：非法即判失败）
+  const ratioSupply = Number(decoded.ratioSupply) || 0;
+  delete decoded.ratioSupply;
+  if (ratioSupply > 0) {
+    if (ratioSupply < 2) return null;
+    const parts: Array<{ fuelId: string; share: number }> = [];
+    const seenFuels = new Set<string>();
+    for (let i = 1; i <= RATIO_SLOTS; i += 1) {
+      const fuel = decoded[`ratioPart${i}Fuel`];
+      const share = Number(decoded[`ratioPart${i}Share`]);
+      delete decoded[`ratioPart${i}Fuel`];
+      delete decoded[`ratioPart${i}Share`];
+      if (i > ratioSupply) continue;
+      if (typeof fuel !== "string" || !fuel) return null;
+      if (!Number.isSafeInteger(share) || share < 1 || share > 15) return null;
+      if (seenFuels.has(fuel)) return null;
+      seenFuels.add(fuel);
+      parts.push({ fuelId: fuel, share });
+    }
+    if (parts.length !== ratioSupply) return null;
+    const toleranceIndex = Number(decoded.ratioTolerance);
+    delete decoded.ratioTolerance;
+    decoded.ratioConfig = {
+      parts,
+      tolerancePct:
+        RATIO_TOLERANCE_STEPS[toleranceIndex] ?? RATIO_TOLERANCE_STEPS[2],
+      crossRegion: decoded.ratioCrossRegion === true,
+    };
+  } else {
+    for (let i = 1; i <= RATIO_SLOTS; i += 1) {
+      delete decoded[`ratioPart${i}Fuel`];
+      delete decoded[`ratioPart${i}Share`];
+    }
+    delete decoded.ratioTolerance;
+  }
+  delete decoded.ratioCrossRegion;
 
   unflattenOverrides(decoded);
   // 目标功率扩展槽：有值就覆盖历史 15 bit 槽

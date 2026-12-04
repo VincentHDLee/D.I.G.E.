@@ -13,9 +13,10 @@ import {
   type ShareParams,
 } from "./shareParams";
 
-const DEFAULT_BASELINE_TOKEN = "BYWbxaWqZPouOzPcHcKNWpiDASHQvyPWmBguyJlWTdOuN";
+const DEFAULT_BASELINE_TOKEN =
+  "GOyurKkuBAqKAbmLJiwmwBVeMUUnlUeOCESqKsvrQmlPpYLIolSN";
 const ORDINARY_BASELINE_TOKEN =
-  "RaryzIwDfybNDJgxSvuyVPngPKVetJUydgMxJAvUkxUPtBdyZYqlnowQtvgfNHEaIWEShEoAqLmexwOeevamDONkGeHNnaUhzNPvdmyYwScVCAnhizkOAyYegBPRqIOkXUcYdUykUersDAtoofoqeTjcUIpBjjEPINFjCMXuuvznhqt";
+  "BWwdDivtjNLEuBbSSgcsyPPemAkhsxcxOhrApappyToocsubgpcTsxYJDWTkBCzjXbkgxgXDIXhNipuRXQQObFgaRfAOrTtQvGabakFMTdkUwjCfSFSjNqdBuRCAEVlKQYfADIAUbWfFJkJYkNaRPKvaCrxhnwxJXhNxDAOWVEWqtwhXkTjCVvp";
 interface CompleteParams extends ShareParams {
   oscPools: OscPoolConfig[];
   manualBaseLines: ManualBaseLine[];

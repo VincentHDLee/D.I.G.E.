@@ -76,6 +76,12 @@ export interface OscPoolConfig {
   preferUse?: boolean;
   /** true 时实际投料必须匹配当前用户输入，后台不得调档或停用后冒称满足。 */
   lockFeedRate?: boolean;
+  /**
+   * 该池是否允许使用物品准入口。
+   * - undefined（默认）：按地区规则与全局开关自动判定
+   * - false：强制不使用准入口（搜索会在无解时回退到此变体）
+   */
+  allowGate?: boolean;
   /** 该池可用的设备容量上限（二分器 3、三分器 5、取货口 1、存货口 1~2、热能池 1） */
   deviceLimit: number;
   /** 投料量上限（个/分钟）；满速带 + 余量由程序折算 */

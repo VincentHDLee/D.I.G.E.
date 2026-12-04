@@ -153,13 +153,21 @@ describe("渐进式有限尝试计划", () => {
     assert.equal(chain.trace.length, 2);
     assert.equal(
       variants.length,
-      16,
+      17,
       "已用过 2000W 宽限，剩余只有 3000W 与 15 个投料变体",
     );
-    assert.equal(chain.trace.length + variants.length, 18);
+    assert.equal(chain.trace.length + variants.length, 19);
     assert.equal(
       new Set(variants.map((variant) => variant.kind)).size > 1,
       true,
+    );
+    // 最后一项必须是「强制无限速」回退：带准入口虽更精确，
+    // 但可能让剩余缺口落进台阶空档而整体无解。
+    const lastVariant = variants[variants.length - 1];
+    assert.equal(lastVariant.gatePolicy, "force-off");
+    assert.equal(
+      lastVariant.params.oscPools?.[lastVariant.poolIndex]?.allowGate,
+      false,
     );
     assert.equal(variants[0]?.poolIndex, 0);
     const other = [...planProgressiveVariants(input, initialChain(input), 999)];

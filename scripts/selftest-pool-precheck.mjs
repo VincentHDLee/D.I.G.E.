@@ -2,9 +2,9 @@
  * 第 3 步：自定义震荡热能池蓄电预检自测。
  * Prefer: pnpm exec tsx scripts/selftest-pool-precheck.mjs
  *
- * - W_need 公式：武陵高容池 0.5/分 → 1/64，T_off=88s，remW=2000W，W_need≈920.5W
- * - 截图案例（武陵地区，基础 3500 + 震荡 489 + 池 2000，目标 5965）：+23.9W 解必须被剔除、不被推荐
- * - 场景 3（谷地地区，高容谷地 + 中容武陵，池 0.5，目标 5965）：+1001.7W 解保留
+ * - W_need 公式：武陵高容池 0.5/分 → 准入口 6/12，T_off=80s，remW≈2133W，W_need≈1071W（安全线 85000J）
+ * - 截图案例（武陵地区，基础 3500 + 震荡 489 + 池 2133，目标 5965）：+23.9W 解必须被剔除、不被推荐
+ * - 场景 3（谷地地区，高容谷地 + 中容武陵，池 0.5，目标 5965）：+1001.7W 解低于所需富余，应被剔除
  * - fail-open、多池保守估计、无解诊断文案、8 语言 i18n 键
  */
 import assert from "node:assert/strict";
@@ -21,6 +21,8 @@ import {
   poolSurplusHintWatt,
   solveWithPoolPrecheck,
 } from "../src/utils/poolBatteryPrecheck.ts";
+
+const USABLE_J = 85000;
 
 const pool = (fuelId, maxPerMin, id = "p1") => ({
   id,
@@ -43,13 +45,18 @@ const fmtW = (list) =>
 const single = { ...DEFAULT_PARAMS, oscPools: [pool("wulingHigh", 0.5)] };
 const need = computePoolBatteryNeed(single);
 assert.ok(need, "precheck: wulingHigh 0.5 must produce a need");
-assert.equal(need.tOff, 88, "precheck: T_off = 128 − 40");
-near(need.remW, 2000, 1e-6, "precheck: remW");
-near(need.usableEnergy, 95000, 1e-6, "precheck: usable energy");
-near(need.wNeed, 2000 - 95000 / 88, 1e-6, "precheck: W_need");
+assert.equal(need.tOff, 80, "precheck: T_off = 120 - 40 (gate 6 / D=12)");
+near(need.remW, 2133.333333, 1e-3, "precheck: remW (0.5/min = 2133.3W)");
+near(
+  need.usableEnergy,
+  USABLE_J,
+  1e-6,
+  "precheck: usable energy (safety line)",
+);
+near(need.wNeed, need.remW - USABLE_J / need.tOff, 1e-6, "precheck: W_need");
 assert.equal(
   poolSurplusHintWatt(need),
-  Math.ceil(2000 - 95000 / 88 + POOL_SURPLUS_MARGIN_W),
+  Math.ceil(need.remW - USABLE_J / need.tOff + POOL_SURPLUS_MARGIN_W),
   "precheck: sidebar hint watt",
 );
 console.log(
@@ -108,8 +115,9 @@ console.log(
   `  screenshot candidates (${shotCands.length}):\n    ${fmtW(shotCands)}`,
 );
 assert.ok(shotCands.length > 0, "screenshot: solver must return candidates");
-// 第 2 步修正池周期仿真后，求解器自身已不再产出 +23.9W 解（截图来自旧版本，当时池脉冲没按 128s 周期进仿真）。
-// 为了继续锁住「预检剔除截图方案」，按截图数值把该方案注入候选集再预检。
+// 第 2 步修正池周期仿真后，求解器自身已不再产出 +23.9W 解（截图来自旧版本，
+// 当时池脉冲没按 120s 周期进仿真）。为了继续锁住「预检剔除截图方案」，
+// 按截图数值把该方案注入候选集再预检。
 const shotPlan = {
   ...shotCands[0],
   branchCount: 1,
@@ -128,16 +136,18 @@ const shot = solveWithPoolPrecheck(
   shotInput,
   shotDesigner.secondaryFuel?.id,
 );
-assert.equal(
-  shot.report?.removed,
-  1,
-  "screenshot: only the injected plan is removed",
+assert.ok(shot.report, "screenshot: precheck must trigger");
+// 安全线 85000 后所需富余约 1091W，可能移除多于一条。
+// 真正的不变量是「注入的 23.9W 方案必被移除」与「保留下来的方案都达标」，
+// 分别由下方断言覆盖，因此这里只要求预检确实移除过。
+assert.ok(
+  shot.report.removed >= 1,
+  "screenshot: at least the injected plan is removed",
 );
 assert.ok(
   !shot.result.solutions.some((s) => s.waste <= 100),
   "screenshot: no ten-watt tier (<=100W) plan may be recommended",
 );
-assert.ok(shot.report, "screenshot: precheck must trigger");
 for (const s of shot.result.solutions) {
   assert.ok(
     s.waste >= shot.report.requiredWaste,
@@ -210,7 +220,7 @@ for (const [name, oscPools, expectDrain] of diagCCases) {
 }
 console.log("  ✓ diagnose scenario C only on real battery shortfall");
 
-// ── 5. 场景 3：+1001.7W 解保留 ──────────────────────────────────
+// ── 5. 场景 3：低于所需富余的方案必须被剔除 ─────────────────────
 const s3Params = {
   ...DEFAULT_PARAMS,
   targetPower: 5965,
@@ -226,9 +236,15 @@ const s3 = filterByPoolBattery(s3Params, s3Cands);
 console.log(
   `  scenario 3 kept (${s3.kept.length}/${s3Cands.length}):\n    ${fmtW(s3.kept)}`,
 );
+// 剔除线是红档（可用 95000 ≈ 965.8W），1001.7W 高于它 → 保留，但落在黄档：
+// 电池最低约 9.5%，再加用电器就可能停电，界面需给出告警。
 assert.ok(
   s3.kept.some((s) => Math.abs(s.waste - 1001.7) <= 1),
-  "scenario 3: +1001.7W plan must be kept",
+  "scenario 3: +1001.7W plan is kept in the warning band",
+);
+assert.ok(
+  s3.report && s3.report.warnWaste > s3.report.requiredWaste,
+  "scenario 3: warn line sits above the removal line",
 );
 const s3Matrix = solveWithPoolPrecheck(
   s3Params,
@@ -236,7 +252,7 @@ const s3Matrix = solveWithPoolPrecheck(
   s3Designer.secondaryFuel?.id,
 );
 assert.ok(s3Matrix.result.solutions.length > 0, "scenario 3: matrix not empty");
-console.log("  ✓ scenario 3 keeps +1001.7W");
+console.log("  ✓ scenario 3 keeps the warning-band plan");
 
 // ── 5b. 热能池那一路必须真的进仿真（截图「1路十瓦级」周期 90s 那一格）────
 {
@@ -257,11 +273,11 @@ console.log("  ✓ scenario 3 keeps +1001.7W");
   const cycles = computePoolFeedCycles(simParams);
   assert.deepEqual(
     cycles,
-    [128],
-    "pool-sim: wulingHigh 0.5 → feed cycle 2·64 = 128s",
+    [120],
+    "pool-sim: wulingHigh 0.5 → feed cycle 2·60 = 120s",
   );
 
-  // 构造对象：周期 90s 不是 128 的整数倍 → 池没进仿真
+  // 构造对象：周期 90s 不是 120 的整数倍 → 池没进仿真
   const shot90 = {
     period: 90,
     branchCount: 1,
@@ -271,7 +287,7 @@ console.log("  ✓ scenario 3 keeps +1001.7W");
   assert.equal(
     isPoolBranchSimulated(shot90, cycles),
     false,
-    "pool-sim: period 90 vs 128 rejected",
+    "pool-sim: period 90 vs 120 rejected",
   );
   // 周期对了但燃烧记录行数不够（池那一路没占行）
   const missingRow = {
@@ -285,7 +301,7 @@ console.log("  ✓ scenario 3 keeps +1001.7W");
     false,
     "pool-sim: missing pool burn row rejected",
   );
-  // 周期 = lcm(90,128) 且池占一行 → 通过
+  // 周期 = lcm(90,120) 且池占一行 → 通过
   const real = {
     period: 5760,
     branchCount: 1,

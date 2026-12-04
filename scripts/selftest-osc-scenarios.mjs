@@ -36,7 +36,10 @@ function best(solveResult) {
 {
   const target = 5800;
   const perMin = 1;
-  const expectedPool = poolPowerForRate(valleyHigh, perMin).watt;
+  const expectedPool = poolPowerForRate(valleyHigh, perMin, {
+    gateAllowed: true,
+    exactRate: true,
+  }).watt;
   const result = run(target, [
     {
       id: "p1",
@@ -68,7 +71,10 @@ function best(solveResult) {
 {
   const target = 9700;
   const perMin = 1.5;
-  const rated = poolPowerForRate(wulingHigh, perMin);
+  const rated = poolPowerForRate(wulingHigh, perMin, {
+    gateAllowed: true,
+    exactRate: true,
+  });
   assert.equal(rated.bands.generators, 1, "1.5 个/分 = 1 台满速热能池");
   assert.equal(rated.remainderDenominator, null, "正好整除时没有余量分支");
 

@@ -14,7 +14,8 @@
       "biome.json",
       "package.json",
       "tsconfig.json",
-      "tsconfig.node.json"
+      "tsconfig.node.json",
+      "!**/akedata.generated.json"
     ]
   },
   "formatter": {

@@ -79,23 +79,14 @@
   "changelog": {
     "sections": [
       {
-        "version": "v1.12.2.1",
-        "title": "v1.12.2.1 Yang baru",
-        "defaultOpen": true,
-        "items": [
-          "Tiga mode pembangkitan di header, pilihan terakhir diingat",
-          "Pasokan rasio baru: beberapa baterai dengan porsi bilangan bulat",
-          "Rencana rasio mendukung toleransi dan menandai apakah bisa direproduksi persis",
-          "Ringkasan menampilkan rasio, konsumsi per menit, dan batas bijih",
-          "Setiap mode menyimpan hasilnya sendiri dan membatalkannya saat parameter berubah"
-        ]
-      },
-      {
         "version": "v1.12.2",
         "title": "v1.12.2 Yang baru",
-        "defaultOpen": false,
+        "defaultOpen": true,
         "items": [
-          "Peningkatan penyimpanan draf kolam osilasi, penjelasan penyebab tidak adanya solusi, dan tampilan ujung grafik beberapa hari yang lebih baik."
+          "Perbaikan penyimpanan draf kolam khusus, petunjuk tanpa solusi, dan ujung grafik multi-hari.",
+          "Header kini menyediakan dua mode pembangkitan (Osilasi / Lanjutan) dan mengingat pilihan terakhir",
+          "Berganti mode tetap menyimpan hasil tiap mode, dan menjadi tidak berlaku saat parameter berubah",
+          "Ringkasan rencana kini memperingatkan saat sisa baterai tipis"
         ]
       },
       {

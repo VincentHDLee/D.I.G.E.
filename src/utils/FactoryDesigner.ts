@@ -43,6 +43,7 @@ import {
   poolPowerForRate,
 } from "./oscBudget";
 import { splitPoolFeed } from "./poolFeedSplit";
+import { resolvePoolGateAllowed } from "./poolGatePolicy";
 import {
   isFuelLimiterSupported,
   normalizeFactoryRegion,
@@ -1051,6 +1052,12 @@ export class FactoryDesigner {
     power: number;
     fuel: Fuel;
     phaseOffsetCells: number;
+    /** 该池支路是否使用物品准入口 */
+    requiresLimiter?: boolean;
+    /** 准入口档位（个/分） */
+    limiterSpeed?: number | null;
+    /** 准入口对应的本地分流分母 */
+    localDenominator?: number;
   }>;
   /** 自定义池投料实际拆分明细（空数组 = 没有启用池），随方案挂给 UI */
   poolFeedSplit: PoolFeedSplitInfo[];
@@ -1159,11 +1166,13 @@ export class FactoryDesigner {
       // 池限速器暂未在调用点启用：开启后候选数量变化会触发
       // pool-precheck 回归守卫（removed 1 → 8），需连同该守卫一起重新基线化。
       // 选档与精确速率能力已在 oscBudget 层实现并测试。
-      const gateAllowed = false;
-      const requestedPerMin = perMin;
+      const gateAllowed = this.gateAllowedForPool(poolCfg);
+      const requestedPerMin = gateAllowed
+        ? Number(poolCfg.maxPerMin) || perMin
+        : perMin;
       const rated = poolPowerForRate(poolFuel, requestedPerMin, {
         gateAllowed,
-        exactRate: false,
+        exactRate: gateAllowed,
         // deviceLimit=0/非法 → 按默认 48；其余限制在 1..48（第 7 步）
         deviceLimit,
       });
@@ -1225,6 +1234,13 @@ export class FactoryDesigner {
         });
       }
     }
+    /** 供回退重建使用 */
+    this.designerParams = params;
+    /** 本次构造是否有池用到了物品准入口 */
+    this.poolsUseGate = this.poolBranches.some(
+      (branch) => branch.requiresLimiter === true,
+    );
+
     this.originalTargetPower = Number(params.targetPower) || 0;
     this.poolPower = Math.min(this.poolPower, this.originalTargetPower);
     this.deviceBudget = Math.max(0, DEFAULT_DEVICE_LIMIT - this.poolDeviceCost);
@@ -1286,16 +1302,18 @@ export class FactoryDesigner {
    * 某燃料的池余量是否允许使用物品准入口。
    * 与系统分支同源：前端「排除物品准入口」开关 + 地区规则共同决定。
    */
-  gateAllowedForPool(fuelId: string): boolean {
-    if (this.excludeItemGateLimiter) return false;
-    const region = this.factoryRegion ?? "free";
-    if (region === "free" || region === "wuling") return true;
-    // 谷地：武陵电池不允许上准入口
-    return !(
-      fuelId === "wulingLow" ||
-      fuelId === "wulingMid" ||
-      fuelId === "wulingHigh"
-    );
+  /** 该池是否允许使用物品准入口（单一判定入口，见 poolGatePolicy） */
+  /** 构造时传入的参数，供「强制无限速」回退重建使用 */
+  designerParams: FactoryDesignerParams;
+
+  /** 本次构造是否有池使用了物品准入口 */
+  poolsUseGate = false;
+
+  gateAllowedForPool(cfg: { fuelId?: string; allowGate?: boolean } | null) {
+    return resolvePoolGateAllowed(cfg, {
+      excludeItemGateLimiter: this.excludeItemGateLimiter,
+      factoryRegion: this.factoryRegion,
+    });
   }
 
   _getDirectBaseConfigs(): Array<{
@@ -2242,7 +2260,30 @@ export class FactoryDesigner {
    * 第 3 步：拆出「合并去重后的全部候选解」，供 worker 在完整候选集上做池蓄电预检
    * （只在矩阵每格最优解上剔除会误丢同格里 waste 足够的候选）。
    */
+  /**
+   * 求解入口。
+   *
+   * 带准入口的池更精确，但可能让剩余缺口落进台阶空档而整体无解。
+   * 若本次构造用到了准入口且直接求解无解，就用「全部池强制无限速」重建一次：
+   * **精度让位于可解性**。重建走新实例，不修改当前对象状态；回退后不再有准入口，
+   * 因此最多递归一层。
+   *
+   * 准入口关闭时该包装是空操作（poolsUseGate === false）。
+   */
   solveCandidates(): SolutionResult[] {
+    const direct = this._solveCandidatesCore();
+    if (direct.length > 0 || !this.poolsUseGate) return direct;
+    const forcedParams: FactoryDesignerParams = {
+      ...this.designerParams,
+      oscPools: (this.designerParams.oscPools ?? []).map((pool) => ({
+        ...pool,
+        allowGate: false,
+      })),
+    };
+    return new FactoryDesigner(forcedParams)._solveCandidatesCore();
+  }
+
+  _solveCandidatesCore(): SolutionResult[] {
     const savedAuto = this.autoPlanBasePools;
     this.autoPlanBasePools = true;
     const trackA = this.runOscillationPipelines();

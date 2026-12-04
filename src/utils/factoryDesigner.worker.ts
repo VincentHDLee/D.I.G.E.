@@ -6,6 +6,7 @@ import type {
 import type { DecisionMatrixGrid, MatrixSelection } from "../types/matrix";
 import { buildSudokuDecisionMatrix } from "./decisionMatrix";
 import { FactoryDesigner } from "./FactoryDesigner";
+
 import {
   type PoolAdjustAttempt,
   type PoolAdjustChainResult,
@@ -268,6 +269,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     cancelRequested = true;
     return;
   }
+
   if (request.type === "solve") {
     cancelRequested = false;
     if (request.progressive === true) {

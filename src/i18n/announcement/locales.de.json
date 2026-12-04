@@ -79,23 +79,14 @@
   "changelog": {
     "sections": [
       {
-        "version": "v1.12.2.1",
-        "title": "v1.12.2.1 Neuerungen",
+        "version": "v1.12.2",
+        "title": "v1.12.2 Neuerungen",
         "defaultOpen": true,
         "items": [
-          "Drei Einspeisemodi in der Kopfzeile, letzte Wahl wird gemerkt",
-          "Neue Verhältniszufuhr: mehrere Batterien mit ganzzahligen Anteilen",
-          "Pläne unterstützen eine Toleranz und zeigen, ob exakt reproduzierbar",
-          "Zusammenfassung zeigt Verhältnis, Verbrauch pro Minute und Erzlimit",
-          "Jeder Modus behält seine Ergebnisse und verwirft sie bei Parameteränderungen"
-        ]
-      },
-      {
-        "version": "v1.12.2",
-        "title": "v1.12.2 Neuigkeiten",
-        "defaultOpen": false,
-        "items": [
-          "Verbesserter Entwurfserhalt für Oszillationsbecken, klarere Hinweise bei fehlenden Lösungen und zuverlässigere Darstellung der Mehr-Tages-Charts."
+          "Verbesserte Aufbewahrung von Entwürfen eigener Pools, Hinweise bei fehlender Lösung und das Ende des Mehrtage-Diagramms.",
+          "Die Kopfzeile bietet jetzt zwei Einspeisemodi (Oszillierend / Erweitert) und merkt sich die letzte Wahl",
+          "Beim Moduswechsel bleiben die Ergebnisse je Modus erhalten und werden bei Parameteränderungen ungültig",
+          "Die Planübersicht warnt nun bei geringer Batteriereserve"
         ]
       },
       {

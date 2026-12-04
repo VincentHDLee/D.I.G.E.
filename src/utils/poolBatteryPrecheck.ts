@@ -10,13 +10,14 @@
  *   (remW − waste) × T_off ≤ E   ⇔   waste ≥ remW − E / T_off = W_need
  *
  * 例：武陵高容池 0.5/分 → 向下取档 1/64，T_off = 128 − 40 = 88s，remW = 2000W，
- *     E = 100000 × 95% = 95000J，W_need ≈ 2000 − 95000/88 ≈ 920.5W。
+ *     E = 85000J（安全线），W_need ≈ 2000 − 95000/88 ≈ 920.5W。
  *
  * 多池保守估计：remW 相加、T_off 取最大值（等价于假设所有池同时熄火、且都熄火最久）。
  * 真实相位错开时缺口更小，所以这个估计只会多剔除、不会漏剔除。
  *
  * 整体 fail-open：任何异常都返回 null，调用方按「无预检」处理，绝不因预检本身出错而丢解。
  */
+
 import type {
   CalcParams,
   PoolAdjustInfo,
@@ -24,17 +25,23 @@ import type {
   SolutionResult,
   WasteRelaxInfo,
 } from "../types/calc";
-import { MIN_BATTERY_CUTOFF, type SudokuDecisionMatrix } from "../types/matrix";
+import type { SudokuDecisionMatrix } from "../types/matrix";
 import { CONSTANTS, resolveFuel } from "./constants";
 import { buildSudokuDecisionMatrix } from "./decisionMatrix";
 import { normalizeDeviceLimit, poolPowerForRate } from "./oscBudget";
 import { POOL_ADJUST_ATTEMPT_LIMIT } from "./poolAdjustChain";
 import { splitPoolFeedForFuel } from "./poolFeedSplit";
+import { resolvePoolGateAllowed } from "./poolGatePolicy";
 import {
   createSearchDeadline,
   readSearchBudget,
   type SearchBudgetStopReason,
 } from "./progressiveSearchBudget";
+import {
+  POOL_GUARD_USABLE_J,
+  POOL_WARN_USABLE_J,
+  USABLE_JOULES,
+} from "./ripple";
 
 /** 剔除阈值在 W_need 之上再留的裕量（W）：吸收电池初始相位与仿真取整误差 */
 export const POOL_SURPLUS_MARGIN_W = 20;
@@ -61,6 +68,11 @@ export interface PoolPrecheckReport extends PoolBatteryNeed {
   removed: number;
   /** 其中因热能池那一路未真正参与仿真 / 周期不是池进料周期整数倍而剔除的数量 */
   unsimulated?: number;
+  /**
+   * 黄档阈值：低于它才需要过渡告警（电池最低 <15%）。
+   * 剔除线是 requiredWaste，两者之间为「能用但余量薄」。
+   */
+  warnWaste?: number;
   /** 候选非空但全部被剔除 */
   allRemoved: boolean;
 }
@@ -80,8 +92,11 @@ export function computePoolBatteryNeed(
       if (!fuel) continue;
       const perMin = Number(cfg.maxPerMin) || 0;
       if (!(perMin > 0)) continue;
+      const gateAllowed = resolvePoolGateAllowed(cfg, params);
       const rated = poolPowerForRate(fuel, perMin, {
         deviceLimit: normalizeDeviceLimit(cfg.deviceLimit),
+        gateAllowed,
+        exactRate: gateAllowed,
       });
       const d = rated.remainderDenominator;
       if (d == null || !(d > 0) || !(rated.remainderWatt > 0)) continue;
@@ -94,8 +109,7 @@ export function computePoolBatteryNeed(
       poolCount += 1;
     }
     if (poolCount === 0 || !(tOff > 0)) return null;
-    const usableEnergy =
-      CONSTANTS.BATTERY_CAPACITY * (1 - MIN_BATTERY_CUTOFF / 100);
+    const usableEnergy = USABLE_JOULES;
     const wNeed = remW - usableEnergy / tOff;
     if (!Number.isFinite(wNeed)) return null;
     return { remW, tOff, usableEnergy, wNeed, poolCount };
@@ -126,8 +140,11 @@ export function computePoolFeedCycles(params: CalcParams): number[] {
       if (!fuel) continue;
       const perMin = Number(cfg.maxPerMin) || 0;
       if (!(perMin > 0)) continue;
+      const gateAllowed = resolvePoolGateAllowed(cfg, params);
       const rated = poolPowerForRate(fuel, perMin, {
         deviceLimit: normalizeDeviceLimit(cfg.deviceLimit),
+        gateAllowed,
+        exactRate: gateAllowed,
       });
       const d = rated.remainderDenominator;
       if (d == null || !(d > 0) || !(rated.remainderWatt > 0)) continue;
@@ -191,8 +208,7 @@ export function filterByPoolBattery<T extends { waste: number } & PoolSimShape>(
     const need = computePoolBatteryNeed(params);
     if (!need || !(need.wNeed > 0)) {
       if (unsimulated === 0) return { kept: candidates, report: null };
-      const usableEnergy =
-        CONSTANTS.BATTERY_CAPACITY * (1 - MIN_BATTERY_CUTOFF / 100);
+      const usableEnergy = USABLE_JOULES;
       return {
         kept: simulated,
         report: {
@@ -209,7 +225,12 @@ export function filterByPoolBattery<T extends { waste: number } & PoolSimShape>(
         },
       };
     }
-    const requiredWaste = need.wNeed + POOL_SURPLUS_MARGIN_W;
+    // 红档剔除线：可用电量 95000（电池只剩 5%，已贴在断电下限上）
+    const requiredWaste =
+      need.remW - POOL_WARN_USABLE_J / need.tOff + POOL_SURPLUS_MARGIN_W;
+    // 黄档告警线：可用电量 85000（电池最低 15%，安全）
+    const warnWaste =
+      need.remW - POOL_GUARD_USABLE_J / need.tOff + POOL_SURPLUS_MARGIN_W;
     const kept = simulated.filter(
       (s) => Number.isFinite(s.waste) && s.waste >= requiredWaste,
     );
@@ -218,6 +239,7 @@ export function filterByPoolBattery<T extends { waste: number } & PoolSimShape>(
       report: {
         ...need,
         requiredWaste,
+        warnWaste,
         total: candidates.length,
         removed: candidates.length - kept.length,
         unsimulated,
@@ -655,4 +677,22 @@ export function solveWithPoolDowngrade(
     attempts,
     ...(stopReason ? { stopReason } : {}),
   };
+}
+
+/**
+ * 按方案浪费估算电池最低电量（%）。
+ *
+ * 电池在熄火段需要补上的能量 ≈ (remW − waste) × T_off，
+ * 因此最低电量 = 1 − 该能量 / 容量。用于黄档提示"还能加多少用电器"。
+ */
+export function poolEstimatedFloorPercent(
+  need: Pick<PoolBatteryNeed, "remW" | "tOff"> | null,
+  waste: number,
+  capacity = CONSTANTS.BATTERY_CAPACITY,
+): number | null {
+  if (!need || !(capacity > 0)) return null;
+  if (!Number.isFinite(waste) || waste < 0) return null;
+  const drainedJ = Math.max(0, need.remW - waste) * need.tOff;
+  const floor = 1 - drainedJ / capacity;
+  return Math.max(0, Math.min(1, floor)) * 100;
 }
