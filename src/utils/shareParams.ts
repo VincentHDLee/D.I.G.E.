@@ -7,6 +7,7 @@ import {
   INPUT_SOURCE_OPTIONS,
   isCustomFuel,
   PARAM_LIMITS,
+  resolveFuel,
   SECONDARY_FUEL_OPTIONS,
 } from "./constants";
 import { toFeedTenths } from "./poolFeedSplit";
@@ -588,6 +589,34 @@ const WIDE_CONFIG_FIELDS = [
     }),
   ),
 ];
+/** 只在零投料、零台数或显式空数组有用户意图时追加的可选草稿附录。 */
+const DRAFT_STATE_FIELDS = [
+  createBooleanField({
+    key: "_hasDraftPools",
+    optional: true,
+    missingRawValue: 0,
+  }),
+  createBooleanField({
+    key: "_hasDraftBase",
+    optional: true,
+    missingRawValue: 0,
+  }),
+  ...Array.from({ length: POOL_SLOTS }, (_, index) =>
+    createBooleanField({
+      key: `pool${index + 1}HasDraft`,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
+  ...Array.from({ length: BASE_SLOTS }, (_, index) =>
+    createBooleanField({
+      key: `base${index + 1}HasDraft`,
+      optional: true,
+      missingRawValue: 0,
+    }),
+  ),
+];
+
 const LAYOUT_FIELDS = [
   ...[...SHARE_FIELDS].sort((a, b) => a.index - b.index),
   ...WIDE_CONFIG_FIELDS,
@@ -613,6 +642,7 @@ const LAYOUT_FIELDS = [
       missingRawValue: 0,
     }),
   ),
+  ...DRAFT_STATE_FIELDS,
 ];
 
 export interface ShareParams {
@@ -638,6 +668,148 @@ export interface ShareParams {
   excludeBelt?: boolean;
   fuelOverrides?: Record<string, { power?: number; burnTime?: number }>;
   [key: string]: unknown;
+}
+
+/** 编码前保真校验：只检查当前实际承载的配置，不扩出另一套协议。 */
+type SharePreservationIssue = {
+  reason: "unsupported_fuel" | "uncarried_override";
+  fuelId: string;
+  source: string;
+};
+
+const NESTED_FUEL_IDS = new Set(FUEL_OPTIONS.map((fuel) => fuel.id));
+
+function asSlotRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function isEncodableNestedFuel(value: unknown): value is string {
+  return typeof value === "string" && NESTED_FUEL_IDS.has(value);
+}
+
+function findUncarriedOverride(
+  params: ShareParams,
+  fuelId: string,
+  source: SharePreservationIssue["source"],
+): SharePreservationIssue | null {
+  // 主副燃料的覆盖值已经有独立的展开和还原字段，沿用原有实现。
+  if (fuelId === params.primaryFuelId || fuelId === params.secondaryFuelId) {
+    return null;
+  }
+
+  const overrides = params.fuelOverrides;
+  const base = FUELS[fuelId];
+  const effective = resolveFuel(fuelId, overrides);
+  const fail = (): SharePreservationIssue => ({
+    reason: "uncarried_override",
+    fuelId,
+    source,
+  });
+  if (!base || !effective) return fail();
+
+  for (const field of ["power", "burnTime"] as const) {
+    // 缺省覆盖与原 resolveFuel 一样回落基础值，不是被消费的差异。
+    if (overrides?.[fuelId]?.[field] === undefined) continue;
+    const effectiveValue = effective[field];
+    if (
+      typeof effectiveValue !== "number" ||
+      !Number.isFinite(effectiveValue) ||
+      effectiveValue !== base[field]
+    ) {
+      return fail();
+    }
+  }
+  return null;
+}
+
+function findReferenceIssue(
+  slot: Record<string, unknown>,
+  source: SharePreservationIssue["source"],
+  value: unknown,
+  params: ShareParams,
+): SharePreservationIssue | null {
+  const quantity = Number(value ?? 0);
+  // 非正值沿用原编码校验与草稿边界，不在这个检查里解释草稿语义。
+  if (!Number.isFinite(quantity) || quantity <= 0) return null;
+  if (!isEncodableNestedFuel(slot.fuelId)) {
+    return {
+      reason: "unsupported_fuel",
+      fuelId: String(slot.fuelId ?? ""),
+      source,
+    };
+  }
+  return findUncarriedOverride(params, slot.fuelId, source);
+}
+
+function findSharePreservationIssue(
+  params: ShareParams,
+): SharePreservationIssue | null {
+  const pools = Array.isArray(params.oscPools) ? params.oscPools : [];
+  for (const [index, value] of pools.slice(0, POOL_SLOTS).entries()) {
+    const slot = asSlotRecord(value);
+    if (!slot) continue;
+    const issue = findReferenceIssue(slot, "pool", slot.maxPerMin, params);
+    if (issue) return { ...issue, source: `pool_${index + 1}` };
+  }
+
+  const baseLines = Array.isArray(params.manualBaseLines)
+    ? params.manualBaseLines
+    : [];
+  for (const [index, value] of baseLines.slice(0, BASE_SLOTS).entries()) {
+    const slot = asSlotRecord(value);
+    if (!slot) continue;
+    const issue = findReferenceIssue(slot, "base", slot.count, params);
+    if (issue) return { ...issue, source: `base_${index + 1}` };
+  }
+  return null;
+}
+
+function hasDraftPoolIntent(value: unknown): boolean {
+  const slot = asSlotRecord(value);
+  return (
+    slot !== undefined &&
+    Number(slot.maxPerMin ?? 0) === 0 &&
+    isEncodableNestedFuel(slot.fuelId)
+  );
+}
+
+function hasDraftBaseIntent(value: unknown): boolean {
+  const slot = asSlotRecord(value);
+  return (
+    slot !== undefined &&
+    Number(slot.count ?? 0) === 0 &&
+    isEncodableNestedFuel(slot.fuelId)
+  );
+}
+
+function setDraftFlag(flat: ShareParams, key: string, present: boolean): void {
+  if (present) flat[key] = true;
+  else delete flat[key];
+}
+
+function appendDraftState(
+  flat: ShareParams,
+  params: ShareParams,
+  pools: ReadonlyArray<Record<string, unknown> | undefined>,
+  baseLines: ReadonlyArray<Record<string, unknown> | undefined>,
+): void {
+  const hasExplicitPoolArray =
+    Array.isArray(params.oscPools) && pools.length === 0;
+  setDraftFlag(
+    flat,
+    "_hasDraftPools",
+    hasExplicitPoolArray || pools.some(hasDraftPoolIntent),
+  );
+  setDraftFlag(flat, "_hasDraftBase", baseLines.some(hasDraftBaseIntent));
+
+  pools.forEach((slot, index) => {
+    setDraftFlag(flat, `pool${index + 1}HasDraft`, hasDraftPoolIntent(slot));
+  });
+  baseLines.forEach((slot, index) => {
+    setDraftFlag(flat, `base${index + 1}HasDraft`, hasDraftBaseIntent(slot));
+  });
 }
 
 /** Flatten fuelOverrides into internal _hasOverrides / _*Override fields */
@@ -734,6 +906,8 @@ function unflattenOverrides(decoded: ShareParams): void {
 
 export function encodeShareParams(params: ShareParams | null): string | null {
   if (!params) return null;
+  // 对实际承载的配置无法证明保真时，只允许走原有失败路径。
+  if (findSharePreservationIssue(params)) return null;
   const flat = flattenOverrides(params);
   // v1.11.1: keep historical bit slots but always encode the wide-window values.
   flat.maxWaste = 1000;
@@ -815,6 +989,7 @@ export function encodeShareParams(params: ShareParams | null): string | null {
   if (!needsWideConfig) {
     for (const field of WIDE_CONFIG_FIELDS) delete flat[field.key];
   }
+  appendDraftState(flat, params, pools, baseLines);
 
   let packed = 0n;
   let offset = 0n;
@@ -882,7 +1057,7 @@ export function decodeShareParams(value: unknown): ShareParams | null {
   }
 
   // 自定义震荡热能池
-  if (decoded._hasPools === true) {
+  if (decoded._hasPools === true || decoded._hasDraftPools === true) {
     const pools: Array<Record<string, unknown>> = [];
     for (let i = 1; i <= POOL_SLOTS; i += 1) {
       const fuel = decoded[`pool${i}Fuel`];
@@ -892,7 +1067,10 @@ export function decodeShareParams(value: unknown): ShareParams | null {
       const enabled = decoded[`pool${i}Enabled`] !== false;
       const locked = decoded[`pool${i}LockFeedRate`] === true;
       const originalRate = decoded._wideConfig === true ? rate : rate / 10;
-      if (typeof fuel === "string" && rate > 0) {
+      if (
+        typeof fuel === "string" &&
+        (rate > 0 || decoded[`pool${i}HasDraft`] === true)
+      ) {
         pools.push({
           id: `pool_${i}`,
           fuelId: fuel,
@@ -905,6 +1083,7 @@ export function decodeShareParams(value: unknown): ShareParams | null {
       }
     }
     if (pools.length > 0) decoded.oscPools = pools;
+    else if (decoded._hasDraftPools === true) decoded.oscPools = [];
   }
   for (let i = 1; i <= POOL_SLOTS; i += 1) {
     delete decoded[`pool${i}Fuel`];
@@ -913,16 +1092,21 @@ export function decodeShareParams(value: unknown): ShareParams | null {
     delete decoded[`pool${i}Enabled`];
     delete decoded[`pool${i}PreferUse`];
     delete decoded[`pool${i}LockFeedRate`];
+    delete decoded[`pool${i}HasDraft`];
   }
   delete decoded._hasPools;
+  delete decoded._hasDraftPools;
 
   // 手动常驻行
-  if (decoded._hasBase === true) {
+  if (decoded._hasBase === true || decoded._hasDraftBase === true) {
     const lines: Array<Record<string, unknown>> = [];
     for (let i = 1; i <= BASE_SLOTS; i += 1) {
       const fuel = decoded[`base${i}Fuel`];
       const count = Number(decoded[`base${i}Count`]) || 0;
-      if (typeof fuel === "string" && count > 0) {
+      if (
+        typeof fuel === "string" &&
+        (count > 0 || decoded[`base${i}HasDraft`] === true)
+      ) {
         lines.push({ id: `mbl_${i}`, fuelId: fuel, count });
       }
     }
@@ -931,8 +1115,10 @@ export function decodeShareParams(value: unknown): ShareParams | null {
   for (let i = 1; i <= BASE_SLOTS; i += 1) {
     delete decoded[`base${i}Fuel`];
     delete decoded[`base${i}Count`];
+    delete decoded[`base${i}HasDraft`];
   }
   delete decoded._hasBase;
+  delete decoded._hasDraftBase;
   for (const field of WIDE_CONFIG_FIELDS) delete decoded[field.key];
 
   unflattenOverrides(decoded);

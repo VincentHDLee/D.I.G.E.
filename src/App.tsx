@@ -20,7 +20,6 @@ import { I18nProvider, useI18n } from "./i18n";
 import type { CalcParams, SolutionResult } from "./types/calc";
 import type { DecisionMatrixGrid, MatrixSelection } from "./types/matrix";
 import type { ProfileModalMode, ProfilesStorageState } from "./types/profile";
-import { DEFAULT_PARAMS } from "./utils/defaultParams";
 import type {
   PoolAdjustSummary,
   WorkerResponse,
@@ -35,6 +34,7 @@ import {
   choosePreferredSolution,
   hasPreferredPoolIntent,
 } from "./utils/poolPreference";
+import { normalizeProfileParams } from "./utils/profileParams";
 import {
   createProfileId,
   getActiveProfile,
@@ -73,25 +73,19 @@ interface BootstrapState {
 
 const getBootstrapState = (): BootstrapState => {
   const profileState = loadProfilesStorage();
-  if (typeof window === "undefined") {
-    const active = getActiveProfile(profileState);
-    return {
-      params: active ? { ...active.params } : { ...DEFAULT_PARAMS },
-      profileState,
-      isUrlSession: false,
-    };
-  }
-  const sharedParams = getShareParamsFromUrl();
-  if (sharedParams) {
-    return {
-      params: { ...DEFAULT_PARAMS, ...sharedParams } as CalcParams,
-      profileState,
-      isUrlSession: true,
-    };
+  if (typeof window !== "undefined") {
+    const sharedParams = getShareParamsFromUrl();
+    if (sharedParams) {
+      return {
+        params: normalizeProfileParams(sharedParams),
+        profileState,
+        isUrlSession: true,
+      };
+    }
   }
   const active = getActiveProfile(profileState);
   return {
-    params: active ? { ...active.params } : { ...DEFAULT_PARAMS },
+    params: normalizeProfileParams(active?.params),
     profileState,
     isUrlSession: false,
   };
@@ -732,10 +726,7 @@ function AppContent({
     }) => {
       const now = Date.now();
       const newId = createProfileId();
-      const nextParams = {
-        ...DEFAULT_PARAMS,
-        ...importedShare,
-      } as CalcParams;
+      const nextParams = normalizeProfileParams(importedShare);
       const newProfile = {
         id: newId,
         name: name.slice(0, 32),

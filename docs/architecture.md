@@ -1,8 +1,9 @@
 # 架构与代码说明
 
 面向接手维护的人：这个工具由哪几块拼起来、求解是怎么算的、哪些东西**不能动**。
-应用版本：`dige@1.12.0`（游戏 1.7 口径）｜本轮文档：v1.12.0.1｜记录日期：2026-11-27。
+应用版本：`dige@1.12.2`（游戏 1.7 口径，用户明确指定）｜现行数据层修订：v1.12.1.6｜最早记录日期：2026-11-27｜本轮同步：2026-12-01。
 文档版本与应用包版本分开管理，见 [开发文档版本规则](dev-history/VERSIONING.md)。
+本章说明现行架构与不变量；最新实现提交、验收计数和实际待办另见 [CURRENT_STATE.md](CURRENT_STATE.md)。本次同步不改变代码与应用版本。
 
 ## 一、整体数据流
 
@@ -22,7 +23,9 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 ```
 
 参数来源有三条，优先级从高到低：URL / 电网码导入 → 本地存档 → `DEFAULT_PARAMS`。
-直接调用 `FactoryDesigner.solve()` 只走核心双轨求解和建盘，不走 worker 的池预检调整链。具体边界见 [自定义池预检调整链](pool-adjust-chain.md)。
+启动参数与显式链接 / 电网码导入由 `App.tsx` 调用 `normalizeProfileParams()`；`profileStorage.ts` 的读取与保存复用同一纯函数。它负责已知容器与条目的防护、缺省池深拷贝、确定性 ID 收尾及未知字段透传，**不是求解规则重排或分享协议验证器**。日常 UI 编辑、求解请求和 URL 会话的自动保存生命周期保持原样，不为每个按键再造一套参数状态。
+
+直接调用 `FactoryDesigner.solve()` 只走核心双轨求解和建盘，不走 worker 的池预检调整链。具体边界见[自定义池预检调整链](pool-adjust-chain.md)。
 
 ## 二、求解内核（`src/utils/FactoryDesigner.ts`）
 
@@ -49,7 +52,7 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 
 **仿真校验**（`PowerCycleSimulator`）：逐秒推进电池电量（容量 100000J），要求全程不低于 5%、不出现提前耗尽，并输出周期、均值功率、方差、最小蓄电量。
 
-**排序 / 分桶**（`src/utils/decisionMatrix.ts`）：浪费（5W 容差）→ 分流器数 → 分支数 → 副燃料震荡速率 → 方差。行 = 1~3 路取货口，列 = ≤100W / 100~500W / >500W；右下角（3 路 × 千瓦）是物理废解，永不填。
+**稳定排序 / 分桶**（`src/utils/decisionMatrix.ts`）：比较用浪费先按 5W 取固定档位，再依次比较分流器数、分支数、副燃料震荡速率、方差；若这些维度完全相同，最后用既有 `buildCandidateSignature()` 作确定性收尾。行 = 1~3 路取货口，列 = ≤100W / 100~500W / >500W；右下角（3 路 × 千瓦）是物理废解，永不填。不能把「waste 差值不大就继续放下级成本」嵌在第一级判断里，因为可借此形成顺序循环。固定档位只用于稳定比较，不修改候选真实 waste、求解预算、投料或仿真值；(0,2) 的纯常驻特权和 (2,2) 的废格均保留。
 
 ## 三、燃料与规则
 
@@ -179,15 +182,45 @@ base = max(1200, params.maxWaste)
 
 ---
 
+### 玩法语境：蓝图配比与设备压力
+
+当前生产保留分仓满速带与有限预算修正，不将多池相位的相位差或全部玩家的早期储电问题普遍化为无解。用户补充的基地核心储电与项目常量当前为 `100000 J`，另有至少 5% 和正电量约束；实际低谷仍需按不同功率、电池产能配比和交错投料核对，不能解释为全部布局绝不会熄机。
+
+未来模型可区分地图共享设备压力、设备容量和配方/基建占用。用户提供的量级分别是武陵主基地约 **608**、副基地旧水坝约 **288**，参考案例包括：供电桩压力/容量为 1/1，中继器为 2/1，项目关注的热能池、分流／汇流与取货/存货口通常为 1/1。这些是后续区域模型研究的事实背景，**不是本轮已覆盖全部地区、构建出完整新设备预算公式的证明**。现阶段不擅自将固定 48 变成普适全局物理上限，也不为更深度玩家扩张无限组合搜索。
+
 ## 四、分享与存档
 
 | 通道 | 实现 | 兼容约束 |
 | --- | --- | --- |
 | URL `?p=<Base52>` | `shareParams.ts` 位域编解码 | 字段顺序与 bit 宽度不可改，只能末尾追加可选字段 |
 | DIGE 电网码 | `gridCode.ts`：`DIGE + 地区 + 功率 + 主 + 副 + 模式 + 载荷` | 人读头仅展示，**载荷权威**；头与载荷不一致按载荷载入并提示 |
-| 本地存档 | `profileStorage.ts`，多槽位 + 内置预设 | 存档名旧格式有归一化映射 |
+| 本地存档 | `profileStorage.ts` + `profileParams.ts`，多槽位 + 内置预设 | 存档名旧格式有归一化映射；同型扩展元数据保留，普通读取不无故写回 |
 
-`phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion` 都是**末尾追加的可选字段**，缺失即走旧默认——这是兼容老链接的唯一手段。
+`phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion` 是末尾追加的可选字段。`WIDE_CONFIG_FIELDS`、独立的 `poolNPreferUse`、`poolNLockFeedRate` 以及后续的草稿状态附录，同样遵守只追加位置、缺失则按原有语义回落。这是兼容旧链接的手段，但**不意味着所有新字段共享同一默认含义或完整原始数据保真合同**。未表达新意图时不追加草稿附录。
+
+本地归一化保留可判定的数字字符串对应值，但不自行取整 / 夹幅现存有限数值，不因存储读写删除零台数草稿。同型更高根版本号原样保留其它扩展键；无效根 JSON 或完全不可判定的结构仍采用现有默认兜底，不宣称完整未来版本恢复能力。`preferUse` 不升级为锁定；设备原值与求解预算归一化仍是分离的两层。协议未携带的原始行 / 池 ID 及未知字段无法由分享码恢复，不能将本地保留误写成分享无损。详见[本轮任务书](dev-history/2026-12-01_v1.12.1.4_存档导入归一化与迁移方案.md)。
+
+### 编码前保真准入（v1.12.1.5）
+
+`shareParams.ts::findSharePreservationIssue()` 是维度有限、无 I/O 的纯函数，供 `encodeShareParams()` 在原位域展开之前调用。它核对前四个池 / 常驻行里实际投料或台数引用的燃料能否映射到既有编码槽，以及被引用覆盖的实际消费值能否由当前主副燃料通道保留。不能证明保真就直接返回 `null`，由原分享失败提示告知用户，不能静默转成 `ore` 或回落基础燃料。
+
+主副燃料的覆盖展开和还原照旧。草稿 presence 已另由下一节附录实现。零投料、零台数草稿不会因为这一层校验被强制清除或阻断实际方案的分享。原始条目 ID、未知字段、四槽上限与未登记扩展字段仍分开说明。该层不改变解码、旧码准入、燃料下标、求解或运行时设备预算。
+
+### 草稿状态附录（v1.12.1.6）
+
+`shareParams.ts::DRAFT_STATE_FIELDS` 在原有所有字段、包括可选 `lockFeedRate` 尾部后，增加 **20 bits** 的可选草稿信息：两个根意图标记各 2 bits；前四个池槽与前四个常驻槽各一个草稿标记，每槽 2 bits。标志缺失仍按旧语义回落，不触发新的 presence 解释。
+
+编码只在需要表示新增信息时追加：有真实可编码燃料且投料量为零的启用或停用池、台数为零的常驻草稿，以及显式 `oscPools: []`。不把缺失燃料或空槽提升为 `ore`，也不增加第五槽。旧字段布局、燃料索引、真实 Float64/设备宽值和显式锁定十分位保持不变；未表达新意图的历史 token 继续精确重编码。
+
+新读取器才恢复新增草稿，完成后删除附录中间标记，不让它们进入业务 `CalcParams`。旧读取器只保留原有正值语义，不能称其支持新增草稿的往返。不承诺原始 id、未知键或整个 raw map 的任意无损传输；此前对无法保真的有效配置拒绝出码的检查仍然生效。
+
+### 旧辅助降档器的预算
+
+`solveWithPoolDowngrade()` 保留为旧辅助导出，未被生产 Worker 引入；其执行预算现在复用 `createSearchDeadline/readSearchBudget`、`POOL_ADJUST_ATTEMPT_LIMIT` 和 `POOL_ADJUST_BUDGET_MS`，默认初次加最多 17 步、共享总计 8 秒。外部合法的更早绝对截止点优先，重试不重置预算。首轮到期或非法截止点不会调用求解器；已发起的同步计算不承诺硬中断，但返回中的 `stopReason` 必须真实反映停止原因，包括无活动池的一次调用超过截止点的情形。正常 inactive 行为保持原有字段，这项保护不改变现行正常链预算，也不扩大搜索空间或承诺全局最优。源码中的 `POOL_DOWNGRADE_MAX_ATTEMPTS = 400` 只是为兼容旧导出而保留的历史名字；`normalizeDowngradeAttempts()` 仍会受 `POOL_ADJUST_ATTEMPT_LIMIT` 所约束，不能把它当成默认 400 次可继续调用的许可。详见 [pool-adjust-chain.md](pool-adjust-chain.md) 的补充边界。
+
+### 自有参数码 ≠ 官方游戏蓝图
+
+[Grid Code B](grid-code.md) 的 `DIGE` 头与 Base52 载荷用于本站参数恢复。布局 JSON / PNG（含分支图片打包）用于展示 **分流器＋汇流器的摆法**，供玩家参照铺设，**不是官方游戏可直接导入的蓝图文件**。不能在测试或交接中把“本项目导入可用”称为“游戏官方蓝图导入可用”；游戏原生格式不在本轮范围。
 
 ## 五、UI 结构
 
@@ -226,6 +259,8 @@ App.tsx
 
 主题走 `useTheme.ts`（`dige_theme`，未手动覆盖时按 6:00–18:00 切白天）。切换主题后 Chart.js 必须强制重绘，只改 CSS class 不够。
 
+- 时间窗口最末点也不能混入另一种瞬时口径：其功率/池功率取最后桶的均值、电量取最后桶低谷、燃烧取存在性。这样保留真实末端摘要，但不能把恰好落在某个脉冲的瞬时值冒充相邻聚合曲线的同口径值。周期模式的原拼接端点方式保留，详见[七天末端修复](dev-history/2026-12-01_七天窗口末端取样口径修复.md)。
+
 ## 六、i18n
 
 - `zh` 是 source of truth；8 种语言（含 `id`）必须齐全。
@@ -235,7 +270,7 @@ App.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、336 keys 同步
+pnpm run i18n translate                                    # 8 语言、348 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
@@ -243,9 +278,24 @@ pnpm exec tsx scripts/selftest-gate-burst.mjs              # 准入口与池脉�
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs       # 调整链与限幅 / 真实窗口
 pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/candidateSignature.test.ts src/utils/chartWindow.test.ts src/utils/progressiveSearchBudget.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build
+pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存资源断言
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 与 CI 注册的 **15 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 15 文件测试。当前功能基线已核验 **109/109（27 suites）**；历史档案里的 102/102 是合并当时结果。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+原有 12 个 `scripts/selftest-*.mjs`，加上发布小节工具与重复保护的 `selftest-i18n-release.mjs` 后，当前 CI 共执行 13 个脚本，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **21 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 21 文件测试。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
+
+较早的功能实现阶段实测 **178/178（29 suites）、0 fail、0 skip/todo**；21 个 TS 文件包含新增草稿保真、旧辅助预算和无活动池截止边界，另有既有诊断分发用例扩展。实际日志：[21文件与lint](../../.tmp-recovery/upstream-review/v1.12.1.6-lint-and-all-typescript.log)、[脚本与构建产物](../../.tmp-recovery/upstream-review/v1.12.1.6-scripts-and-build.log)。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
+
+当前加入七天末端回归后的总回归结果为 **21 files、179/179、29 suites、0 fail、0 skip/todo**，Node `24.21.0` 下的 `453 modules` 生产构建记录见[完整自动检查日志](../../.tmp-recovery/upstream-review/v1.12.1.6-seven-day-endpoint-full-validation.log)。图表窗口回归 **8/8**，既保留原周期拼接，也覆盖末端脉冲反例；浏览器中实际 Chart.js 的末端与本桶均值一致，差值为0。该合计不包含此前被取消或已停止的执行。
+
+### PWA 与真实生命周期边界
+
+现有的 manifest、实际 Service Worker 注册与 `registration.update()` 提供了网页可安装、缓存与更新的基础。生产 build 后自测只覆盖实际应进入预缓存的入口 JS、计算 Worker、manifest、图标和燃料 WebP 文件，不能据此宣称各类安装、首次离线打开、缓存升级和后台恢复已完成真实生命周期验收。
+
+完整 PWA 生命周期独立登记为 **`v1.12.3 待办`**，未获本模块开发授权，也不在本轮预定义修改注册链。现在保留现有本地 Worker 求解与 Service Worker 资源支持的区别；需要真实安装入口、离线重开、新缓存接管与重载、设备后台恢复，以及合适的事件通道，不能用 `devOptions.enabled=false` 的开发环境或虚构 DOM 结果代替。专项约束与证据标准见 [v1.12.3 PWA 生命周期待办](dev-history/2026-12-01_v1.12.3_PWA生命周期_待办.md)。
+
+`devOptions.enabled=false`，因此宿主 `3001 → 容器 5173` 的 Docker 开发环境只用于普通网页行为验收，不能据此把正式离线能力写成已完成。自动检查优先由代理执行，其余可由代理驱动的真实浏览器场景优先自动检查，再按真机、线上、原生输入和游戏内证据的单独特定环境补充核验；复制、导入、系统分享及失败提示留到用户指定的 `1.12.1.n` fork/main 和 Cloudflare 环境统一验收。[验证日志](../../.tmp-recovery/upstream-review/v1.12.1.5-docker-pwa-validation-final-utf8.log)。
+
+改分享码、燃料顺序、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 

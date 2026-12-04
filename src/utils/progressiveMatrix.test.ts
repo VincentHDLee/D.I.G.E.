@@ -52,7 +52,9 @@ describe("有界渐进式矩阵合并", () => {
   const designer = new FactoryDesigner(params);
   const candidates = designer.solveCandidates();
   const secondaryId = designer.secondaryFuel?.id;
-  const source = buildSudokuDecisionMatrix(candidates, secondaryId);
+  // 明确首解是阶段性片段，避免要求“完整初始集合”还凭空包含一个更优候选。
+  const initialSubset = candidates.slice(0, Math.ceil(candidates.length / 2));
+  const source = buildSudokuDecisionMatrix(initialSubset, secondaryId);
   const initial: ProgressiveDecisionSnapshot = {
     ...source,
     selectedIndex: source.solutions.length - 1,

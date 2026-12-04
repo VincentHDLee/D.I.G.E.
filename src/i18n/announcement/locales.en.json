@@ -79,9 +79,17 @@
   "changelog": {
     "sections": [
       {
+        "version": "v1.12.2",
+        "title": "v1.12.2 What's new",
+        "defaultOpen": true,
+        "items": [
+          "Improved draft-pool preservation, clearer failure diagnostics, and more reliable ends of multi-day charts."
+        ]
+      },
+      {
         "version": "v1.12.1.0",
         "title": "What's new in v1.12.1.0",
-        "defaultOpen": true,
+        "defaultOpen": false,
         "items": [
           "The decision board and saved profiles stay pinned while scrolling on mobile, with power and battery details clearly shown on a separate second line.",
           "Drag the mobile decision board by its title, with the surrounding page clearly visible and still scrollable.",
@@ -202,7 +210,8 @@
           "Language selector shows native and translated names",
           "Fixed fuel/battery/facility names to match official in-game terminology",
           "Fixed display issue when switching solutions"
-        ]
+        ],
+        "defaultOpen": false
       },
       {
         "version": "v1.5.0",
@@ -210,7 +219,8 @@
         "items": [
           "Added input source selection: Warehouse / Packaging Machine (10s/item)",
           "Packer mode now shows an input warning"
-        ]
+        ],
+        "defaultOpen": false
       },
       {
         "version": "v1.4.0",
@@ -219,7 +229,8 @@
           "Improved cycle chart accuracy to better align with burn cycles",
           "Large datasets are automatically simplified; toggle \"Precise Values\" for full detail",
           "Hover info now shows time"
-        ]
+        ],
+        "defaultOpen": false
       },
       {
         "version": "v1.3.0",
@@ -229,7 +240,8 @@
           "Chart supports wheel zoom, drag, pinch zoom, and mobile pan",
           "Added per-branch battery burn-state lines",
           "Cycle chart, fuel consumption, and diagram sections are collapsible"
-        ]
+        ],
+        "defaultOpen": false
       }
     ]
   }

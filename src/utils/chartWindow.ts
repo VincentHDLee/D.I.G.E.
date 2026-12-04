@@ -186,8 +186,14 @@ export function buildChartWindow(
         ),
       );
     }
-    // 保留窗口末端实际数据，公式仍按 final × secondsPerPoint 对应正确时刻。
-    output.push(sampleAt(series, offset + span, step, interpolate));
+    const range = bucketIndices(bucketCount - 1, bucketCount, span, offset);
+    output.push(
+      mode === "cycle"
+        ? sampleAt(series, offset + span, step, interpolate)
+        : operation(
+            bucketSamples(series, range.start, range.end, step, interpolate),
+          ),
+    );
     return output;
   };
 

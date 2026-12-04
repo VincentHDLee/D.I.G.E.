@@ -42,8 +42,10 @@ const params: CalcParams = {
 const factory = new FactoryDesigner(params);
 const candidates = factory.solveCandidates();
 const secondaryId = factory.secondaryFuel?.id;
+// 初始首解只为一个已有片段；后续候选必须来自真实候选全集，不手工拼接“更优指标”。
+const initialSubset = candidates.slice(0, Math.ceil(candidates.length / 2));
 const base = {
-  ...buildSudokuDecisionMatrix(candidates, secondaryId),
+  ...buildSudokuDecisionMatrix(initialSubset, secondaryId),
   poolPrecheck: null,
   poolAdjust: null,
   secondaryId,

@@ -79,9 +79,17 @@
   "changelog": {
     "sections": [
       {
+        "version": "v1.12.2",
+        "title": "v1.12.2 Neuigkeiten",
+        "defaultOpen": true,
+        "items": [
+          "Verbesserter Entwurfserhalt für Oszillationsbecken, klarere Hinweise bei fehlenden Lösungen und zuverlässigere Darstellung der Mehr-Tages-Charts."
+        ]
+      },
+      {
         "version": "v1.12.1.0",
         "title": "Neuerungen in v1.12.1.0",
-        "defaultOpen": true,
+        "defaultOpen": false,
         "items": [
           "Auf Mobilgeräten bleiben Entscheidungsbrett und Speicherleiste oben fixiert; Leistung und Batteriestand stehen vollständig in einer eigenen zweiten Zeile.",
           "Das mobile Entscheidungsbrett lässt sich am Titel ziehen; die Seite dahinter bleibt sichtbar und scrollbar.",
@@ -202,7 +210,8 @@
           "Sprachauswahl zeigt nativen Namen und Übersetzung",
           "Brennstoff-/Batterie-/Anlagennamen an offizielle Spielterminologie angepasst",
           "Anzeigefehler beim Lösungswechsel behoben"
-        ]
+        ],
+        "defaultOpen": false
       },
       {
         "version": "v1.5.0",
@@ -210,7 +219,8 @@
         "items": [
           "Eingabequelle hinzugefügt: Lager / Verpackungseinheit (10s/Stück)",
           "Verpackungsmodus zeigt jetzt eine Eingabewarnung"
-        ]
+        ],
+        "defaultOpen": false
       },
       {
         "version": "v1.4.0",
@@ -219,7 +229,8 @@
           "Verbesserte Genauigkeit des Zyklusdiagramms zur besseren Ausrichtung an Brennzyklen",
           "Große Datenmengen werden automatisch vereinfacht; „Genaue Werte\" für vollständige Details",
           "Hover-Info zeigt jetzt die Zeit an"
-        ]
+        ],
+        "defaultOpen": false
       },
       {
         "version": "v1.3.0",
@@ -229,7 +240,8 @@
           "Mausrad-Zoom, Ziehen, Pinch-Zoom und mobiles Schwenken",
           "Brennzustandslinien pro Zweig hinzugefügt",
           "Zyklusdiagramm, Brennstoffverbrauch und Diagramm einklappbar"
-        ]
+        ],
+        "defaultOpen": false
       }
     ]
   }
