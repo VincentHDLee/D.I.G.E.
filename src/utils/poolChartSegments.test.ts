@@ -103,4 +103,22 @@ describe("buildPoolSegments：1/64 高容武陵（6400 W、40 s、周期 128 s�
     assert.equal(poolAverageWatt(undefined), 0);
     assert.equal(poolWattAt(undefined, 10), 0);
   });
+
+  it("负时间仍按周期正确取样，不全部熄火", () => {
+    const segs = buildPoolSegments({
+      oscPools: [
+        {
+          id: "p1",
+          fuelId: "wulingHigh",
+          enabled: true,
+          deviceLimit: 48,
+          maxPerMin: 0.5,
+        },
+      ],
+    });
+    assert.equal(poolWattAt(segs, 39), 6400);
+    assert.equal(poolWattAt(segs, -89), 6400);
+    assert.equal(poolWattAt(segs, 40), 0);
+    assert.equal(poolWattAt(segs, -88), 0);
+  });
 });

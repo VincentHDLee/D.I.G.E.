@@ -153,6 +153,14 @@ base = max(1200, params.maxWaste)
 
 完整触发条件、预检公式、CI 与历史接口边界见 [池预检调整链语义](pool-adjust-chain.md)。
 
+### 渐进式出解的预算与签名基础（v1.12.1.2 阶段一）
+
+- 阶段一 `73da5af` **仅完成纯函数辅助**，没有增加 worker 消息或修改 App 生命周期；普通求解仍由 `factoryDesigner.worker.ts` 一次性返回并终止，保持现有 10 秒硬超时和取消顺序。
+- `src/utils/progressiveSearchBudget.ts` 提供 `createSearchDeadline(startedAtEpochMs)` 与 `readSearchBudget({ usedAttempts, deadline, now? })`。共享时间使用既有 `POOL_ADJUST_BUDGET_MS = 8_000`，共享次数直接读取 `POOL_ADJUST_ATTEMPT_LIMIT = 18`，它来自原链 `1 + 两个冗余档 + 15 个投料步`，不是每个新批次重置一次。
+- 预算结果包含 `canContinue`、非负的 `remainingMs` / `remainingAttempts` 和原因。第 17 次后最多剩一次；第 18 次、超过次数或已经到达绝对截止点均停止。无效时钟、负数 / 非整数 attempt、NaN / Infinity deadline 保守返回 `reason="invalid_budget"`，不能转化为无限预算。有效时钟可为测试注入，实际时间族是 epoch 的 `Date.now()`。
+- `src/utils/candidateSignature.ts` 把原 `FactoryDesigner._buildOutputSignature()` 的字段组合实现抽成共享纯函数，私有入口仅作薄委托，保留分支燃料兜底、限速缺失、排序字段与一位小数口径。缺省不改变求解、池预检或原始候选顺序。签名字段是既有候选去重口径，不是全局最优证明。
+- **限制**：预算判定不调度搜索；一次同步 `FactoryDesigner.solveCandidates()` 依然不能在内部被取消。跨 `postMessage` 的方案对象引用不属于同一引用域，后续增量必须以消息内部引用及矩阵槽位处理，不能跨批次 `indexOf` 比指针。
+
 ---
 
 ## 四、分享与存档
@@ -183,12 +191,22 @@ App.tsx
  ├─ solution/
  │   ├─ SudokuDecisionMatrix/   3×3 九宫格 + 仪表盘 + 移动端弹层
  │   ├─ SolutionList/           方案选择 / 摘要 / 存档工具条 / 燃料 BOM / ChartSection
- │   ├─ SolutionChart.tsx       周期图表（电量 / 功率 / 池功率 / 燃烧状态）
+ │   ├─ SolutionChart.tsx       周期 / 时间窗口图表（电量 / 功率 / 池功率 / 燃烧状态）
  │   └─ SolutionDiagram/        流程图、池分带图、蓝图 PNG 导出
  ├─ overlays/                   加载 / 参数改动 / 分享状态 / 更新提示
  ├─ modals/                     公告 / 分享 / 导入 / 存档 / FAQ / 隐私 / 自定义燃料
  └─ ui/useDraggablePanel.ts     桌面/移动端共用的拖动、居中、越界钳制与可选位置记忆
 ```
+
+### 图表周期 / 时间窗口
+
+- `SolutionList/ChartSection.tsx` 只持有当前会话的显示模式、时间窗口及拉条展开状态。默认周期显示；选时间显示后才可展开 10min / 30min / 2h / 12h / 1day / 7days 六档，选择后自动收起，不写分享码，也不新增 localStorage。
+- `SolutionChart.tsx` 先按原来方式获取四类日志并重采样，再调用 **纯函数** `src/utils/chartWindow.ts`（没有新依赖、不依赖 React / DOM）。周期档覆盖 **-0.5P → 1.5P**；时间档覆盖 **0 → W**。
+- 转换后，真实秒数 = `timeOffsetSeconds + 点下标 × secondsPerPoint`。缩放 / 拖动仍按点下标工作，周期窗口的负时间仅用于刻度、tooltip 和池曲线取样。`poolWattAt` 使用正模 `((t % cycle) + cycle) % cycle`，不再受 JS 负余数符号影响。
+- 每个系列最多 **1000** 点，不把整个 7 天按周期实体复制。电量取桶内最低观察值，功率与池功率取离散样本均值，燃烧序列保留桶内有燃烧的信号。窗口是**稳态周期平铺 / 聚合近似**，不是逐时游戏回放；周期未知（P=0）与单点日志走保护回落，不虚构未知周期。
+- 精确值开关仍读 `logSecondsPerPoint` 等现有字段。模式、窗口或周期变化时复位缩放；切换主题 / 精确值时保持当前选择。蓝图导出仍画单周期，本次没有改导出或协议。
+
+- **不再采用取点拟合或额外均值概览**：用户否决后，原有选点拟合 `638d5eb` 已由 `8f4f5da` 完整撤销，整周期均值 `08a7b03` 也由 `d03f46c` 撤销；后续区间均值原型未提交并已丢弃。`SolutionChart` 直接使用上述窗口结果，不再有全周期常量替换、区间桶二次聚合，或按时间桶坐标过滤整数下标的二次选点。上述窗口自身的稳态聚合近似边界仍如实保留，不能冒称游戏逐时回放。
 
 主题走 `useTheme.ts`（`dige_theme`，未手动覆盖时按 6:00–18:00 切白天）。切换主题后 Chart.js 必须强制重绘，只改 CSS class 不够。
 
@@ -201,17 +219,17 @@ App.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、327 keys 同步
+pnpm run i18n translate                                    # 8 语言、337 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
 pnpm exec tsx scripts/selftest-gate-burst.mjs              # 准入口与池脉冲正反场景
 pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs       # 调整链与限幅 / 真实窗口
-pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
+pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failureDiagnose.test.ts src/utils/candidateSignature.test.ts src/utils/chartWindow.test.ts src/utils/progressiveSearchBudget.test.ts src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
 pnpm build
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 以及上述 7 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+全部 12 个 `scripts/selftest-*.mjs` 以及上述 10 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 

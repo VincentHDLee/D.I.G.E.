@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../i18n";
 import type { SolutionResult } from "../../../types/calc";
+import {
+  CHART_TIME_WINDOWS,
+  type ChartDisplayMode,
+  type ChartTimeWindowSeconds,
+} from "../../../utils/chartWindow";
 import { CONSTANTS } from "../../../utils/constants";
 import Toggle from "../../ui/Toggle";
 import SolutionChart from "../SolutionChart";
@@ -16,6 +21,21 @@ export interface ChartSectionProps {
   poolSegments?: import("../SolutionChart").PoolSegments;
 }
 
+const CONTROL_BUTTON =
+  "inline-flex h-7 shrink-0 items-center gap-1 border px-2 text-xs select-none transition-colors";
+const INACTIVE_BUTTON =
+  "border-endfield-gray-light text-endfield-text/70 hover:border-endfield-yellow/60";
+const ACTIVE_BUTTON =
+  "border-endfield-yellow text-endfield-yellow bg-endfield-yellow/10";
+const WINDOW_LABEL_KEYS: Record<ChartTimeWindowSeconds, string> = {
+  600: "chartWindow10min",
+  1800: "chartWindow30min",
+  7200: "chartWindow2h",
+  43200: "chartWindow12h",
+  86400: "chartWindow1day",
+  604800: "chartWindow7days",
+};
+
 export default function ChartSection({
   solution,
   targetPower,
@@ -27,9 +47,14 @@ export default function ChartSection({
   poolSegments,
 }: ChartSectionProps) {
   const { t } = useI18n();
+  const [displayMode, setDisplayMode] = useState<ChartDisplayMode>("cycle");
+  const [windowSeconds, setWindowSeconds] =
+    useState<ChartTimeWindowSeconds>(600);
+  const [windowExpanded, setWindowExpanded] = useState(false);
   const chartHeaderRef = useRef<HTMLDivElement>(null);
   const chartControlsRef = useRef<HTMLDivElement>(null);
   const chartDescRef = useRef<HTMLDivElement>(null);
+  const windowToggleRef = useRef<HTMLButtonElement>(null);
   const [showChartDataDesc, setShowChartDataDesc] = useState(true);
 
   useEffect(() => {
@@ -51,19 +76,79 @@ export default function ChartSection({
     return () => observer.disconnect();
   }, []);
 
+  const selectMode = (mode: ChartDisplayMode) => {
+    setDisplayMode(mode);
+    setWindowExpanded(false);
+  };
+  const selectWindow = (seconds: ChartTimeWindowSeconds) => {
+    setWindowSeconds(seconds);
+    setWindowExpanded(false);
+    windowToggleRef.current?.focus();
+  };
+
   return (
     <div className="bg-endfield-gray border border-endfield-gray-light p-2 sm:p-4">
       <div
         ref={chartHeaderRef}
-        className="flex items-center justify-between mb-2 gap-2 relative"
+        className="flex flex-wrap items-center justify-between gap-2 mb-2 relative"
       >
         <div
           ref={chartDescRef}
-          className={`text-[11px] text-endfield-text/70 whitespace-nowrap ${showChartDataDesc ? "block" : "invisible absolute pointer-events-none"}`}
+          className={`text-[11px] text-endfield-text/70 whitespace-nowrap ${
+            showChartDataDesc
+              ? "block"
+              : "invisible absolute pointer-events-none"
+          }`}
         >
-          {t("chartDataDesc")}
+          {displayMode === "time" ? t("chartTiledHint") : t("chartDataDesc")}
         </div>
-        <div ref={chartControlsRef} className="flex items-center gap-2 ml-auto">
+
+        <div
+          ref={chartControlsRef}
+          className="ml-auto flex flex-wrap items-center justify-end gap-2"
+        >
+          <fieldset
+            className="m-0 inline-flex border-0 p-0"
+            aria-label={t("cycleChart")}
+          >
+            <legend className="sr-only">{t("cycleChart")}</legend>
+            <button
+              type="button"
+              aria-pressed={displayMode === "cycle"}
+              onClick={() => selectMode("cycle")}
+              className={`${CONTROL_BUTTON} ${
+                displayMode === "cycle" ? ACTIVE_BUTTON : INACTIVE_BUTTON
+              }`}
+            >
+              {t("chartModeCycle")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={displayMode === "time"}
+              onClick={() => selectMode("time")}
+              className={`${CONTROL_BUTTON} ${
+                displayMode === "time" ? ACTIVE_BUTTON : INACTIVE_BUTTON
+              }`}
+            >
+              {t("chartModeTime")}
+            </button>
+          </fieldset>
+
+          {displayMode === "time" ? (
+            <button
+              ref={windowToggleRef}
+              type="button"
+              className={`${CONTROL_BUTTON} ${INACTIVE_BUTTON}`}
+              aria-expanded={windowExpanded}
+              aria-controls="chart-window-choices"
+              aria-label={`${t("chartTimeWindow")} ${t(WINDOW_LABEL_KEYS[windowSeconds])}`}
+              title={t("chartTiledHint")}
+              onClick={() => setWindowExpanded((expanded) => !expanded)}
+            >
+              {t(WINDOW_LABEL_KEYS[windowSeconds])} ▾
+            </button>
+          ) : null}
+
           <button
             type="button"
             role="switch"
@@ -108,6 +193,37 @@ export default function ChartSection({
           </button>
         </div>
       </div>
+
+      {displayMode === "time" && windowExpanded ? (
+        <fieldset
+          id="chart-window-choices"
+          className="mb-2 flex flex-wrap gap-1 border-0 p-0"
+          aria-label={t("chartTimeWindow")}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setWindowExpanded(false);
+              windowToggleRef.current?.focus();
+            }
+          }}
+        >
+          <legend className="sr-only">{t("chartTimeWindow")}</legend>
+          {CHART_TIME_WINDOWS.map((seconds) => (
+            <button
+              key={seconds}
+              type="button"
+              className={`${CONTROL_BUTTON} ${
+                seconds === windowSeconds ? ACTIVE_BUTTON : INACTIVE_BUTTON
+              }`}
+              aria-pressed={seconds === windowSeconds}
+              onClick={() => selectWindow(seconds)}
+            >
+              {t(WINDOW_LABEL_KEYS[seconds])}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+
       <SolutionChart
         poolSegments={poolSegments}
         solution={solution}
@@ -116,6 +232,8 @@ export default function ChartSection({
         batteryCapacity={CONSTANTS.BATTERY_CAPACITY}
         hideHoverDetails={hideHoverDetails}
         preciseValues={preciseValues}
+        displayMode={displayMode}
+        windowSeconds={windowSeconds}
       />
     </div>
   );

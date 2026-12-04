@@ -97,6 +97,7 @@ git branch -D _upr
 | 上游合并了 #18 | 以合并后的 `origin/main` 为新基线；下一轮 `origin/main.._upr` 只剩新提交。旧 PR 关闭后按第六步新开 |
 | 某个提交只改 `docs/` | 过滤时整条消失（`--prune-empty`），属于预期行为。因此 `main` 领先 `origin/main` 的提交数会多于 `upstream-pr` |
 | 只限本机开发环境的提交 | 默认过滤只移除 `docs/`，**不会自动排除端口等开发配置**。更新 `upstream-pr` 前必须核对专门交付清单并显式剔除 / 还原本机配置差异，不能照旧盲推。v1.12.0.2 的 `89724b2`（3001 / LAN / HMR，相关 `vite.config.ts`、`docker-compose.dev.yml`、根 README 差异）默认排除，见 handover 第十三节 |
+| 混合代码 + 文档，或有专门排除的提交 | 在独立 worktree 按清单从 `main` cherry-pick，排除纯文档及明确本机配置提交，再过滤 `docs/`。混合提交只允许在证明冲突全部位于 `docs/` 后删这些文档候选改动（中文路径先 `core.quotePath=false` 校验）；不能用 ours/theirs 吞掉代码冲突。最终必须确认旧上游是祖先、文档计数为 0、剩余差异逐项可解释。v1.12.1.0 已按此法完成 |
 | 误在 `upstream-pr` 上手工提交 | 不要推送；按第四步从 `main` 重新生成并覆盖本地分支 |
 | 过滤结果里出现 `docs/` 文件 | 停止推送，检查是否有提交把 `docs` 改成其他大小写或路径 |
 | 中途换模型 / 新话题接手 | 先读 `handover.md`、当前任务书、相关待议文档，再核对 `git status` 与基线 commit；有未提交实现但未写验收证据的，只能视为未完成。每个模块完成后即时回写文档，不能只把结论留在聊天里 |
