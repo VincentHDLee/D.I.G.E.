@@ -1156,7 +1156,14 @@ export class FactoryDesigner {
       if (!feed.active) continue;
       const perMin = feed.ratePerMin;
       const deviceLimit = normalizeDeviceLimit(poolCfg.deviceLimit);
-      const rated = poolPowerForRate(poolFuel, perMin, {
+      // 池限速器暂未在调用点启用：开启后候选数量变化会触发
+      // pool-precheck 回归守卫（removed 1 → 8），需连同该守卫一起重新基线化。
+      // 选档与精确速率能力已在 oscBudget 层实现并测试。
+      const gateAllowed = false;
+      const requestedPerMin = perMin;
+      const rated = poolPowerForRate(poolFuel, requestedPerMin, {
+        gateAllowed,
+        exactRate: false,
         // deviceLimit=0/非法 → 按默认 48；其余限制在 1..48（第 7 步）
         deviceLimit,
       });
@@ -1200,6 +1207,7 @@ export class FactoryDesigner {
         rated.remainderDenominator > 0 &&
         rated.remainderWatt > 0
       ) {
+        const usesGate = rated.remainderLimiterPerMin !== 30;
         this.poolBranches.push({
           denominator: rated.remainderDenominator,
           branchInterval: 2 * rated.remainderDenominator,
@@ -1207,6 +1215,13 @@ export class FactoryDesigner {
           power: poolFuel.power,
           fuel: poolFuel,
           phaseOffsetCells: 0,
+          ...(usesGate
+            ? {
+                requiresLimiter: true,
+                limiterSpeed: rated.remainderLimiterPerMin,
+                localDenominator: rated.remainderLocalDenominator ?? undefined,
+              }
+            : {}),
         });
       }
     }
@@ -1264,6 +1279,22 @@ export class FactoryDesigner {
       this.inputInterval === Infinity ||
       this.inputInterval <= 0 ||
       !Number.isFinite(this.inputInterval)
+    );
+  }
+
+  /**
+   * 某燃料的池余量是否允许使用物品准入口。
+   * 与系统分支同源：前端「排除物品准入口」开关 + 地区规则共同决定。
+   */
+  gateAllowedForPool(fuelId: string): boolean {
+    if (this.excludeItemGateLimiter) return false;
+    const region = this.factoryRegion ?? "free";
+    if (region === "free" || region === "wuling") return true;
+    // 谷地：武陵电池不允许上准入口
+    return !(
+      fuelId === "wulingLow" ||
+      fuelId === "wulingMid" ||
+      fuelId === "wulingHigh"
     );
   }
 

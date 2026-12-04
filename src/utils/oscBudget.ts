@@ -19,6 +19,9 @@ import type { Fuel } from "./constants";
 import { splitPoolFeedForFuel } from "./poolFeedSplit";
 
 /** 母带满速：仓库/封装机模型里震荡枚举使用的基准（个/分钟） */
+/** 准入口周期槽位：一档 = 6 个/分，5 档 = 30 个/分 */
+const GATE_CYCLE_SLOTS = 5;
+
 export const BELT_ITEMS_PER_MINUTE = GAME_CONFIG.grid.portItemsPerMinute;
 
 /** 传送带吞物品 bug：每 30 分钟丢 1 个 */
@@ -313,6 +316,8 @@ export function perMinuteToWatt(fuel: Fuel, perMinute: number): number {
 
 export interface DenominatorMatch {
   denominator: number;
+  /** 物品准入口档位；30 表示未使用准入口 */
+  limiterPerMin: number;
   watt: number;
   deviceCost: number;
   lossFraction: number;
@@ -332,6 +337,11 @@ export function matchDenominator(
     lossTolerance?: number;
     beltPerMinute?: number;
     mode?: "nearest" | "down";
+    /**
+     * 是否允许用物品准入口表达速率（rate = limiterPerMin / D）。
+     * 默认关闭，保持既有行为不变。
+     */
+    gateAllowed?: boolean;
   } = {},
 ): DenominatorMatch | null {
   const range = singleBranchRange(fuel, options);
@@ -339,26 +349,41 @@ export function matchDenominator(
   const mode = options.mode ?? "nearest";
   const costLimit = normalizeDeviceLimit(options.deviceLimit);
 
+  // 无准入口：rate = 30 / D；有准入口：rate = limiterPerMin / D
+  const limiters = options.gateAllowed ? [30, 6, 12, 18, 24] : [30];
+
   let best: DenominatorMatch | null = null;
-  for (let d = 1; d <= range.deviceMaxDenominator; d += 1) {
-    const cost = deviceCostOfDenominator(d);
-    if (!cost || cost.total > costLimit) continue;
-    const w = branchWatt(fuel, d, beltPerMinute);
-    if (w <= 0) continue;
-    if (mode === "down" && w > watt + 1e-9) continue;
-    const delta = w - watt;
-    if (
-      !best ||
-      Math.abs(delta) < Math.abs(best.deltaWatt) ||
-      (Math.abs(delta) === Math.abs(best.deltaWatt) && w > best.watt)
-    ) {
-      best = {
-        denominator: d,
-        watt: w,
-        deviceCost: cost.total,
-        lossFraction: branchLossFraction(fuel, d, beltPerMinute),
-        deltaWatt: delta,
-      };
+  for (const limiterPerMin of limiters) {
+    for (let d = 1; d <= range.deviceMaxDenominator; d += 1) {
+      const usesGate = limiterPerMin !== 30;
+      const cost = deviceCostOfDenominator(d, usesGate);
+      if (!cost || cost.total > costLimit) continue;
+
+      const w = usesGate
+        ? perMinuteToWatt(fuel, limiterPerMin / d)
+        : branchWatt(fuel, d, beltPerMinute);
+      if (w <= 0) continue;
+      if (mode === "down" && w > watt + 1e-9) continue;
+      const delta = w - watt;
+      if (
+        !best ||
+        Math.abs(delta) < Math.abs(best.deltaWatt) - 1e-9 ||
+        (Math.abs(Math.abs(delta) - Math.abs(best.deltaWatt)) <= 1e-9 &&
+          (best.limiterPerMin !== 30
+            ? limiterPerMin === 30 || w > best.watt
+            : w > best.watt))
+      ) {
+        best = {
+          denominator: d,
+          limiterPerMin,
+          watt: w,
+          deviceCost: cost.total,
+          lossFraction: usesGate
+            ? 0
+            : branchLossFraction(fuel, d, beltPerMinute),
+          deltaWatt: delta,
+        };
+      }
     }
   }
   return best;
@@ -421,6 +446,10 @@ export interface PoolRatePower {
   remainderWatt: number;
   /** 余量吸附到的分母；null = 没有可用震荡档位 */
   remainderDenominator: number | null;
+  /** 余量使用的准入口档位；30 表示未使用 */
+  remainderLimiterPerMin: number;
+  /** 余量的本地分流分母（2^a·3^b），供分流树使用 */
+  remainderLocalDenominator: number | null;
   /** 余量支路设备占用（取货口 + 存货口 + 热能池 + 分流器） */
   remainderDeviceCost: number;
   /** 总设备占用 */
@@ -443,20 +472,35 @@ export function poolPowerForRate(
     deviceLimit?: number;
     lossTolerance?: number;
     beltPerMinute?: number;
+    /** 是否允许余量使用物品准入口（rate = limiterPerMin / D） */
+    gateAllowed?: boolean;
+    /**
+     * 是否跳过十分位取整、直接按传入速率匹配。
+     * 仅供「允许准入口」的池使用：4/3 若被取整成 1.3 就再也命中不了。
+     */
+    exactRate?: boolean;
   } = {},
 ): PoolRatePower {
   // 整数十分位口径（与 poolFeedSplit 一致）：拆成多条满速常驻 + 零头，
   // 避免 limit / fullRate 的浮点 floor 在 0.1 步进上抖动（例如 1.5/1.5 落到 0.9999…）。
   const split = splitPoolFeedForFuel(fuel, maxPerMin);
-  const limit = split.ratePerMin;
-  const generators = split.residentCount;
-  const remainderPerMin = split.remainderPerMin;
+  const fullSpeed = fullSpeedPerMinute(fuel);
+  const exact = options.exactRate === true && fullSpeed > 0;
+  const limit = exact ? maxPerMin : split.ratePerMin;
+  const generators = exact
+    ? Math.floor(maxPerMin / fullSpeed + 1e-9)
+    : split.residentCount;
+  const remainderPerMin = exact
+    ? Math.max(0, maxPerMin - generators * fullSpeed)
+    : split.remainderPerMin;
   const bands = bandPlanFor(fuel, generators);
   const deviceLimit = normalizeDeviceLimit(options.deviceLimit);
   const remainingDeviceLimit = deviceLimit - bands.deviceCost;
 
   let remainderWatt = 0;
   let remainderDenominator: number | null = null;
+  let remainderLimiterPerMin = 30;
+  let remainderLocalDenominator: number | null = null;
   let remainderDeviceCost = 0;
   let remainderActualPerMin = 0;
   if (remainderPerMin > 1e-9 && remainingDeviceLimit > 0) {
@@ -468,16 +512,25 @@ export function poolPowerForRate(
       ...options,
       deviceLimit: remainingDeviceLimit,
       mode: "down",
+      gateAllowed: options.gateAllowed ?? false,
     });
     if (matched) {
       const cost = deviceCostOfDenominator(matched.denominator)?.total ?? 0;
       if (cost <= remainingDeviceLimit) {
         remainderWatt = matched.watt;
-        remainderDenominator = matched.denominator;
+        // 有档位时：有效分母 = 本地分母 × 5 / k，与系统分支口径一致
+        const k = matched.limiterPerMin / 6;
+        const usesGate = matched.limiterPerMin !== 30;
+        remainderDenominator = usesGate
+          ? (matched.denominator * GATE_CYCLE_SLOTS) / k
+          : matched.denominator;
+        remainderLocalDenominator = matched.denominator;
+        remainderLimiterPerMin = matched.limiterPerMin;
         remainderDeviceCost = cost;
-        remainderActualPerMin =
-          (options.beltPerMinute ?? BELT_ITEMS_PER_MINUTE) /
-          matched.denominator;
+        remainderActualPerMin = usesGate
+          ? matched.limiterPerMin / matched.denominator
+          : (options.beltPerMinute ?? BELT_ITEMS_PER_MINUTE) /
+            matched.denominator;
       }
     }
   }
@@ -493,6 +546,8 @@ export function poolPowerForRate(
     remainderActualPerMin,
     remainderWatt,
     remainderDenominator,
+    remainderLimiterPerMin,
+    remainderLocalDenominator,
     remainderDeviceCost,
     deviceCost,
     maxPerMin: limit,

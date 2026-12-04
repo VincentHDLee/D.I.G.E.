@@ -7,9 +7,12 @@ import {
   INPUT_SOURCES,
   PARAM_LIMITS,
 } from "../../../utils/constants";
+import type { RatioSolution } from "../../../utils/feedRatio/types";
 import CloseButton from "../../ui/CloseButton";
+import type { FeedMode } from "../FeedModeSwitch";
 import AdvancedSettingsField from "./AdvancedSettingsField";
 import BasePowerBuilder from "./BasePowerBuilder";
+import FeedRatioField, { type RatioConfig } from "./FeedRatioField";
 import FuelConfigField from "./FuelConfigField";
 import OscillationPoolField from "./OscillationPoolField";
 import OtherSettingsField from "./OtherSettingsField";
@@ -33,6 +36,12 @@ export interface SidebarProps {
   onCalculate: () => void;
   onRandomCalculate: () => void;
   onOpenAnnouncement: (tab: string) => void;
+  ratioConfig: RatioConfig;
+  ratioSolution: RatioSolution | null;
+  ratioPlanIndex: number;
+  feedMode: FeedMode;
+  onRatioConfigChange: (next: RatioConfig) => void;
+  onSelectRatioPlan: (index: number) => void;
   onOpenPrivacyPolicy: () => void;
   onOpenQA: () => void;
 }
@@ -49,6 +58,12 @@ export default function Sidebar({
   onOpenAnnouncement,
   onOpenPrivacyPolicy,
   onOpenQA,
+  ratioConfig,
+  ratioSolution,
+  ratioPlanIndex,
+  feedMode,
+  onRatioConfigChange,
+  onSelectRatioPlan,
 }: SidebarProps) {
   const { t, locale } = useI18n();
   const [showInputWarning, setShowInputWarning] = useState(false);
@@ -160,32 +175,59 @@ export default function Sidebar({
 
           <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
 
-          <FuelConfigField
-            params={params}
-            onChange={handleChange}
-            locale={locale}
-          />
+          {/* 比例模式用行内主燃料点代替燃料配置 */}
+          {feedMode !== "ratio" && (
+            <>
+              <FuelConfigField
+                params={params}
+                onChange={handleChange}
+                locale={locale}
+              />
 
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+            </>
+          )}
 
-          <OscillationPoolField
-            params={params}
-            solution={solution}
-            calculating={calculating}
-            onLockFeedChange={onLockFeedChange}
-            onChange={handleChange}
-            locale={locale}
-          />
+          {feedMode === "custom" && (
+            <>
+              <OscillationPoolField
+                params={params}
+                solution={solution}
+                calculating={calculating}
+                onLockFeedChange={onLockFeedChange}
+                onChange={handleChange}
+                locale={locale}
+              />
 
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
 
-          <BasePowerBuilder
-            params={params}
-            onChange={handleChange}
-            locale={locale}
-          />
+              <BasePowerBuilder
+                params={params}
+                onChange={handleChange}
+                locale={locale}
+              />
 
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+            </>
+          )}
+
+          {feedMode === "ratio" && (
+            <>
+              <FeedRatioField
+                params={params}
+                config={ratioConfig}
+                solution={ratioSolution}
+                calculating={calculating}
+                selectedPlanIndex={ratioPlanIndex}
+                onConfigChange={onRatioConfigChange}
+                onSelectPlan={onSelectRatioPlan}
+                onChange={handleChange}
+                locale={locale}
+              />
+
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+            </>
+          )}
 
           <OtherSettingsField
             params={params}

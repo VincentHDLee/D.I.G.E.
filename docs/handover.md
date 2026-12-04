@@ -80,16 +80,71 @@
 - 模块说明已按两段整理在[外置比较稿](../../.tmp-recovery/upstream-review/upstream-v1.12.1-next-comparison.md)，不与候选代码一起提交。
 - 已推送 fork/upstream-v1.12.2-web 并创建到 djkcyl/D.I.G.E. main 的 [PR #21](https://github.com/djkcyl/D.I.G.E./pull/21)。PR 为 open、非 draft；[quality](https://github.com/djkcyl/D.I.G.E./actions/runs/46645627252) 返回 completed/success。**未改写旧 upstream-pr、fork/main 或既有公开历史，未执行合并，也未创建上游标签。** 后续评审与是否接受由上游维护者决定，不把 mergeable=true 当作已获认可。
 
-## 比例投料 A 路径（实现任务书，待审批）
+## 池限流器接入（步骤 1 已完成）
 
-设计已完成，进入实现准备阶段：[比例投料 A 路径实现任务书](dev-history/2026-12-02_比例投料_A路径实现任务书.md)。
+- 已落地 `src/utils/feedRatio/poolGateOptions.ts`：`choosePoolRate`（精确表达）/ `choosePoolRateDown`（向下取档）/ `isLatticeDenominator`，10 条单测。
+- 已验证：`4/3` 只能由准入口 `12 / D=9` 表达；`1.25` 优先用无准入口的 `30 / 24`；禁用准入口时 `4/3` 无解。
+- **待接入**：`oscBudget.matchDenominator`（档位与设备成本）→ `FactoryDesigner` 池支路（`limiterK` / `branchInterval`）→ 分享与存档编码 → `poolBatteryPrecheck` 纹波。
+- **重要**：这项能力**不是比例投料专属**，「自定义发电」的自定义震荡热能池同样要参与限流器：共用同一套选档函数、同一个开关来源（地区规则 + `excludeItemGateLimiter`）、同一份设备成本口径，并在界面给出同样的提示。
+- 详见[任务书第十五节](dev-history/2026-12-02_比例投料_A路径实现任务书.md)。
 
-- **只做 A（分投）**：`src/config/batterySupply.ts` 数据层 + `src/utils/feedRatio/` 五个纯函数模块（`rateLattice` / `ratioSearch` / `ripple` / `supply` / `fallback` / `trafficLight`）+ 结果契约 `FeedPlan`。
-- **关键结论**：一个池可承载任意速率，`poolSlots = 4` 只限制池个数（≈燃料数），因此 2–3 种燃料不受槽位限制；真正瓶颈是纹波与运力。
-- **跨区供给**：传输 25 值/分（1500/60 分钟），远小于远区矿量，故必须先查运力再查矿量；跨区本质只能小幅补差。
-- **红黄灯**：红灯文案统一为「所选电池非地区主产电池，请注意库存」；黄灯同位置仅换色。
-- 兜底共 13 项（F-01…F-13），另列 4 项不建议做法（N-01…N-04）。
-- **状态：待审批，未开工，未改应用代码。**
+## 待办优先级（2026-12-02 收尾）
+
+前端可感知问题已清空，剩余按下述顺序推进。
+
+### P0 池准入口接入（步骤 1–3 代码完成，调用点待开关）
+
+已完成（全部有单测）：
+
+- 步骤 1 `poolGateOptions.ts`：`choosePoolRate` / `choosePoolRateDown` / `isLatticeDenominator`
+- 步骤 2 `oscBudget.matchDenominator`：`gateAllowed` 选项，两轮搜索（30/D 与 limiter/D），设备成本计入限流器
+- 步骤 3 池侧：`PoolRatePower` 增加 `remainderLimiterPerMin` / `remainderLocalDenominator`；`FactoryDesigner` 池支路可带 `requiresLimiter` / `limiterSpeed` / `localDenominator`；新增 `poolPowerForRate({ exactRate })` 跳过十分位取整
+
+**调用点暂以 `gateAllowed: false` 关闭。** 实测开启后：
+
+```text
+武陵 1:1 @8515 → 池支路 D=22.5 / limiter 12 / localD 9，
+求解器返回 8555.56W、浪费 40.56、最低电量 33.5%
+```
+
+即能力可用。但开启会让候选数量变化，触发 `selftest-pool-precheck` 的守卫
+（该用例要求"仅移除 1 个注入方案"，实际变成 8 个）。**该守卫守护的是
+"不得推荐十瓦级方案"的真实缺陷**，因此不能简单改期望值。
+
+下一步：连同 `poolBatteryPrecheck`（步骤 5）一起处理，确认候选增多后
+纹波与浪费守卫仍然成立，再打开开关。
+
+### P1 小而独立（移动端布局韧性已完成）
+
+1. **移动端布局抗元素隐藏**（[任务书](dev-history/2026-12-02_移动端布局抗元素隐藏_待办.md)）：关键行不依赖换行、可选控件占固定槽位、关键文本独立承载。未开工。
+2. **F-13 给出本地可达功率上限**：现在只说"降低目标功率"，没给具体数值。
+3. **模式缓存指纹**：目前切回看到的是离开时的结果，参数若已变不会提示；需要按参数指纹决定是否失效。
+
+### P2 数据与正确性
+
+4. **产能上限接入应用**：`k_min / k_max` 与矿预算剪枝只在文档与领域层，UI 未用；接入后可在候选生成前淘汰不可行比例。
+5. **AKEData 离线脚本**：从 `ItemTable.json` 提取配方与传输权重，生成项目数据文件并交叉核对现有矿当量（不引入运行时网络依赖）。
+
+### P3 需单独批准的功能轮
+
+6. B（混带）/ C（分层）适配器 —— 依赖 A 稳定与池准入口。
+7. 比例模式的存档与分享 —— 当前明确排除。
+8. `1.12.3` PWA 生命周期专场。
+9. 上游 PR #21 —— 本轮不得修改。
+
+## 比例投料 A 路径（已可试用）
+
+侧栏新增「比例投料」分组（`src/components/layout/Sidebar/FeedRatioField.tsx`），**未启用时不影响任何现有流程**。
+
+- 领域层：`src/utils/feedRatio/`（`rateLattice` / `ripple` / `supply` / `trafficLight` / `fallback` / `ratioSearch` / `types`），全部纯函数并有单测。
+- 数据层：`src/config/batterySupply.ts`（矿耗、传输值、地区矿预算、地区常规燃料）。
+- **地区与准入口双重校验**：`excludeItemGateLimiter` 为真一律禁用准入口；谷地地区禁止给武陵电池上准入口。任一否决即降级，并通过 `warnings` 回报（`gate-disabled-by-switch` / `gate-region-blocked`）。
+- **排序**：比例偏差作为容差门槛（默认 10%，预设 0/5/10/20），门槛内按浪费升序，纹波可接受（`derived`）优先于依赖相位（`needs-phase-check`）。
+- **未写入存档与分享**：面板状态全部留在组件内，不改协议、不影响旧存档。
+- **比例方案已可投影成求解参数**（`src/utils/feedRatio/toCalcParams.ts`）：每燃料合并成一个池 → 走同一条 worker 管线 → 图表 / 燃料消耗 / 流程图全部复用。1:1:1 实测得到 9116.67 W、48 个日志点、完整燃料行。
+- **池可落地性（`poolExpressible`）**：武陵电池 1:1 在 8200–9600 W 区间内**没有任何方案能用池落地**（都需要物品准入口）；界面逐条标注，主「计算」只挑可落地方案，全部不可落地时回退普通计算。这条实测把 1.12.2 的池准入口待办升级为「直接影响可交付方案数」。
+- 已验证（3001 开发容器）：四个新模块均可由 Vite 转译并 HMR 生效；生产构建通过；全量回归 224/224、40 suites。
+- 已知边界：结果列表只展示前 5 条；兜底建议中仅 F-04（放宽浪费窗）、F-05（比例容差）、F-12（开启跨区）可一键应用，其余仅作提示。
 
 ## 移动端布局对元素隐藏的韧性（待办）
 

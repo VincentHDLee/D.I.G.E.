@@ -15,6 +15,7 @@ import { hasUnreadAnnouncementOrChangelog } from "../modals/Announcement";
 import Button from "../ui/Button";
 import Icon from "../ui/Icon";
 import UnreadDot from "../ui/UnreadDot";
+import FeedModeSwitch, { type FeedMode } from "./FeedModeSwitch";
 import HeaderMoreMenu from "./HeaderMoreMenu";
 
 const BTN_ICON =
@@ -34,6 +35,8 @@ export interface HeaderProps {
   onOpenAnnouncement: (tab: string) => void;
   onOpenPrivacyPolicy: () => void;
   onOpenQA: () => void;
+  feedMode: FeedMode;
+  onFeedModeChange: (mode: FeedMode) => void;
 }
 
 function focusTrigger(
@@ -53,6 +56,8 @@ function focusTrigger(
 }
 
 export default function Header({
+  feedMode,
+  onFeedModeChange,
   onCalculate,
   onShare,
   onShowStatus,
@@ -368,7 +373,7 @@ export default function Header({
   );
 
   return (
-    <header className="bg-endfield-dark border-b border-endfield-gray-light p-2 sm:p-4 flex items-center justify-between shrink-0 shadow-sm">
+    <header className="bg-endfield-dark border-b border-endfield-gray-light p-2 sm:p-4 flex flex-nowrap items-center justify-between shrink-0 shadow-sm min-w-0">
       <div className="flex items-center gap-2 sm:gap-3">
         <button
           type="button"
@@ -439,7 +444,24 @@ export default function Header({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
+      {/* 发电方式：项目早期功能留在第一位，高阶功能做次级页面 */}
+      <div className="flex items-center mr-auto ml-2 sm:ml-3">
+        <FeedModeSwitch mode={feedMode} onChange={onFeedModeChange} />
+      </div>
+
+      <div className="flex flex-nowrap items-center gap-2 sm:gap-3 shrink-0">
+        {/* header-calculate：计算捷径，放在隐私入口左侧 */}
+        <button
+          type="button"
+          onClick={onCalculate}
+          className="hidden md:flex h-9 sm:h-10 px-3 items-center gap-1.5 bg-endfield-yellow text-endfield-black font-bold text-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
+          title={t("calculate")}
+          aria-label={t("calculate")}
+        >
+          <Icon name="calculate" />
+          <span className="hidden sm:inline">{t("calculate")}</span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenPrivacyPolicy}

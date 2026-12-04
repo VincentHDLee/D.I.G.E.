@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Footer from "./components/Footer";
 import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
+import {
+  DEFAULT_RATIO_CONFIG,
+  type RatioConfig,
+} from "./components/layout/Sidebar/FeedRatioField";
 import Announcement, {
   shouldShowAnnouncement,
 } from "./components/modals/Announcement";
@@ -18,6 +22,10 @@ import UpdateToast from "./components/overlays/UpdateToast";
 import SolutionList from "./components/solution/SolutionList";
 import { I18nProvider, useI18n } from "./i18n";
 import type { CalcParams, SolutionResult } from "./types/calc";
+
+const FEED_MODE_STORAGE_KEY = "dige_feed_mode_v1";
+
+import type { FeedMode } from "./components/layout/FeedModeSwitch";
 import type { DecisionMatrixGrid, MatrixSelection } from "./types/matrix";
 import type { ProfileModalMode, ProfilesStorageState } from "./types/profile";
 import type {
@@ -28,6 +36,13 @@ import {
   type DiagnosisResult,
   diagnoseNoSolution,
 } from "./utils/failureDiagnose";
+import {
+  projectParamsForMode as projectParamsByMode,
+  shouldUseRatioCalculation,
+} from "./utils/feedRatio/modePolicy";
+import { solveSeparateFeed } from "./utils/feedRatio/ratioSearch";
+import { paramsFromFeedPlan } from "./utils/feedRatio/toCalcParams";
+import type { FeedPlan } from "./utils/feedRatio/types";
 import { buildGridCode } from "./utils/gridCode";
 import { findAdjustTargetPool } from "./utils/poolAdjustChain";
 import {
@@ -133,6 +148,25 @@ function AppContent({
   const [defaultSelection, setDefaultSelection] =
     useState<MatrixSelection | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  /**
+   * 各发电模式的结果快照：切回时直接还原，避免重跑 worker 并保留用户选中项。
+   * 只存内存，不落盘。
+   */
+  const modeSnapshotRef = useRef<
+    Map<
+      FeedMode,
+      {
+        solutions: SolutionResult[];
+        matrix: DecisionMatrixGrid | null;
+        defaultSelection: MatrixSelection | null;
+        selectedIndex: number;
+        lastDiagnosis: DiagnosisResult | null;
+        lastPoolAdjust: PoolAdjustSummary | null;
+      }
+    >
+  >(new Map());
+  /** 目标模式没有快照时才自动计算 */
+  const autoCalculatePendingRef = useRef(false);
   const selectedIndexRef = useRef(0);
   const autoPreferredRef = useRef(false);
   const paramsVersionRef = useRef(0);
@@ -154,6 +188,93 @@ function AppContent({
     return localStorage.getItem(PRIVACY_FOOTER_DISMISSED_KEY) !== "1";
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // 比例投料：状态提升到 App，主「计算」按钮才能拿到同一份选择生成图表
+  const [ratioConfig, setRatioConfig] =
+    useState<RatioConfig>(DEFAULT_RATIO_CONFIG);
+  const [ratioPlanIndex, setRatioPlanIndex] = useState(0);
+  // 发电方式：记住上次使用的方式；不写入存档与分享
+  const feedModeRef = useRef<FeedMode>("oscillate");
+  const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
+    if (typeof window === "undefined") return "oscillate";
+    const saved = window.localStorage.getItem(FEED_MODE_STORAGE_KEY);
+    return saved === "custom" || saved === "ratio" ? saved : "oscillate";
+  });
+  feedModeRef.current = feedMode;
+  const setFeedMode = useCallback(
+    (mode: FeedMode) => {
+      if (feedModeRef.current === mode) return;
+      const previous = feedModeRef.current;
+
+      // 先把当前模式的结果存起来，切回来时直接还原
+      modeSnapshotRef.current.set(previous, {
+        solutions,
+        matrix,
+        defaultSelection,
+        selectedIndex,
+        lastDiagnosis,
+        lastPoolAdjust,
+      });
+
+      const cached = modeSnapshotRef.current.get(mode);
+      if (cached) {
+        setSolutions(cached.solutions);
+        setMatrix(cached.matrix);
+        setDefaultSelection(cached.defaultSelection);
+        setSelectedIndex(cached.selectedIndex);
+        setLastDiagnosis(cached.lastDiagnosis);
+        setLastPoolAdjust(cached.lastPoolAdjust);
+        setShowError(false);
+        autoCalculatePendingRef.current = false;
+      } else {
+        setSolutions([]);
+        setMatrix(null);
+        setDefaultSelection(null);
+        setSelectedIndex(0);
+        setLastDiagnosis(null);
+        setLastPoolAdjust(null);
+        setShowError(false);
+        // 没有快照：切过去后自动算一次
+        autoCalculatePendingRef.current = true;
+      }
+
+      feedModeRef.current = mode;
+      setFeedModeState(mode);
+      try {
+        window.localStorage.setItem(FEED_MODE_STORAGE_KEY, mode);
+      } catch {
+        // 隐私模式下写入失败不影响使用
+      }
+    },
+    [
+      solutions,
+      matrix,
+      defaultSelection,
+      selectedIndex,
+      lastDiagnosis,
+      lastPoolAdjust,
+    ],
+  );
+  const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
+  const ratioSolution = useMemo(() => {
+    if (feedMode !== "ratio") return null;
+    if (!(Number(params.targetPower) > 0)) return null;
+    return solveSeparateFeed({
+      region: ratioRegion,
+      parts: ratioConfig.parts,
+      targetPowerW: Number(params.targetPower),
+      crossRegion: ratioConfig.crossRegion,
+      ratioTolerancePct: ratioConfig.tolerancePct,
+      excludeItemGateLimiter: Boolean(params.excludeItemGateLimiter),
+    });
+  }, [
+    feedMode,
+    ratioConfig.parts,
+    ratioConfig.crossRegion,
+    ratioConfig.tolerancePct,
+    ratioRegion,
+    params.targetPower,
+    params.excludeItemGateLimiter,
+  ]);
   const [paramsDirty, setParamsDirty] = useState(false);
   const [showDirtyOverlay, setShowDirtyOverlay] = useState(false);
   const [dirtyDismissed, setDirtyDismissed] = useState(false);
@@ -784,10 +905,91 @@ function AppContent({
     localStorage.setItem(PRIVACY_FOOTER_DISMISSED_KEY, "1");
   };
 
+  /**
+   * 按发电方式投影参数：比例与震荡模式都必须剥离「自定义常驻」与「自定义震荡池」，
+   * 否则旧模式的输入会串进本次计算。
+   */
+
+  /**
+   * 主计算入口：比例模式启用时，先把选中的比例方案投影成求解参数，
+   * 再走同一条 worker 管线，从而得到图表 / 燃料消耗 / 方案流程图。
+   */
+  const projectParamsForMode = useCallback(
+    (source: CalcParams): CalcParams => projectParamsByMode(source, feedMode),
+    [feedMode],
+  );
+
+  /** 按指定比例方案计算；不可复现时退回普通求解 */
+  const calculateWithPlan = useCallback(
+    (chosen: FeedPlan | undefined) => {
+      if (!chosen) {
+        void runCalculation(projectParamsForMode(params));
+        return;
+      }
+      if (chosen.poolExpressible) {
+        void runCalculation(
+          paramsFromFeedPlan(params, chosen, {
+            primaryFuelId: ratioConfig.primaryFuelId,
+          }),
+        );
+        return;
+      }
+      const byRate = [...chosen.actualRates].sort(
+        (left, right) => right.ratePerMin - left.ratePerMin,
+      );
+      const primary = ratioConfig.primaryFuelId || byRate[0]?.fuelId;
+      const secondary =
+        byRate.find((rate) => rate.fuelId !== primary)?.fuelId || "none";
+      void runCalculation({
+        ...projectParamsForMode(params),
+        primaryFuelId: primary ?? params.primaryFuelId,
+        secondaryFuelId: secondary,
+        multiFuelMode: secondary === "none" ? "primaryOnly" : "mixed",
+      });
+    },
+    [params, projectParamsForMode, ratioConfig.primaryFuelId, runCalculation],
+  );
+
+  /** 切换方案即重算：选谁就出谁的图 */
+  const handleSelectRatioPlan = useCallback(
+    (index: number) => {
+      setRatioPlanIndex(index);
+      if (feedMode !== "ratio") return;
+      const plan = ratioSolution?.plans[index];
+      if (plan) calculateWithPlan(plan);
+    },
+    [feedMode, ratioSolution, calculateWithPlan],
+  );
+
+  const handleCalculate = useCallback(() => {
+    const allPlans = ratioSolution?.plans ?? [];
+    const chosen = allPlans[ratioPlanIndex] ?? allPlans[0];
+    if (shouldUseRatioCalculation(feedMode, Boolean(chosen))) {
+      calculateWithPlan(chosen);
+      return;
+    }
+    void runCalculation(projectParamsForMode(params));
+  }, [
+    feedMode,
+    ratioSolution,
+    ratioPlanIndex,
+    calculateWithPlan,
+    params,
+    projectParamsForMode,
+    runCalculation,
+  ]);
+
+  // 切到没有缓存的模式后自动算一次，用户不必再点计算
+  useEffect(() => {
+    if (!autoCalculatePendingRef.current) return;
+    autoCalculatePendingRef.current = false;
+    handleCalculate();
+  }, [handleCalculate]);
+
   return (
     <div className="bg-endfield-black text-endfield-text-light font-sans h-screen flex flex-col overflow-hidden">
       <Header
-        onCalculate={runCalculation}
+        onCalculate={handleCalculate}
         onShare={handleOpenShareModal}
         onShowStatus={showShareStatus}
         sidebarCollapsed={sidebarCollapsed}
@@ -795,6 +997,8 @@ function AppContent({
         onOpenAnnouncement={onOpenAnnouncement}
         onOpenPrivacyPolicy={onOpenPrivacyPolicy}
         onOpenQA={onOpenQA}
+        feedMode={feedMode}
+        onFeedModeChange={setFeedMode}
       />
 
       <ShareStatusToast
@@ -813,8 +1017,14 @@ function AppContent({
           setParams={setParamsWithDirty}
           collapsed={sidebarCollapsed}
           onClose={() => setSidebarCollapsed(true)}
-          onCalculate={runCalculation}
+          onCalculate={handleCalculate}
           onRandomCalculate={handleRandomCalculate}
+          ratioConfig={ratioConfig}
+          ratioSolution={ratioSolution}
+          ratioPlanIndex={ratioPlanIndex}
+          onRatioConfigChange={setRatioConfig}
+          onSelectRatioPlan={handleSelectRatioPlan}
+          feedMode={feedMode}
           onOpenAnnouncement={onOpenAnnouncement}
           onOpenPrivacyPolicy={onOpenPrivacyPolicy}
           onOpenQA={onOpenQA}
@@ -838,6 +1048,10 @@ function AppContent({
               onApplyMaxWaste={handleApplyMaxWaste}
               onApplyPoolRate={handleApplyPoolRate}
               matrix={matrix}
+              feedMode={feedMode}
+              ratioPlans={ratioSolution?.plans ?? []}
+              selectedRatioPlanIndex={ratioPlanIndex}
+              onSelectRatioPlan={handleSelectRatioPlan}
               defaultSelection={defaultSelection}
               profile={{
                 profiles: profileState.profiles,

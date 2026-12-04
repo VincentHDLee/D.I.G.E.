@@ -10,6 +10,13 @@ export interface DecisionMatrixDashboardProps {
   params: CalcParams;
   selection: MatrixSelection | null;
   profile?: ProfileToolbarProps | null;
+  /** 比例投料：当前方案的比例与每分钟消耗 */
+  ratioInfo?: {
+    ratioLabel: string;
+    deviationPct: number;
+    depletion: Array<{ fuelId: string; perMinute: number }>;
+  } | null;
+  fuelLabelOf?: (fuelId: string) => string;
 }
 
 function formatNum(value: number, digits = 1): string {
@@ -22,6 +29,8 @@ export default function DecisionMatrixDashboard({
   params,
   selection,
   profile = null,
+  ratioInfo = null,
+  fuelLabelOf,
 }: DecisionMatrixDashboardProps) {
   const { t, locale } = useI18n();
   const row = selection?.row ?? Math.max(0, (solution?.branchCount ?? 1) - 1);
@@ -153,6 +162,37 @@ export default function DecisionMatrixDashboard({
             {solution.period > 0 ? formatTime(solution.period) : "--:--"}
           </span>
         </div>
+        {ratioInfo ? (
+          <>
+            <div>
+              <span className="text-endfield-text">
+                {t("feedRatioRatio")}:{" "}
+              </span>
+              <span className="text-endfield-text-light font-bold">
+                {ratioInfo.ratioLabel}
+              </span>
+              {ratioInfo.deviationPct > 0.005 ? (
+                <span className="text-endfield-yellow">
+                  {" "}
+                  (±{ratioInfo.deviationPct.toFixed(1)}%)
+                </span>
+              ) : null}
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <span className="text-endfield-text">
+                {t("feedRatioPerMinute")}:{" "}
+              </span>
+              <span className="text-endfield-text-light">
+                {ratioInfo.depletion
+                  .map(
+                    (item) =>
+                      `${fuelLabelOf ? fuelLabelOf(item.fuelId) : item.fuelId} ${item.perMinute.toFixed(2)}`,
+                  )
+                  .join(" · ")}
+              </span>
+            </div>
+          </>
+        ) : null}
         <div>
           <span className="text-endfield-text">{t("variance")}: </span>
           <span className="text-endfield-text-light tabular-nums">
