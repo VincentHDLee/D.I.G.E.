@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { REGION_STAPLE_FUELS } from "../../../config/batterySupply";
 import { useI18n } from "../../../i18n";
 import type { CalcParams } from "../../../types/calc";
 import { FUEL_OPTIONS_DISPLAY } from "../../../utils/constants";
@@ -147,6 +148,38 @@ export default function FeedRatioField({
       return;
     }
     if (id === "F-12") patch({ crossRegion: true });
+    if (id === "F-09") {
+      // 换成本地区常规电池组合：武陵高武+中武，谷地只有高谷
+      const region = params.factoryRegion === "valley" ? "valley" : "wuling";
+      const staples = REGION_STAPLE_FUELS[region] as readonly string[];
+      const nextParts = staples.slice(0, MAX_PARTS).map((fuelId) => ({
+        fuelId,
+        share: 1,
+      }));
+      if (nextParts.length >= 2) {
+        patch({ parts: nextParts, primaryFuelId: nextParts[0].fuelId });
+      }
+      return;
+    }
+    if (id === "F-10") {
+      // 增本地区最高规格电池：武陵高武、谷地高谷
+      const region = params.factoryRegion === "valley" ? "valley" : "wuling";
+      const top = REGION_STAPLE_FUELS[region][0];
+      if (parts.some((part) => part.fuelId === top)) {
+        patch({
+          parts: parts.map((part) =>
+            part.fuelId === top ? { ...part, share: part.share + 1 } : part,
+          ),
+        });
+        return;
+      }
+      if (parts.length < MAX_PARTS) {
+        patch({
+          parts: [{ fuelId: top, share: 1 }, ...parts],
+          primaryFuelId: top,
+        });
+      }
+    }
   };
 
   const renderWarning = (warning: RatioWarning) => (

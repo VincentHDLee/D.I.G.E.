@@ -79,9 +79,21 @@
   "changelog": {
     "sections": [
       {
+        "version": "v1.12.2.1",
+        "title": "v1.12.2.1 Neuerungen",
+        "defaultOpen": true,
+        "items": [
+          "Drei Einspeisemodi in der Kopfzeile, letzte Wahl wird gemerkt",
+          "Neue Verhältniszufuhr: mehrere Batterien mit ganzzahligen Anteilen",
+          "Pläne unterstützen eine Toleranz und zeigen, ob exakt reproduzierbar",
+          "Zusammenfassung zeigt Verhältnis, Verbrauch pro Minute und Erzlimit",
+          "Jeder Modus behält seine Ergebnisse und verwirft sie bei Parameteränderungen"
+        ]
+      },
+      {
         "version": "v1.12.2",
         "title": "v1.12.2 Neuigkeiten",
-        "defaultOpen": true,
+        "defaultOpen": false,
         "items": [
           "Verbesserter Entwurfserhalt für Oszillationsbecken, klarere Hinweise bei fehlenden Lösungen und zuverlässigere Darstellung der Mehr-Tages-Charts."
         ]

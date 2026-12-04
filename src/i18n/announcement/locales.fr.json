@@ -79,9 +79,21 @@
   "changelog": {
     "sections": [
       {
+        "version": "v1.12.2.1",
+        "title": "v1.12.2.1 Nouveautés",
+        "defaultOpen": true,
+        "items": [
+          "Trois modes d'alimentation dans l'en-tête, le dernier choix est mémorisé",
+          "Nouvelle alimentation ratio : plusieurs batteries avec des parts entières",
+          "Les plans acceptent une tolérance et indiquent s'ils sont reproductibles exactement",
+          "Le résumé affiche le ratio, la consommation par minute et le plafond de minerai",
+          "Chaque mode conserve ses résultats et les invalide si les paramètres changent"
+        ]
+      },
+      {
         "version": "v1.12.2",
         "title": "v1.12.2 Nouveautés",
-        "defaultOpen": true,
+        "defaultOpen": false,
         "items": [
           "Amélioration de la conservation des brouillons de pools oscillants, des causes d’échec et de l’affichage des extrémités des graphiques sur plusieurs jours."
         ]

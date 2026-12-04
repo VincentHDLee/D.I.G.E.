@@ -162,6 +162,8 @@ function AppContent({
         selectedIndex: number;
         lastDiagnosis: DiagnosisResult | null;
         lastPoolAdjust: PoolAdjustSummary | null;
+        /** 生成该快照时的参数指纹；参数变了不应还原旧结果 */
+        fingerprint: string;
       }
     >
   >(new Map());
@@ -192,6 +194,11 @@ function AppContent({
   const [ratioConfig, setRatioConfig] =
     useState<RatioConfig>(DEFAULT_RATIO_CONFIG);
   const [ratioPlanIndex, setRatioPlanIndex] = useState(0);
+  /**
+   * 参数指纹：模式缓存的失效依据。
+   * 参数一变，旧模式的结果就不再对应当前输入，切回时不能直接还原。
+   */
+  const paramsFingerprintRef = useRef("");
   // 发电方式：记住上次使用的方式；不写入存档与分享
   const feedModeRef = useRef<FeedMode>("oscillate");
   const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
@@ -213,10 +220,13 @@ function AppContent({
         selectedIndex,
         lastDiagnosis,
         lastPoolAdjust,
+        fingerprint: paramsFingerprintRef.current,
       });
 
       const cached = modeSnapshotRef.current.get(mode);
-      if (cached) {
+      // 参数变了就不能还原旧结果，否则会显示与当前输入不符的方案
+      const sameParams = cached?.fingerprint === paramsFingerprintRef.current;
+      if (cached && sameParams) {
         setSolutions(cached.solutions);
         setMatrix(cached.matrix);
         setDefaultSelection(cached.defaultSelection);
@@ -226,6 +236,7 @@ function AppContent({
         setShowError(false);
         autoCalculatePendingRef.current = false;
       } else {
+        if (cached) modeSnapshotRef.current.delete(mode);
         setSolutions([]);
         setMatrix(null);
         setDefaultSelection(null);
@@ -254,6 +265,8 @@ function AppContent({
       lastPoolAdjust,
     ],
   );
+  paramsFingerprintRef.current = JSON.stringify(params);
+
   const ratioRegion = params.factoryRegion === "valley" ? "valley" : "wuling";
   const ratioSolution = useMemo(() => {
     if (feedMode !== "ratio") return null;
