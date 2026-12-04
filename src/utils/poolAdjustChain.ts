@@ -1,11 +1,34 @@
-/** Retry pool configurations with bounded steps and a shared deadline. */
+/**
+ * 自定义震荡热能池「电池预检把候选剔光」之后的调整链（纯函数）。
+ *
+ * 一句话定位：预检剔光导致无解时，按「放宽冗余上限 → 降投料 → 升投料」依次重试，
+ * 任一步有解就停。求解 / 预检 / 建盘全部回调注入（写法参照 solveWithPoolDowngrade），
+ * 本模块不导入 FactoryDesigner，也不改 poolBatteryPrecheck。
+ *
+ * 规则：
+ * 1. 只在「有启用的自定义池」且「候选非空、被预检全部剔除」时进入；候选本来为空直接返回。
+ * 2. 放宽冗余上限：投料保持原值；基准 = max(GAME_CONFIG.solver.maxWaste, params.maxWaste)；
+ *    档位是绝对值 MAX_WASTE_RELAX_TIERS_W，基准 ≥ 某档则跳过该档。
+ * 3. 降投料：冗余上限回到基准，从原值每次 −0.1/分 直到 0；降到 0 = 不用这个池，
+ *    （没有别的启用池时）跳过预检直接普通求解。
+ * 4. 升投料：冗余上限为基准，从原值每次 +0.1/分 直到目标池燃料的 1 台满速
+ *    （splitPoolFeedForFuel().fullSpeedPerMin；40s 电池 = 1.5/分 → 1 台满速常驻、零头 0）。
+ * 5. 投料一律经 poolFeedSplit.toFeedTenths 换成整数十分位（tenths）后整数步进，
+ *    避免 0.1 累加的浮点漂移。
+ * 6. 整条链共用一个 deadline（每次求解前检查），超时返回 { timedOut: true, lastStep }；
+ *    链内任何回调抛错 → fail-open，退回原结果。
+ */
 import { GAME_CONFIG } from "../config/game";
 import type { CalcParams, OscPoolConfig, SolutionResult } from "../types/calc";
 import type { SudokuDecisionMatrix } from "../types/matrix";
 import { resolveFuel } from "./constants";
-import { buildSudokuDecisionMatrix } from "./decisionMatrix";
+import { buildSudokuDecisionMatrix, compareSolutions } from "./decisionMatrix";
 import type { PoolPrecheckReport } from "./poolBatteryPrecheck";
-import { splitPoolFeedForFuel } from "./poolFeedSplit";
+import {
+  POOL_FEED_MAX_TENTHS,
+  splitPoolFeedForFuel,
+  toFeedTenths,
+} from "./poolFeedSplit";
 import { SOLVE_TIMEOUT_MS } from "./solveTimeout";
 
 /** 放宽冗余上限的绝对档位（W） */
@@ -90,7 +113,7 @@ export interface PoolAdjustDeps {
     kept: SolutionResult[],
     secondaryId?: string | null,
   ) => SudokuDecisionMatrix;
-
+  /** 缺省 Date.now；自测注入假时钟 */
   now?: () => number;
 }
 
@@ -117,7 +140,7 @@ export interface PoolAdjustChainResult {
   timedOut?: boolean;
   /** 超时时最后完成的一次尝试 */
   lastStep?: PoolAdjustAttempt | null;
-
+  /** fail-open 时的错误信息 */
   error?: string;
 }
 
@@ -125,8 +148,7 @@ export interface PoolAdjustChainResult {
 
 /** 投料量 → 整数十分位（≤0 / 非法 → 0）；与 poolFeedSplit 同口径 */
 export function toRateTenths(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n * 10 : 0;
+  return toFeedTenths(value);
 }
 
 const tenthsToRate = (t: number) => t / 10;
@@ -138,7 +160,7 @@ const tenthsToRate = (t: number) => t / 10;
 function clampAdjustTenths(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return 0;
-  return n;
+  return Math.min(POOL_FEED_MAX_TENTHS, Math.round(n));
 }
 
 /** 求解器实际生效的冗余上限 = max(1200, params.maxWaste) */
@@ -150,27 +172,21 @@ export function effectiveMaxWaste(params: CalcParams): number {
   );
 }
 
+/**
+ * 升投料上限（十分位）= 目标池燃料的单台满速投料（splitPoolFeedForFuel().fullSpeedPerMin，
+ * 燃料按 params.fuelOverrides 解析，与求解器同口径）。40s 电池 → 15（1.5/分，needsOscillation=false）。
+ * 满速不是整十分位时退一档，保证不越过 1 台满速；再受 poolFeedSplit 的输入上限约束。
+ * 燃料无效 → 0（不生成升档）。
+ */
 export function poolUpMaxTenths(params: CalcParams, poolIndex: number): number {
   const cfg = poolIndex >= 0 ? params?.oscPools?.[poolIndex] : undefined;
   if (!cfg?.fuelId || cfg.fuelId === "none") return 0;
   const fuel = resolveFuel(cfg.fuelId, params.fuelOverrides);
   const { fullSpeedPerMin } = splitPoolFeedForFuel(fuel, 0);
   if (!(fullSpeedPerMin > 0)) return 0;
-  const rate = Math.max(0, Number(cfg?.maxPerMin) || 0);
-  return Math.floor(
-    (Math.floor(rate / fullSpeedPerMin) + 1) * fullSpeedPerMin * 10 + 1e-9,
-  );
-}
-
-/** Lower only the remainder, preserving already configured full-speed pools. */
-function poolDownMinTenths(params: CalcParams, poolIndex: number): number {
-  const cfg = params.oscPools?.[poolIndex];
-  const fuel = resolveFuel(cfg?.fuelId ?? "none", params.fuelOverrides);
-  const split = splitPoolFeedForFuel(fuel, cfg?.maxPerMin);
-  return Math.min(
-    split.rateTenths,
-    Math.ceil(split.residentPerMin * 10 - 1e-9),
-  );
+  let t = toFeedTenths(fullSpeedPerMin);
+  if (t > 0 && t / 10 > fullSpeedPerMin + 1e-9) t -= 1;
+  return Math.min(t, POOL_FEED_MAX_TENTHS);
 }
 
 function isPoolActive(cfg: OscPoolConfig | null | undefined): boolean {
@@ -227,6 +243,34 @@ function attachAdjust(
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// ── 排序 ──────────────────────────────────────────────────────────
+
+const DIRECTION_RANK: Record<PoolAdjustDirection, number> = {
+  none: 0,
+  down: 1,
+  up: 2,
+};
+
+/** none（含只放宽冗余上限）= 0，down = 1，up = 2；缺省按 none */
+export function poolAdjustRank(
+  info: Pick<PoolAdjustInfo, "direction"> | null | undefined,
+): number {
+  const d = info?.direction;
+  return d && d in DIRECTION_RANK ? DIRECTION_RANK[d] : 0;
+}
+
+/** 原投料 > 降投料 > 升投料；同类按 compareSolutions */
+export function comparePoolAdjust(
+  a: SolutionResult,
+  b: SolutionResult,
+  secondaryId?: string | null,
+): number {
+  const ra = poolAdjustRank(a?.poolAdjust as PoolAdjustInfo | undefined);
+  const rb = poolAdjustRank(b?.poolAdjust as PoolAdjustInfo | undefined);
+  if (ra !== rb) return ra - rb;
+  return compareSolutions(a, b, secondaryId);
+}
+
 // ── 主流程 ────────────────────────────────────────────────────────
 
 interface PlannedStep {
@@ -235,39 +279,37 @@ interface PlannedStep {
   tenths: number;
 }
 
+/**
+ * 生成链上的全部步骤（顺序即尝试顺序）。
+ * 档位全部是整数十分位步进；upMaxTenths 由 poolUpMaxTenths 给出，不写死。
+ * 即使外部直接传入越界档位，也先截到全局上限，保证计划最多 17 步（不含 initial）。
+ */
 export function planPoolAdjustSteps(
   base: number,
   fromTenths: number,
   upMaxTenths: number,
-  downMinTenths = 0,
 ): PlannedStep[] {
   const from = clampAdjustTenths(fromTenths);
   const upMax = clampAdjustTenths(upMaxTenths);
-  const downMin = Math.min(from, clampAdjustTenths(downMinTenths));
   const steps: PlannedStep[] = [];
   for (const tier of MAX_WASTE_RELAX_TIERS_W) {
     if (base < tier) {
       steps.push({ kind: "wasteRelax", maxWaste: tier, tenths: from });
     }
   }
-  for (
-    let t = Math.ceil(from) - 1;
-    t >= downMin && steps.length < 102;
-    t -= 1
-  ) {
+  for (let t = from - 1; t >= 0; t -= 1) {
     steps.push({ kind: "down", maxWaste: base, tenths: t });
   }
-  if (
-    from > downMin &&
-    !steps.some((s) => s.kind === "down" && s.tenths === downMin)
-  )
-    steps.push({ kind: "down", maxWaste: base, tenths: downMin });
-  for (let t = Math.floor(from) + 1; t <= upMax && steps.length < 202; t += 1) {
+  for (let t = from + 1; t <= upMax; t += 1) {
     steps.push({ kind: "up", maxWaste: base, tenths: t });
   }
   return steps;
 }
 
+/**
+ * 初次求解 + 预检；预检剔光时走调整链。
+ * 初次求解本身抛错照常抛出（与 worker 现有 error 分支一致）；初次预检抛错按 fail-open 保留原候选。
+ */
 export function solveWithPoolAdjustChain(
   params: CalcParams,
   deps: PoolAdjustDeps,
@@ -290,7 +332,7 @@ export function solveWithPoolAdjustChain(
     : findAdjustTargetPool(params);
   const targetCfg = poolIndex >= 0 ? params.oscPools?.[poolIndex] : undefined;
   const fromTenths = isPoolActive(targetCfg)
-    ? toRateTenths(targetCfg?.maxPerMin)
+    ? Math.min(POOL_FEED_MAX_TENTHS, toRateTenths(targetCfg?.maxPerMin))
     : 0;
   const fromPerMin = tenthsToRate(fromTenths);
 
@@ -318,12 +360,11 @@ export function solveWithPoolAdjustChain(
         report = f?.report ?? null;
       } catch (e) {
         if (!failOpenPrecheck) throw e;
-        kept = [];
+        kept = candidates;
         report = null;
       }
     }
     const result = build(kept, out?.secondaryId);
-    for (const sol of result.solutions) sol.effectiveParams = p;
     const entry: PoolAdjustAttempt = {
       index: trace.length + 1,
       kind,
@@ -357,7 +398,7 @@ export function solveWithPoolAdjustChain(
     ...extra,
   });
 
-  const prunedAll = initial.result.solutions.length === 0;
+  const prunedAll = initial.candidates.length > 0 && initial.kept.length === 0;
   if (poolIndex < 0 || fromTenths <= 0 || !prunedAll) {
     return original({});
   }
@@ -367,7 +408,6 @@ export function solveWithPoolAdjustChain(
       base,
       fromTenths,
       poolUpMaxTenths(params, poolIndex),
-      poolDownMinTenths(params, poolIndex),
     );
     const skipPrecheckAtZero = !hasOtherActivePool(params, poolIndex);
     for (const step of steps) {
@@ -378,10 +418,7 @@ export function solveWithPoolAdjustChain(
           lastStep: trace[trace.length - 1] ?? null,
         });
       }
-      const p =
-        step.kind === "wasteRelax"
-          ? { ...params, maxWaste: step.maxWaste }
-          : withPoolRate(params, poolIndex, step.tenths, step.maxWaste);
+      const p = withPoolRate(params, poolIndex, step.tenths, step.maxWaste);
       const doPrecheck = !(step.tenths === 0 && skipPrecheckAtZero);
       const r = runAttempt(
         step.kind,

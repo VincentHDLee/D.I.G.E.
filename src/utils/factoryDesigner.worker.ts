@@ -81,7 +81,7 @@ function summarizePoolAdjust(
   const summary: PoolAdjustSummary = { triggered: true, trace };
   if (outcome) summary.outcome = outcome;
   if (outcome === "timeout") summary.stoppedAtStep = Math.max(1, trace.length);
-  if (chain.report?.allRemoved && Number.isFinite(required) && required > 0) {
+  if (Number.isFinite(required) && required > 0) {
     summary.requiredSurplusW = Math.ceil(required);
   }
   if (chain.error) summary.error = chain.error;

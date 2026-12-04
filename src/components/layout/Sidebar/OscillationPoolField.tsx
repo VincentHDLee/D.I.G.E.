@@ -14,7 +14,6 @@ import {
   computePoolBatteryNeed,
   poolSurplusHintWatt,
 } from "../../../utils/poolBatteryPrecheck";
-import { splitPoolFeed } from "../../../utils/poolFeedSplit";
 import type { SelectOption } from "../../ui/Select";
 import Select from "../../ui/Select";
 import Toggle from "../../ui/Toggle";
@@ -62,7 +61,7 @@ export default function OscillationPoolField({
 
   const fuel =
     active?.fuelId && active.fuelId !== "none"
-      ? resolveFuel(active.fuelId, params.fuelOverrides)
+      ? resolveFuel(active.fuelId)
       : undefined;
   const getFuelName = (item: { name?: Fuel["name"] } | undefined) =>
     item?.name?.[locale] || item?.name?.en || "";
@@ -95,11 +94,6 @@ export default function OscillationPoolField({
   // 第 7 步：0/非法 → 48，其余限制在 1..48
   const deviceLimit = normalizeDeviceLimit(active?.deviceLimit);
   const maxPerMin = active?.maxPerMin ?? 0;
-  const feed = splitPoolFeed(
-    active?.fuelId ?? "none",
-    maxPerMin,
-    params.fuelOverrides,
-  );
   const range = fuel ? singleBranchRange(fuel, { deviceLimit }) : null;
   const rated = fuel
     ? poolPowerForRate(fuel, maxPerMin, { deviceLimit })
@@ -117,10 +111,7 @@ export default function OscillationPoolField({
       (sum, line) => sum + Math.max(0, Number(line.count) || 0) * fullSpeed,
       0,
     );
-    return (
-      basePerMin +
-      (rated ? rated.bands.generators * fullSpeed + rated.remainderPerMin : 0)
-    );
+    return basePerMin + maxPerMin;
   })();
 
   const commit = (next: typeof pools) => {
@@ -365,11 +356,6 @@ export default function OscillationPoolField({
                 />
                 {rated ? (
                   <div className="space-y-0.5 text-xs text-endfield-text/70">
-                    {!rated.feasible && (
-                      <p className="text-red-400">
-                        {t("oscPoolInvalidBudget")}
-                      </p>
-                    )}
                     <div className="flex justify-between">
                       <span>{t("oscPoolDerived")}</span>
                       <span className="text-endfield-text-light">
@@ -378,7 +364,7 @@ export default function OscillationPoolField({
                         {(
                           rated.bands.generators *
                             (60 / Math.max(fuel?.burnTime ?? 1, 1e-9)) +
-                          rated.remainderPerMin
+                          rated.remainderActualPerMin
                         ).toFixed(2)}
                         {t("itemPerMin")}
                       </span>
@@ -389,20 +375,6 @@ export default function OscillationPoolField({
                         {fmt(rated.deviceCost)} / {deviceLimit}
                       </span>
                     </div>
-                    {feed.residentCount > 0 && (
-                      <p className="text-endfield-text/60">
-                        {t(
-                          feed.needsOscillation
-                            ? "oscPoolFeedSplit"
-                            : "oscPoolFeedBandOnly",
-                          {
-                            count: feed.residentCount,
-                            rate: fmt(feed.fullSpeedPerMin, 2),
-                            remainder: fmt(feed.remainderPerMin, 2),
-                          },
-                        )}
-                      </p>
-                    )}
                     {rated.bands.generators > 0 ? (
                       <p className="text-endfield-text/60">
                         {t("oscPoolBandBreakdown", {

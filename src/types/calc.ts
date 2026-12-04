@@ -153,10 +153,6 @@ export interface OscillatingBranch {
 
 /** 计算器 solve() 返回的单条方案 */
 export interface SolutionResult {
-  /** 实际参与求解的参数，供调整后的图表、蓝图与分享共用 */
-  effectiveParams?: CalcParams;
-  /** 池与系统支路已完成同周期仿真 */
-  poolSimulated?: boolean;
   baseConfig: { totalPower: number; generators: number; belts: number };
   baseFuel: Fuel;
   oscillating: OscillatingBranch[] | null;

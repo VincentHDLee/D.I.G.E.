@@ -26,7 +26,7 @@ export interface PoolSegment {
 
 export type PoolSegments = PoolSegment[];
 
-/** 由参数里的 oscPools 生成分段（与仿真同口径；含 fuelOverrides、设备上限规范化） */
+/** 由参数里的 oscPools 生成分段（与仿真同口径；含 fuelOverrides、1.5/分截断、设备上限规范化） */
 export function buildPoolSegments(
   params: Pick<CalcParams, "oscPools" | "fuelOverrides"> | null | undefined,
 ): PoolSegments {

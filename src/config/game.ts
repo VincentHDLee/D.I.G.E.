@@ -71,3 +71,5 @@ export const GAME_CONFIG = {
     poolRateMax: 1023,
   },
 } as const;
+
+export type GameConfig = typeof GAME_CONFIG;

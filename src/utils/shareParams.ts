@@ -1,4 +1,5 @@
 import { GAME_CONFIG } from "../config/game";
+import { SITE_CONFIG } from "../config/site";
 import {
   DEFAULT_INPUT_SOURCE_ID,
   FUEL_OPTIONS,
@@ -27,6 +28,17 @@ const TARGET_POWER_WIDE_BITS = 16;
 /** 自定义震荡热能池：最多分享 4 条；投料量按 0.1 个/分精度编码 */
 const POOL_SLOTS = GAME_CONFIG.share.poolSlots;
 const BASE_SLOTS = GAME_CONFIG.share.baseSlots;
+
+/**
+ * 池设备上限规范化（与 oscBudget.normalizeDeviceLimit 同口径，这里内联以免循环依赖）：
+ * 0 / 负数 / 空值 / NaN → 默认 48；其余取整后限制在 1..48（第 7 步）。
+ */
+function clampPoolDeviceLimit(value: unknown): number {
+  const max = GAME_CONFIG.device.budget;
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n) || n <= 0) return max;
+  return Math.min(max, Math.max(1, n));
+}
 const INPUT_SOURCE_BITS = 2;
 const MAX_BRANCHES_BITS = 3;
 const EXCLUDE_BELT_BITS = 2;
@@ -79,7 +91,7 @@ const defaultInputIndex = INPUT_SOURCE_OPTIONS.findIndex(
   (source) => source.id === DEFAULT_INPUT_SOURCE_ID,
 );
 
-const maxValueFromBits = (bits: number): number => 2 ** bits - 1;
+const maxValueFromBits = (bits: number): number => (1 << bits) - 1;
 const bitMaskFromBits = (bits: number): bigint => (1n << BigInt(bits)) - 1n;
 
 const encodeOptionIndex = (
@@ -549,52 +561,7 @@ const SHARE_FIELDS = assignFieldIndices([
   ]).flat(),
 ]);
 
-// Append-only extension. IEEE-754 words preserve pool rates without rounding.
-const WIDE_CONFIG_FIELDS = [
-  createBooleanField({
-    key: "_wideConfig",
-    optional: true,
-    missingRawValue: 0,
-  }),
-  ...Array.from({ length: POOL_SLOTS }, (_, i) => [
-    createNumberField({
-      key: `widePool${i + 1}RateHigh`,
-      bits: 32,
-      max: 2 ** 32 - 1,
-      optional: true,
-    }),
-    createNumberField({
-      key: `widePool${i + 1}RateLow`,
-      bits: 32,
-      max: 2 ** 32 - 1,
-      optional: true,
-    }),
-    createNumberField({
-      key: `widePool${i + 1}Limit`,
-      bits: 53,
-      max: Number.MAX_SAFE_INTEGER,
-      optional: true,
-    }),
-  ]).flat(),
-  ...Array.from({ length: BASE_SLOTS }, (_, i) =>
-    createNumberField({
-      key: `wideBase${i + 1}Count`,
-      bits: 53,
-      max: Number.MAX_SAFE_INTEGER,
-      optional: true,
-    }),
-  ),
-];
-const LAYOUT_FIELDS = [
-  ...[...SHARE_FIELDS].sort((a, b) => a.index - b.index),
-  ...WIDE_CONFIG_FIELDS,
-  createNumberField({
-    key: "maxWasteWide",
-    bits: 16,
-    max: 65535,
-    optional: true,
-  }),
-];
+const LAYOUT_FIELDS = [...SHARE_FIELDS].sort((a, b) => a.index - b.index);
 
 export interface ShareParams {
   primaryFuelId?: string;
@@ -718,10 +685,6 @@ export function encodeShareParams(params: ShareParams | null): string | null {
   const flat = flattenOverrides(params);
   // v1.11.1: keep historical bit slots but always encode the wide-window values.
   flat.maxWaste = 1000;
-  flat.maxWasteWide =
-    Number(params.maxWaste) > GAME_CONFIG.solver.maxWaste
-      ? Number(params.maxWaste)
-      : 0;
   flat.minBatteryPercent = 5;
   flat.maxBranches = 4;
   // 目标功率超过历史 15 bit 上限时，历史槽写 32767，真值写尾部扩展槽
@@ -742,29 +705,12 @@ export function encodeShareParams(params: ShareParams | null): string | null {
       ).slice(0, POOL_SLOTS)
     : [];
   flat._hasPools = pools.length > 0;
-  let needsWideConfig = false;
   for (let i = 0; i < POOL_SLOTS; i += 1) {
     const slot = pools[i];
     const idx = i + 1;
     flat[`pool${idx}Fuel`] = slot?.fuelId ?? FUEL_OPTIONS[0].id;
-    const rate = Number(slot?.maxPerMin ?? 0);
-    const limit = Number(slot?.deviceLimit ?? 48);
-    if (
-      !Number.isFinite(rate) ||
-      rate < 0 ||
-      !Number.isSafeInteger(limit) ||
-      limit < 1
-    )
-      return null;
-    const legacyRate = Math.min(1023, Math.round(rate * 10));
-    flat[`pool${idx}Rate`] = legacyRate;
-    flat[`pool${idx}Limit`] = Math.min(127, limit);
-    needsWideConfig ||= rate !== legacyRate / 10 || limit > 127;
-    const bytes = new DataView(new ArrayBuffer(8));
-    bytes.setFloat64(0, rate);
-    flat[`widePool${idx}RateHigh`] = bytes.getUint32(0);
-    flat[`widePool${idx}RateLow`] = bytes.getUint32(4);
-    flat[`widePool${idx}Limit`] = limit;
+    flat[`pool${idx}Rate`] = Math.round((Number(slot?.maxPerMin) || 0) * 10);
+    flat[`pool${idx}Limit`] = clampPoolDeviceLimit(slot?.deviceLimit);
     flat[`pool${idx}Enabled`] = slot ? slot.enabled !== false : false;
   }
 
@@ -783,15 +729,7 @@ export function encodeShareParams(params: ShareParams | null): string | null {
     const slot = baseLines[i];
     const idx = i + 1;
     flat[`base${idx}Fuel`] = slot?.fuelId ?? FUEL_OPTIONS[0].id;
-    const count = Number(slot?.count ?? 0);
-    if (!Number.isSafeInteger(count) || count < 0) return null;
-    flat[`base${idx}Count`] = Math.min(15, count);
-    flat[`wideBase${idx}Count`] = count;
-    needsWideConfig ||= count > 15;
-  }
-  flat._wideConfig = needsWideConfig ? true : undefined;
-  if (!needsWideConfig) {
-    for (const field of WIDE_CONFIG_FIELDS) delete flat[field.key];
+    flat[`base${idx}Count`] = Math.max(0, Math.round(Number(slot?.count) || 0));
   }
 
   let packed = 0n;
@@ -843,29 +781,13 @@ export function decodeShareParams(value: unknown): ShareParams | null {
     }
   }
 
-  // Restore exact values before constructing the public configuration.
-  if (decoded._wideConfig === true) {
-    for (let i = 1; i <= POOL_SLOTS; i += 1) {
-      const bytes = new DataView(new ArrayBuffer(8));
-      bytes.setUint32(0, Number(decoded[`widePool${i}RateHigh`]) || 0);
-      bytes.setUint32(4, Number(decoded[`widePool${i}RateLow`]) || 0);
-      const rate = bytes.getFloat64(0);
-      if (!Number.isFinite(rate) || rate < 0) return null;
-      decoded[`pool${i}Rate`] = rate;
-      decoded[`pool${i}Limit`] = decoded[`widePool${i}Limit`];
-    }
-    for (let i = 1; i <= BASE_SLOTS; i += 1) {
-      decoded[`base${i}Count`] = decoded[`wideBase${i}Count`];
-    }
-  }
-
   // 自定义震荡热能池
   if (decoded._hasPools === true) {
     const pools: Array<Record<string, unknown>> = [];
     for (let i = 1; i <= POOL_SLOTS; i += 1) {
       const fuel = decoded[`pool${i}Fuel`];
       const rate = Number(decoded[`pool${i}Rate`]) || 0;
-      const limit = Number(decoded[`pool${i}Limit`]) || 48;
+      const limit = clampPoolDeviceLimit(decoded[`pool${i}Limit`]);
       const enabled = decoded[`pool${i}Enabled`] !== false;
       if (typeof fuel === "string" && rate > 0) {
         pools.push({
@@ -873,7 +795,7 @@ export function decodeShareParams(value: unknown): ShareParams | null {
           fuelId: fuel,
           enabled,
           deviceLimit: limit,
-          maxPerMin: decoded._wideConfig === true ? rate : rate / 10,
+          maxPerMin: rate / 10,
         });
       }
     }
@@ -904,7 +826,6 @@ export function decodeShareParams(value: unknown): ShareParams | null {
     delete decoded[`base${i}Count`];
   }
   delete decoded._hasBase;
-  for (const field of WIDE_CONFIG_FIELDS) delete decoded[field.key];
 
   unflattenOverrides(decoded);
   // 目标功率扩展槽：有值就覆盖历史 15 bit 槽
@@ -915,12 +836,31 @@ export function decodeShareParams(value: unknown): ShareParams | null {
   }
   // v1.11.1: keep historical bit slots on the wire, but lock solver-window values.
   decoded.maxWaste = 1000;
-  if (Number(decoded.maxWasteWide) > GAME_CONFIG.solver.maxWaste)
-    decoded.maxWaste = Number(decoded.maxWasteWide);
-  delete decoded.maxWasteWide;
   decoded.minBatteryPercent = 5;
   decoded.maxBranches = 4;
   return decoded;
+}
+
+/** Official public site of this fork; used when running in Capacitor / localhost shells. */
+export const CANONICAL_WEB_ORIGIN = SITE_CONFIG.canonicalOrigin;
+
+/**
+ * Base origin for shareable HTTPS links.
+ * Native WebView (localhost / capacitor://) must not produce unusable URLs.
+ */
+export function getShareBaseUrl(): string {
+  if (typeof window === "undefined") return CANONICAL_WEB_ORIGIN;
+  const { protocol, origin, hostname } = window.location;
+  if (
+    protocol === "capacitor:" ||
+    protocol === "ionic:" ||
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname.endsWith(".localhost")
+  ) {
+    return CANONICAL_WEB_ORIGIN;
+  }
+  return origin;
 }
 
 export function getShareParamsFromUrl(): ShareParams | null {
@@ -932,11 +872,20 @@ export function getShareParamsFromUrl(): ShareParams | null {
 }
 
 export function buildShareUrl(params: ShareParams): string | null {
-  if (typeof window === "undefined") return null;
   const token = encodeShareParams(params);
   if (!token) return null;
-  const url = new URL(window.location.href);
+  const base = getShareBaseUrl();
+  const url = new URL(base.endsWith("/") ? base : `${base}/`);
   url.searchParams.set(SHARE_PARAM_KEY, token);
+  // Preserve non-share query keys (e.g. lang) when on real web origin
+  if (typeof window !== "undefined") {
+    const current = new URLSearchParams(window.location.search);
+    current.forEach((value, key) => {
+      if (key !== SHARE_PARAM_KEY && !url.searchParams.has(key)) {
+        url.searchParams.set(key, value);
+      }
+    });
+  }
   return url.toString();
 }
 

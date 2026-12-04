@@ -268,6 +268,8 @@ export default function SolutionDiagram({
       bandPerMinute: number;
       bandDeviceCost: number;
       remainderPerMin: number;
+      /** 零头实际投料（带速/D，向下取档后 ≤ remainderPerMin） */
+      remainderActualPerMin: number;
       remainderWatt: number;
       remainderDeviceCost: number;
       remainderDenominator: number | null;
@@ -296,7 +298,7 @@ export default function SolutionDiagram({
     for (const pool of params.oscPools ?? []) {
       if (!pool || pool.enabled === false) continue;
       if (!pool.fuelId || pool.fuelId === "none") continue;
-      const fuel = resolveFuel(pool.fuelId, params.fuelOverrides);
+      const fuel = resolveFuel(pool.fuelId);
       const perMin = Number(pool.maxPerMin) || 0;
       if (!fuel || !(perMin > 0)) continue;
       const rated = poolPowerForRate(fuel, perMin, {
@@ -311,8 +313,7 @@ export default function SolutionDiagram({
       rows.push({
         id: pool.id,
         watt: rated.watt,
-        perMinute:
-          (rated.bands.generators * 60) / fuel.burnTime + rated.remainderPerMin,
+        perMinute: perMin,
         fullBands: rated.bands.generators,
         bandsSummary:
           rated.bands.generators > 0
@@ -328,6 +329,7 @@ export default function SolutionDiagram({
         bandPerMinute: 60 / Math.max(fuel.burnTime, 1e-9),
         bandDeviceCost: rated.bands.deviceCost,
         remainderPerMin: rated.remainderPerMin,
+        remainderActualPerMin: rated.remainderActualPerMin,
         remainderWatt: rated.remainderWatt,
         remainderDeviceCost: rated.remainderDeviceCost,
         remainderDenominator: rated.remainderDenominator,
@@ -364,13 +366,13 @@ export default function SolutionDiagram({
                   Boolean(solution?.excludeBelt),
                 ),
                 // 第 1 步：显示实际投料（满速带 + 零头 30/D），向下取档后恒 ≤ 申请量 rated.maxPerMin
-                description: `${(rated.bands.generators * (60 / Math.max(fuel.burnTime, 1e-9)) + rated.remainderPerMin).toFixed(2)}${t("itemPerMin")} · ${t("diagramDevices")} ${branchDeviceCount(split2, split3, 0, false)}`,
+                description: `${(rated.bands.generators * (60 / Math.max(fuel.burnTime, 1e-9)) + rated.remainderActualPerMin).toFixed(2)}${t("itemPerMin")} · ${t("diagramDevices")} ${branchDeviceCount(split2, split3, 0, false)}`,
               }
             : null,
       });
     }
     return rows;
-  }, [params.oscPools, params.fuelOverrides, solution?.excludeBelt, t]);
+  }, [params.oscPools, solution?.excludeBelt, t]);
 
   const canExportBlueprint = mode === "blueprint" && hasOscillating;
 
@@ -832,7 +834,7 @@ export default function SolutionDiagram({
                   ) : null}
                   {row.remainderDenominator != null ? (
                     <span>
-                      {row.remainderPerMin.toFixed(2)}
+                      {row.remainderActualPerMin.toFixed(2)}
                       {t("itemPerMin")} · 1/{row.remainderDenominator} ·{" "}
                       {row.remainderWatt.toFixed(0)}w
                     </span>

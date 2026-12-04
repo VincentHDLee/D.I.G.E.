@@ -251,7 +251,6 @@ function AppContent({
             calcParams,
             t,
             payload.poolPrecheck ?? null,
-            payload.poolAdjust?.error,
           );
           setLastDiagnosis(diagnosis);
           setLastPoolAdjust(payload.poolAdjust ?? null);
@@ -314,7 +313,7 @@ function AppContent({
         if (workerRef.current === worker) {
           workerRef.current = null;
         }
-        if (workerRef.current === null && solveRunRef.current?.isSettled()) {
+        if (solveRunRef.current?.isSettled()) {
           solveRunRef.current = null;
         }
       }
@@ -391,11 +390,8 @@ function AppContent({
   );
 
   const handleOpenShareModal = useCallback(() => {
-    const shareParams = !paramsDirty
-      ? (solutions[selectedIndex]?.effectiveParams ?? params)
-      : params;
-    const nextUrl = buildShareUrl(shareParams as ShareParams);
-    const nextCode = buildGridCode(shareParams as ShareParams);
+    const nextUrl = buildShareUrl(params as ShareParams);
+    const nextCode = buildGridCode(params as ShareParams);
     if (!nextUrl && !nextCode) {
       showShareStatus(t("shareFailed"));
       return;
@@ -409,7 +405,7 @@ function AppContent({
     }
     setShareGridCode(nextCode || "");
     setShareModalOpen(true);
-  }, [params, paramsDirty, solutions, selectedIndex, showShareStatus, t]);
+  }, [params, showShareStatus, t]);
 
   const handleCloseShareModal = useCallback(() => {
     setShareModalOpen(false);
