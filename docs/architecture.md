@@ -94,7 +94,7 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
       ├─ 满速带：每满 1.5 个/分（40s 电池）算 1 台满速热能池
       ├─ 余量：剩余投料量按 2^a·3^b 吸附成一条震荡支路
       ├─ poolPower / poolDeviceCost / poolSegments / poolFuelStats
-  → targetPower -= poolPower，deviceBudget = 48 − poolDeviceCost
+  → 剩余 target = originalTargetPower − poolPower；每个池分别校验满速带与余量支路的设备费用
   → solve() 结果里把池功率按「满带常量 + 余量方波」加回展示值
   → BOM / 燃料消耗表 / 流程图 / 周期图表
 ```
@@ -116,7 +116,7 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 | 关系 | 说明 |
 | --- | --- |
 | 目标功率 | `targetPower` 先减去池功率，求解器只算剩下的缺口 |
-| 设备预算 | `deviceBudget = 48 − 池占用`，系统震荡分支枚举与排序都受此约束 |
+| 设备预算 | 按**每个池自己的** `deviceLimit` 计算：先验证满速带，余量大于 0 才寻找零头支路，最后复核满速带 + 余量不超此池上限。缺省/非法上限归一为 48 是每池缺省，不是把所有系统分支合计强压进 `48 − poolDeviceCost`。跨池/跨分支总量的规则尚未获得游戏证据确认 |
 | 排序 | 分支候选先按设备占用、再按分流器数排序 |
 | 结果展示 | `avgPower` / `powerLog` / `poolPowerLog` 都会加回池功率；waste 口径不变 |
 | 拆分记录 | `solution.poolFeedSplit[]` 在全部候选的统一收口挂载：实际投料、单台满速、常驻台数、零头、设备占用 / 上限；无启用池则不写 |
@@ -133,7 +133,14 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 | `poolN Enabled` | 2 | 开关状态，关闭时保留配置 |
 | `_hasBase` + `baseN Fuel/Count` | 2 + 4×(5+4) | 手动常驻行 |
 
-老码不带这些位，解码时缺失即走默认。
+老码不带这些位，解码时缺失即走默认。当前还可在原布局末尾追加 `_wideConfig`：必要时用 `widePoolN RateHigh + widePoolN RateLow` 存 Float64 投料；`widePoolN Limit`、`wideBaseN Count` 为 53 位扩展，以上表中的 Legacy 字段用于兼容旧格式。另用 `maxWasteWide`（16 bit）恢复大于 1200 的冗余上限。
+
+因此需区分兼容默认值、分享精度和求解归一化：旧链接/默认仍使用原来的档位；真正解码后 `minBatteryPercent` / `maxBranches` 为固定兼容值 `5 / 4`，`maxWaste` 为 1000 或满足条件的宽值。任意设备字段可保存更大的值，不等于单池和分支运行时的约束随之放开；投料十分位精度与求解器仍有自己的归一化逻辑。
+
+本返修另在每池新增尾部可选 `poolN LockFeedRate`（2 bit），位于此前附加字段之后。缺失或 false 表示不锁定；true 表示实际采用的投料必须匹配用户当前输入的十分位档，载入锁定配置时也显式归一化。旧 `preferUse` 只作历史试验数据兼容，不升级为硬锁定。前端的默认保留意图是独立的选择层：已启用且燃料/投料有效的池均参与，在已有真实合法解中优先保住全部相关意图，不删减其他候选，也不改写实际工厂候选。
+
+界面按实际与原投料给出绿（不增投）/黄（增投）/红（未保留指定池）提示，并显示原值、实际值、额定和实际池均值、溢电与低谷。**这部分已通过 44 项相关回归、类型检查、lint 与生产构建，并由用户在当前场景手动确认；但不是任意输入或游戏行为的全面验收。**
+
 
 ## 三之三、池预检后的有限调整链
 
@@ -149,7 +156,7 @@ base = max(1200, params.maxWaste)
 - 只在 `base < tier` 时尝试对应冗余档，不把放宽档和改变投料做笛卡尔积；不保证跨所有档位的全局最优。
 - 只调第一个活动池。原始候选为空、预检未剔光或预检因异常 fail-open 时不会进入。
 - 投料归一化到整数十分位，不截到 1.5/分；每满一台满速就多一条常驻带，零头继续震荡。升降档在当前满速带边界内有限尝试，计划最多 17 步（另加 initial），不让异常大输入生成长数组。
-- 降档 / 冗余放宽可套用参数，只标脏，不自动求解；升档仅提示成立条件。分享仍锁 `maxWaste = 1000`，本地 profile 透传保存。
+- 降档 / 冗余放宽可套用参数，只标脏，不自动求解；升档仅提示成立条件。兼容分享的旧槽为 `maxWaste = 1000`；大于 1200 时由 `maxWasteWide` 尾部字段保留。Profile 透传的是实际采用参数，不能把旧默认槽当成一律无法放宽的上限。
 
 完整触发条件、预检公式、CI 与历史接口边界见 [池预检调整链语义](pool-adjust-chain.md)。
 
@@ -160,6 +167,15 @@ base = max(1200, params.maxWaste)
 - 预算结果包含 `canContinue`、非负的 `remainingMs` / `remainingAttempts` 和原因。第 17 次后最多剩一次；第 18 次、超过次数或已经到达绝对截止点均停止。无效时钟、负数 / 非整数 attempt、NaN / Infinity deadline 保守返回 `reason="invalid_budget"`，不能转化为无限预算。有效时钟可为测试注入，实际时间族是 epoch 的 `Date.now()`。
 - `src/utils/candidateSignature.ts` 把原 `FactoryDesigner._buildOutputSignature()` 的字段组合实现抽成共享纯函数，私有入口仅作薄委托，保留分支燃料兜底、限速缺失、排序字段与一位小数口径。缺省不改变求解、池预检或原始候选顺序。签名字段是既有候选去重口径，不是全局最优证明。
 - **限制**：预算判定不调度搜索；一次同步 `FactoryDesigner.solveCandidates()` 依然不能在内部被取消。跨 `postMessage` 的方案对象引用不属于同一引用域，后续增量必须以消息内部引用及矩阵槽位处理，不能跨批次 `indexOf` 比指针。
+
+### 当前渐进 helper 与普通生产入口（2026-11-30 整合状态）
+
+- `progressiveMatrix.ts` 只接受每格经过规范签名校验的候选和最多 8 个有效解引用，沿用矩阵排序、纯常驻右上特权及右下死格，并从用户原坐标重映射 sorting 后的 index，不把跨消息对象当同一指针。
+- `progressiveSearchPlan.ts` 产生有限变体，保留首选池首次有效参数，其他池使用各自投料/满速带基线；`progressiveSearch.ts` 使用同一个绝对 deadline 和累计尝试数，不重置独立批次预算。
+- `factoryDesigner.worker.ts` 保持可选 `progressive=true` 的 `first_result / update_result / search_complete`；普通调用仍返回单次 `result`。App 已显式开启渐进请求，并在接收层 `progressiveRunClient.ts` 维护单轮消息状态、预算、同批引用和完成/取消的错误边界：首解即发可见，完成才结清，取消或错误不破坏现有有效结果。
+- App 以每个新 worker 作为一轮身份，途中所有事件先校验 worker 身份；实时 `selectedIndexRef` 保留用户格坐标。输入版本变更后，旧结果不能把新输入的 dirty 状态清除。后台扩展中首解即收起遮罩，但 `runWithSolveTimeout` 直到完整结束才 resolve，默认 10 秒超时与新一代 cancel/terminate 语义保持。
+- 初次调整链和渐进批次分别把实际采用的 `effectiveParams` 附给最终保留的方案，后续池图、蓝图、分享沿用该参数，不用旧输入冒充调整后的方案。`wasteRelax` 不改变池投料原值。
+- 余量预算先扣满速带，`remaining > 0` 才搜索零头支路，并复核 `bands.cost + remainder.cost <= deviceLimit`。没有采用尚未获得游戏证据的跨分支总设备 48 扣减；复产回归包含 5965W 池蓄电数据及原来的 7665W 矩阵、1274 候选和 8 个格位解。
 
 ---
 
@@ -200,7 +216,7 @@ App.tsx
 
 ### 图表周期 / 时间窗口
 
-- `SolutionList/ChartSection.tsx` 只持有当前会话的显示模式、时间窗口及拉条展开状态。默认周期显示；选时间显示后才可展开 10min / 30min / 2h / 12h / 1day / 7days 六档，选择后自动收起，不写分享码，也不新增 localStorage。
+- `SolutionList/ChartSection.tsx` 持有当前会话的显示模式和时间窗口。六个时间窗口（10min / 30min / 2h / 12h / 1day / 7days）始终显示，点击档位直接选中并进入时间显示；周期/时间切换不再隐藏它们，保留上次窗口选择与键盘激活。只作用于当前视图，不写分享码，也不新增 localStorage，不发起新计算。
 - `SolutionChart.tsx` 先按原来方式获取四类日志并重采样，再调用 **纯函数** `src/utils/chartWindow.ts`（没有新依赖、不依赖 React / DOM）。周期档覆盖 **-0.5P → 1.5P**；时间档覆盖 **0 → W**。
 - 转换后，真实秒数 = `timeOffsetSeconds + 点下标 × secondsPerPoint`。缩放 / 拖动仍按点下标工作，周期窗口的负时间仅用于刻度、tooltip 和池曲线取样。`poolWattAt` 使用正模 `((t % cycle) + cycle) % cycle`，不再受 JS 负余数符号影响。
 - 每个系列最多 **1000** 点，不把整个 7 天按周期实体复制。电量取桶内最低观察值，功率与池功率取离散样本均值，燃烧序列保留桶内有燃烧的信号。窗口是**稳态周期平铺 / 聚合近似**，不是逐时游戏回放；周期未知（P=0）与单点日志走保护回落，不虚构未知周期。
@@ -219,7 +235,7 @@ App.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、337 keys 同步
+pnpm run i18n translate                                    # 8 语言、336 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
@@ -229,7 +245,7 @@ pnpm exec tsx --test src/components/ui/useDraggablePanel.test.ts src/utils/failu
 pnpm build
 ```
 
-全部 12 个 `scripts/selftest-*.mjs` 以及上述 10 个 `.test.ts` 均已接入 `.github/workflows/ci.yml`。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
+全部 12 个 `scripts/selftest-*.mjs` 与 CI 注册的 **15 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 15 文件测试。当前功能基线已核验 **109/109（27 suites）**；历史档案里的 102/102 是合并当时结果。改分享码、燃料顺序、地区规则、池行为或调整链，必须同步相应断言并将新自测挂入 CI，不能只写文件不执行。
 
 开发文档的日期、四位版本与验收登记见 [版本规则](dev-history/VERSIONING.md)；调整链语义见[专章](pool-adjust-chain.md)。
 

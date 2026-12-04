@@ -95,7 +95,9 @@ function signatureOf(solution: SolutionResult): string | null {
   }
 }
 
-function isSnapshotConsistent(state: ProgressiveDecisionSnapshot): boolean {
+export function isSnapshotConsistent(
+  state: ProgressiveDecisionSnapshot,
+): boolean {
   if (
     !Array.isArray(state.solutions) ||
     state.solutions.length > MAX_MATRIX_SOLUTIONS ||

@@ -274,21 +274,14 @@ export const PARAM_LIMITS = {
 } as const;
 
 // 系统常量
+export const POOL_INPUT_BUFFER = 50;
+
 export const CONSTANTS = {
   BASE_POWER: GAME_CONFIG.grid.basePower, // 基地自带发电功率 (w)
   BELT_SPEED: GAME_CONFIG.grid.beltSpeed, // 传送带速度 (个/s)
   BELT_INTERVAL: GAME_CONFIG.grid.beltInterval, // 传送带间隔 (s)
   BATTERY_CAPACITY: GAME_CONFIG.grid.batteryCapacity, // 蓄电池容量 (J)
 } as const;
-
-/** 热能池入口缓存格数：入口最多先缓存 50 个物品，缓存满了传送带才会堵住 */
-export const POOL_INPUT_BUFFER = 50;
-
-// 计算满带发电功率
-// 满带时，发电机持续工作，输出功率 = 燃料发电功率
-export function getFullBeltPower(fuel: Fuel): number {
-  return fuel.power;
-}
 
 // 计算分流后的平均发电功率
 // 分流后输入间隔 = 基础间隔 * 分母
@@ -304,17 +297,6 @@ export function getOscillatingPower(
     return fuel.power;
   }
   return (fuel.power * fuel.burnTime) / inputInterval;
-}
-
-// 计算满带需要几个发电机来消耗一条传送带
-// 每个发电机消耗速率 = 1/燃烧时间
-// 传送带供应速率 = BELT_SPEED
-// 发电机数量 = 传送带速率 / 消耗速率 = BELT_SPEED * 燃烧时间
-export function getGeneratorsPerBelt(
-  fuel: Fuel,
-  inputSpeed: number = CONSTANTS.BELT_SPEED,
-): number {
-  return inputSpeed * fuel.burnTime;
 }
 
 // 格式化时间为 HH:MM:SS

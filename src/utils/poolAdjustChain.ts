@@ -190,17 +190,28 @@ function poolFeedBounds(params: CalcParams, poolIndex: number) {
   return poolFeedBandBounds(splitPoolFeedForFuel(fuel, cfg.maxPerMin));
 }
 
-/** 仅上调当前零头，止于下一个满速带边界；不是全局 1.5/分上限。 */
-export function poolUpMaxTenths(params: CalcParams, poolIndex: number): number {
-  return poolFeedBounds(params, poolIndex).nextResidentTenths;
+/** 这里只读用户锁定约束；停用池不会因为带锁定位而被重新启用。 */
+export function isLockedFeed(cfg: OscPoolConfig | null | undefined): boolean {
+  return cfg?.lockFeedRate === true;
 }
 
-/** 有常驻带时不降到上一带；原来全是零头时保留旧的降到 0 兜底。 */
+/** 仅上调当前零头，止于下一个满速带边界；不是全局 1.5/分上限。 */
+export function poolUpMaxTenths(params: CalcParams, poolIndex: number): number {
+  const cfg = params?.oscPools?.[poolIndex];
+  return isLockedFeed(cfg)
+    ? toRateTenths(cfg?.maxPerMin)
+    : poolFeedBounds(params, poolIndex).nextResidentTenths;
+}
+
+/** 有常驻带时不降到上一带；锁定池只允许沿用户原档位保留。 */
 export function poolDownMinTenths(
   params: CalcParams,
   poolIndex: number,
 ): number {
-  return poolFeedBounds(params, poolIndex).residentStartTenths;
+  const cfg = params?.oscPools?.[poolIndex];
+  return isLockedFeed(cfg)
+    ? toRateTenths(cfg?.maxPerMin)
+    : poolFeedBounds(params, poolIndex).residentStartTenths;
 }
 
 function isPoolActive(cfg: OscPoolConfig | null | undefined): boolean {
@@ -228,6 +239,15 @@ function withPoolRate(
 ): CalcParams {
   const pools = (params.oscPools ?? []).map((cfg) => (cfg ? { ...cfg } : cfg));
   const cfg = pools[poolIndex];
+  if (cfg && isLockedFeed(cfg) && isPoolActive(cfg)) {
+    const originalTenths = toRateTenths(cfg.maxPerMin);
+    pools[poolIndex] = {
+      ...cfg,
+      enabled: true,
+      maxPerMin: tenthsToRate(originalTenths),
+    };
+    return { ...params, maxWaste, oscPools: pools };
+  }
   pools[poolIndex] =
     tenths > 0
       ? { ...cfg, maxPerMin: tenthsToRate(tenths) }
@@ -391,6 +411,7 @@ export function solveWithPoolAdjustChain(
       }
     }
     const result = build(kept, out?.secondaryId);
+    for (const solution of result.solutions) solution.effectiveParams = p;
     const entry: PoolAdjustAttempt = {
       index: trace.length + 1,
       kind,
@@ -445,7 +466,10 @@ export function solveWithPoolAdjustChain(
           lastStep: trace[trace.length - 1] ?? null,
         });
       }
-      const p = withPoolRate(params, poolIndex, step.tenths, step.maxWaste);
+      const p =
+        step.kind === "wasteRelax"
+          ? { ...params, maxWaste: step.maxWaste }
+          : withPoolRate(params, poolIndex, step.tenths, step.maxWaste);
       const doPrecheck = !(step.tenths === 0 && skipPrecheckAtZero);
       const r = runAttempt(
         step.kind,
