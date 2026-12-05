@@ -31,9 +31,10 @@ import DiagramConfig from "./DiagramConfig";
 import PoolBandDiagram from "./PoolBandDiagram";
 import SimpleBranch from "./SimpleBranch";
 import SimpleLegend from "./SimpleLegend";
+import { useBlueprintZoom } from "./useBlueprintZoom";
 
-const BLUEPRINT_ZOOM_MIN = 1;
-const BLUEPRINT_ZOOM_MAX = 3;
+const _BLUEPRINT_ZOOM_MIN = 1;
+const _BLUEPRINT_ZOOM_MAX = 3;
 
 export interface SolutionDiagramProps {
   solution: SolutionResult | null;
@@ -48,7 +49,6 @@ export default function SolutionDiagram({
   const [mode, setMode] = useState<"blueprint" | "simple">("blueprint");
   /** 自定义震荡池单独一份模式，跟随全局切换，但可单独改 */
   const [poolMode, setPoolMode] = useState<"blueprint" | "simple">("blueprint");
-  const [blueprintZoom, setBlueprintZoom] = useState(1);
   // 全局模式切换时，池子模式跟着走（之后仍可单独改）
   useEffect(() => {
     setPoolMode(mode);
@@ -80,54 +80,15 @@ export default function SolutionDiagram({
   const [imagePreviewFileName, setImagePreviewFileName] = useState("");
   const [imagePreviewTitle, setImagePreviewTitle] = useState("");
   const [preparingCompleteImage, setPreparingCompleteImage] = useState(false);
-  const pinchRef = useRef({ initialDistance: 0, initialZoom: 1 });
-
-  const clampZoom = useCallback(
-    (z: number) =>
-      Math.max(BLUEPRINT_ZOOM_MIN, Math.min(BLUEPRINT_ZOOM_MAX, z)),
-    [],
-  );
-
-  const handleBlueprintWheel = useCallback(
-    (e: React.WheelEvent) => {
-      if (mode !== "blueprint") return;
-      e.preventDefault();
-      const delta = -e.deltaY * 0.002;
-      setBlueprintZoom((z) => clampZoom(z + delta));
-    },
-    [mode, clampZoom],
-  );
-
-  const handleBlueprintTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      if (mode !== "blueprint" || e.touches.length !== 2) return;
-      const dist = Math.hypot(
-        e.touches[1].clientX - e.touches[0].clientX,
-        e.touches[1].clientY - e.touches[0].clientY,
-      );
-      pinchRef.current = { initialDistance: dist, initialZoom: blueprintZoom };
-    },
-    [mode, blueprintZoom],
-  );
-
-  const handleBlueprintTouchMove = useCallback(
-    (e: React.TouchEvent) => {
-      if (e.touches.length !== 2 || !pinchRef.current.initialDistance) return;
-      e.preventDefault();
-      const dist = Math.hypot(
-        e.touches[1].clientX - e.touches[0].clientX,
-        e.touches[1].clientY - e.touches[0].clientY,
-      );
-      const { initialDistance, initialZoom } = pinchRef.current;
-      const scale = dist / initialDistance;
-      setBlueprintZoom(clampZoom(initialZoom * scale));
-    },
-    [clampZoom],
-  );
-
-  const handleBlueprintTouchEnd = useCallback(() => {
-    pinchRef.current = { initialDistance: 0, initialZoom: 1 };
-  }, []);
+  /** 蓝图缩放与双指捏合（逻辑在 useBlueprintZoom，这里只做绑定） */
+  const {
+    zoom: blueprintZoom,
+    setZoom: setBlueprintZoom,
+    handleWheel: handleBlueprintWheel,
+    handleTouchStart: handleBlueprintTouchStart,
+    handleTouchMove: handleBlueprintTouchMove,
+    handleTouchEnd: handleBlueprintTouchEnd,
+  } = useBlueprintZoom({ mode });
 
   const handleOpenExportModal = useCallback(() => {
     setExportModalOpen(true);
@@ -151,7 +112,7 @@ export default function SolutionDiagram({
 
   useEffect(() => {
     if (mode !== "blueprint") setBlueprintZoom(1);
-  }, [mode]);
+  }, [mode, setBlueprintZoom]);
 
   const openImagePreview = useCallback(
     ({
