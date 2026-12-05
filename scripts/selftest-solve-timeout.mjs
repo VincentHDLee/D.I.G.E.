@@ -152,53 +152,57 @@ console.log("  ✓ SOLVE_TIMEOUT_MS = 10000");
   );
 }
 
-// ── 6. App.tsx 接线（源码级） ─────────────────────────────────────
+// ── 6. 求解接线（源码级） ─────────────────────────────────────────
+// worker 生命周期与超时分支已抽到 useSolverState，源码级断言跟着搬过去。
 {
-  const app = fs.readFileSync(path.join(here, "../src/App.tsx"), "utf8");
+  const app = fs.readFileSync(
+    path.join(here, "../src/hooks/useSolverState.ts"),
+    "utf8",
+  );
   const cancelAt = app.indexOf("solveRunRef.current?.cancel()");
   // 只找「取消之后创建的那个 worker」：比例搜索也自己起 Worker，
   // 直接 indexOf 会命中更靠前的那一处，检查就失去意义了。
   const newWorkerAt = app.indexOf("new Worker(", cancelAt);
-  assert.ok(cancelAt > 0, "App: cancels previous run");
+  assert.ok(cancelAt > 0, "solver: cancels previous run");
   assert.ok(
     cancelAt < newWorkerAt,
-    "App: cancel before creating the new worker",
+    "solver: cancel before creating the new worker",
   );
   assert.match(
     app,
     /onTimeout:\s*\(\)\s*=>\s*worker\.terminate\(\)/,
-    "App: timeout terminates worker",
+    "solver: timeout terminates worker",
   );
   assert.match(
     app,
     /timeoutMs:\s*SOLVE_TIMEOUT_MS/,
-    "App: uses SOLVE_TIMEOUT_MS",
+    "solver: uses SOLVE_TIMEOUT_MS",
   );
 
   const branch = (guard) => {
     const start = app.indexOf(`if (${guard}(error))`);
-    assert.ok(start > 0, `App: has ${guard} branch`);
+    assert.ok(start > 0, `solver: has ${guard} branch`);
     const end = app.indexOf("return;", start);
     return app.slice(start, end);
   };
   const timeoutBranch = branch("isSolveTimeoutError");
   assert.ok(
     !/setSolutions|setMatrix|setDefaultSelection/.test(timeoutBranch),
-    "App: timeout keeps last valid result",
+    "solver: timeout keeps last valid result",
   );
   assert.match(
     timeoutBranch,
     /setIsLoading\(false\)/,
-    "App: timeout clears loading",
+    "solver: timeout clears loading",
   );
-  assert.match(timeoutBranch, /solveTimeoutTitle/, "App: timeout title");
-  assert.match(timeoutBranch, /diagSolveTimeout/, "App: timeout hint");
+  assert.match(timeoutBranch, /solveTimeoutTitle/, "solver: timeout title");
+  assert.match(timeoutBranch, /diagSolveTimeout/, "solver: timeout hint");
   const cancelBranch = branch("isSolveCancelledError");
   assert.ok(
     !/set[A-Z]\w*\(/.test(cancelBranch),
-    "App: cancelled run touches no state",
+    "solver: cancelled run touches no state",
   );
-  console.log("  ✓ App wiring");
+  console.log("  ✓ solver wiring");
 }
 
 // ── 7. i18n 键 ─────────────────────────────────────────────────
