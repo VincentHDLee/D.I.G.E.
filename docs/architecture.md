@@ -1,7 +1,7 @@
 # 架构与代码说明
 
 面向接手维护的人：这个工具由哪几块拼起来、求解是怎么算的、哪些东西**不能动**。
-应用版本：`dige@1.12.2`（游戏 1.7 口径，用户明确指定）｜现行数据层修订：v1.12.1.6｜最早记录日期：2026-11-27｜本轮同步：2026-12-01。
+应用版本：`dige@1.12.2`（游戏 1.7 口径，用户明确指定）｜现行数据层修订：v1.12.1.6｜最早记录日期：2026-11-27｜本轮同步：**2026-12-05（模块合规化收口，游戏 1.7 口径开发到此为止）**。
 文档版本与应用包版本分开管理，见 [开发文档版本规则](dev-history/VERSIONING.md)。
 本章说明现行架构与不变量；最新实现提交、验收计数和实际待办另见 [CURRENT_STATE.md](CURRENT_STATE.md)。本次同步校正公开版本元数据的显示方式，不改变求解、分享协议、存档业务参数与功率口径。公开应用版本和内部开发轮次分离，四位内部任务编号不直接作为公开应用或 upstream 发布号。
 
@@ -79,23 +79,14 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 
 每一步都由 `selftest-solver-snapshot.mjs` 的候选集合指纹兜底（204 / 582 / 1228 三个场景），
 拆分前后指纹逐字一致。
-> 拆分状态（2026-12-05）：`FactoryDesigner.ts` 从 2145 行降到 **1218 行**，已拆出五个模块：
-
-| 模块 | 行数 | 职责 |
-| --- | --- | --- |
-| `simulation/powerCycleSimulator.ts` | 446 | 周期仿真内核、仿真常量与结果类型 |
-| `simulation/solutionOutput.ts` | 344 | 燃料 BOM、常驻明细与 `SolutionResult` 组装 |
-| `solver/branchOptions.ts` | 96 | 支路候选裁剪、限速器方案转换、零速率判定 |
-| `solver/baseConfigs.ts` | 72 | 纯常驻基础配置枚举（含「覆盖硬顶」保留一格） |
-| `solver/solverHelpers.ts` | 33 | 候选去重签名 |
-| `blueprint/branchBlueprint.ts` | 82 | 蓝图零件组装（求解器再导出，外部导入路径不变） |
 
 拆分原则：**依赖显式化**——搬出去的函数通过接口或参数接收输入，不再读 `this`；
-主类保留一行委托，调用点零改动。每一步都由 `selftest-solver-snapshot.mjs` 的候选集合指纹兜底（204 / 582 / 1228）。
+主类保留一行委托，调用点零改动。
 
-**尚未拆分**：`calculateOscillatingPlans`、`calculateMixedOscillatingPlans`、`_applyPoolSimulation`、
-`runOscillationPipelines`，合计约 600 行，均依赖 `_simulate` 与内部缓存，是后续轮次的目标。
-> 拆分安全性由 `scripts/selftest-solver-snapshot.mjs` 的候选集合指纹兜底（204 / 582 / 1228 三个场景）。
+至此求解侧**没有待拆部分**：原先列在「尚未拆分」里的 `calculateOscillatingPlans`、
+`calculateMixedOscillatingPlans`、`_applyPoolSimulation`、`runOscillationPipelines`
+已经分别落进上表的 `solver/oscillatingPlans`、`solver/mixedOscillatingPlans`、`solver/poolSimulation`
+与 `solver/oscillationPipeline`，`FactoryDesigner.ts` 只留参数解析、构造与对外 API。
 
 **输入被归一化。** `minBatteryPercent = MIN_BATTERY_CUTOFF = 5`，分支枚举参数 `PARAM_LIMITS.MAX_BRANCHES = 4`。`maxWaste` 采用以下规则，不再一概忽略外部值：
 
@@ -267,6 +258,12 @@ base = max(1200, params.maxWaste)
 | DIGE 电网码 | `gridCode.ts`：`DIGE + 地区 + 功率 + 主 + 副 + 模式 + 载荷` | 人读头仅展示，**载荷权威**；头与载荷不一致按载荷载入并提示 |
 | 本地存档 | `profileStorage.ts` + `profileParams.ts`，多槽位 + 内置预设 | 存档名旧格式有归一化映射；同型扩展元数据保留，普通读取不无故写回 |
 
+`shareCodec/` 的现行分工（2026-12-05 拆分，`bitLayout.ts` 只剩 **59 行**协议面入口，`shareParams.ts` 的导入名不变）：
+`shareBits`（位宽常量与 Base52）→ `shareFieldFactories`（三个字段构造器）→ `shareFieldTables`（字段表，只许末尾追加）；
+`shareParamsType`（扁平参数形状）、`sharePreservation`（编码前保真准入）、`shareDraftState`（草稿附录）、
+`shareOverrides`（主副燃料覆盖值展开）各自独立。依赖单向，未重新成环。
+**改协议字段只改 `shareFieldTables`，且只往末尾追加。**
+
 `phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion` 是末尾追加的可选字段。`WIDE_CONFIG_FIELDS`、独立的 `poolNPreferUse`、`poolNLockFeedRate` 以及后续的草稿状态附录，同样遵守只追加位置、缺失则按原有语义回落。这是兼容旧链接的手段，但**不意味着所有新字段共享同一默认含义或完整原始数据保真合同**。未表达新意图时不追加草稿附录。
 
 本地归一化保留可判定的数字字符串对应值，但不自行取整 / 夹幅现存有限数值，不因存储读写删除零台数草稿。同型更高根版本号原样保留其它扩展键；无效根 JSON 或完全不可判定的结构仍采用现有默认兜底，不宣称完整未来版本恢复能力。`preferUse` 不升级为锁定；设备原值与求解预算归一化仍是分离的两层。协议未携带的原始行 / 池 ID 及未知字段无法由分享码恢复，不能将本地保留误写成分享无损。详见[本轮任务书](dev-history/2026-12-01_v1.12.1.4_存档导入归一化与迁移方案.md)。
@@ -298,13 +295,17 @@ base = max(1200, params.maxWaste)
 ```text
 main.tsx
  ├─ AppErrorBoundary            渲染崩溃兜底（fatal 整页 / recoverable 局部，见五之二）
- └─ App.tsx                     只负责编排与 JSX（约 470 行）
+ └─ App.tsx                     只负责编排与 JSX（417 行，五个 hook）
      ├─ hooks/useSolverState      求解结果 + worker 生命周期 + 超时 + 渐进首解
      ├─ hooks/useFeedModeState    发电方式 + 每模式缓存 + 「参数已修改」判定
      ├─ hooks/useProfiles         存档持久化 + 自动保存 + 导入导出
      ├─ hooks/useShareFlow        分享码 + 弹窗 + 复制 + 状态提示
+     ├─ hooks/useCalculation      唯一计算入口 + 两条自动触发
      ├─ layout/Header.tsx         顶栏：地区/主题/语言/帮助/分享/GitHub
-     │   └─ HeaderMoreMenu.tsx    移动端折叠菜单
+     │   ├─ useHeaderMenus        语言与「更多」菜单的开关、键盘、点外关闭、初始焦点
+     │   ├─ headerA11y            菜单焦点走位与可见项筛选（纯 DOM 助手）
+     │   ├─ LanguageMenu / MoreMenu
+     │   └─ QqGroupEntry + useQqPopover   QQ 群入口与悬停气泡
      ├─ layout/Sidebar/           控制台
      │   ├─ TargetPowerField      目标发电量
      │   ├─ FuelConfigField       主/副燃料 + 混编模式 + 跨区提示
@@ -318,7 +319,12 @@ main.tsx
      │   ├─ SudokuDecisionMatrix/ 3×3 九宫格 + 仪表盘 + 移动端弹层
      │   ├─ SolutionList/         方案选择 / 摘要 / 存档工具条 / 燃料 BOM / ChartSection
      │   ├─ SolutionChart/        周期 / 时间窗口图表（电量 / 功率 / 池功率 / 燃烧状态）
+     │   │   ├─ chartSource      日志重采样　├─ chartDatasets / chartOptions  Chart.js 数据与配置
+     │   │   └─ useChartViewport 缩放拖动与可视窗口　└─ chartSetup  注册与画布底色
      │   └─ SolutionDiagram/      流程图、池分带图、蓝图 PNG 导出
+     │       ├─ diagramSummary / poolDiagramRows   表头读数与池折算（纯函数）
+     │       ├─ OscillatingDiagramSection / PoolDiagramSection
+     │       └─ useDiagramExport  四条导出路径与弹层状态
      ├─ overlays/                 加载 / 参数改动 / 分享状态 / 更新提示
      ├─ modals/                   公告 / 分享 / 导入 / 存档 / FAQ / 隐私 / 自定义燃料
      └─ ui/useDraggablePanel.ts   桌面/移动端共用的拖动、居中、越界钳制与可选位置记忆
@@ -326,7 +332,7 @@ main.tsx
 
 ### 五之一、状态与副作用分层（hooks）
 
-入口组件曾经有 1066 行、32 个 `useState`，模式切换、存档、分享、求解四条链路的状态全搅在一起。现在按**依赖方向**拆成四个 hook，App 只做编排：
+入口组件曾经有 1066 行、32 个 `useState`，模式切换、存档、分享、求解四条链路的状态全搅在一起。现在按**依赖方向**拆成五个 hook，App 只做编排与 JSX（417 行）：
 
 | hook | 管什么 | 依赖 |
 | --- | --- | --- |
@@ -334,6 +340,7 @@ main.tsx
 | `useFeedModeState` | 发电方式与持久化、每模式结果快照、输入快照与「参数已修改」 | 上者 + `params` |
 | `useProfiles` | 存档持久化、300ms 自动保存、切换 / 新建 / 重命名 / 删除 / 导入 | `params` + 激活回调 |
 | `useShareFlow` | 分享码生成、弹窗、复制 / 系统分享、状态提示 | 只读参数与当前方案 |
+| `useCalculation` | 唯一计算入口；模式切换与参数变更两条自动触发 | 上者若干 |
 
 拆分原则与不可回退的口径写在 [App 拆 hook 方案](dev-history/2026-12-04_App拆hook_方案.md)。三条最容易出错的规则已抽成**纯函数**并单独测试（`src/utils/feedModeDecision.ts`）：
 
@@ -383,11 +390,13 @@ pnpm build
 pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存资源断言
 ```
 
-原有 12 个 `scripts/selftest-*.mjs`，加上发布小节工具与重复保护的 `selftest-i18n-release.mjs` 后，当前 CI 共执行 13 个脚本，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **32 个** `.test.ts` / `.test.tsx` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 32 文件测试。当前全量结果为 **243/243、45 suites、0 fail**（含 5 个组件渲染测试与 3 条业务判定纯函数）。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
+**当前口径（2026-12-05 模块合规化收口后）**：`.github/workflows/ci.yml` 注册 **35 个** `.test.ts` / `.test.tsx`（含 5 个组件渲染测试），另有 15 个 `scripts/selftest-*.mjs` 与 build 后执行的 `scripts/selftest-pwa-cache.mjs`。本机实测：TS 回归 **264/264、0 fail**；求解快照 `204:1e98qqs` / `582:137jgzp` / `1228:1nkwxpe`；性能守卫 204 候选约 170 ms；Biome **275 files**；i18n 八语言 **354 keys** 同步；生产构建与 PWA 资源断言通过。
+
+上面命令块展示的是其中一部分代表性回归，不把它当作完整跑法；完整清单以 CI 与 `docs/dev-history/2026-12-05_模块合规化_任务书.md` 第三节为准。`selftest-pwa-cache.mjs` 是生产构建后的资源验收入口：检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标与全部燃料 WebP 是否各自存在，并确认它们落在生成的 `dist/sw.js` 预缓存清单内；它不证明离线安装、正式升级或分享行为。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的 `registration.update()` 注册链保持独立。
 
 较早的功能实现阶段实测 **178/178（29 suites）、0 fail、0 skip/todo**；23 个 TS 文件包含新增草稿保真、旧辅助预算和无活动池截止边界，另有既有诊断分发用例扩展。实际日志：[21文件与lint](../../.tmp-recovery/upstream-review/v1.12.1.6-lint-and-all-typescript.log)、[脚本与构建产物](../../.tmp-recovery/upstream-review/v1.12.1.6-scripts-and-build.log)。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
 
-当前加入七天末端回归后的总回归结果为 **21 files、179/179、29 suites、0 fail、0 skip/todo**，Node `24.21.0` 下的 `453 modules` 生产构建记录见[完整自动检查日志](../../.tmp-recovery/upstream-review/v1.12.1.6-seven-day-endpoint-full-validation.log)。图表窗口回归 **8/8**，既保留原周期拼接，也覆盖末端脉冲反例；浏览器中实际 Chart.js 的末端与本桶均值一致，差值为0。该合计不包含此前被取消或已停止的执行。
+较早阶段记录的 `178/178（29 suites）`、`179/179（21 files）`、`243/243` 均为各自轮次的历史合计，已被上面的 264/264 取代，不并列当作当前结果。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
 
 ### PWA 与真实生命周期边界
 
@@ -409,3 +418,27 @@ pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存�
 4. 双轨是串行跑两次管线，不是并行；别在 4 路全枚举上再加一层无剪枝搜索（会 OOM）。
 5. 蓝图导出打印的是分享锁值，真实浪费看 `solution.waste`。
 6. 高功率燃料（如高容武陵 6400W）会让「目标落在两台之间」时只能出硬顶解，这是物理限制。
+7. **启用自定义震荡热能池时，点「计算」后方案会连续变几次**（2026-12-05 定位，用户确认为池相关）：
+   池预检把候选剔光后会进入调整链，每轮都重新求解并上屏，最多 18 轮；`first_result` 与
+   `search_complete` 之间还会因受限增量重建矩阵而换掉同一格位里的候选。关闭自定义震荡池后不可感知，
+   这是现行行为而非重复计算或随机。若日后要改，两条最小路径：首次展示后锁定格位，或首解只收遮罩、完成才上屏。
+8. 删掉或移动一个被 import 的文件后，长跑的 dev server 会整站白屏且不显示错误遮罩——Vite 的旧解析缓存
+   仍指向已删路径，`typecheck` / Biome / 回归 / `build` 都照不出来。处置见 [handover 已知坑 11](handover.md)。
+
+## 九、模块拆分记录（2026-12-05）
+
+六个超长文件按职责拆分，每项都走「定显式上下文 → 搬函数体 → 原模块留一行委托 → 全量验证」。
+行数为 Node 按换行计的总行；**调用点与导出名一律未变**，求解快照指纹逐字一致。
+
+| 文件 | 前 → 后 | 拆出的模块 |
+| --- | --- | --- |
+| `solution/SolutionDiagram/index.tsx` | 983 → 260 | `diagramTypes` / `diagramSummary` / `poolDiagramRows` / `exportNaming` / `exportLabels` / `useDiagramExport` / `OscillatingDiagramSection` / `PoolDiagramSection` |
+| `solution/SolutionChart`（目录入口） | 854 → 217 | `chartSetup` / `chartSource` / `chartDatasets` / `chartOptions` / `useChartViewport` |
+| `utils/poolBatteryPrecheck.ts` | 698 → 50 | `poolPrecheckNeed` / `poolPrecheckFilter` / `poolUsage` / `poolDowngrade`（入口改为纯再导出；依赖单向 `need ← filter ← downgrade`、`usage ← downgrade`） |
+| `layout/Header.tsx` | 697 → 234 | `headerA11y` / `headerStyles` / `useHeaderMenus` / `LanguageMenu` / `MoreMenu` / `QqGroupEntry` + `useQqPopover` |
+| `utils/endfieldBlueprint/drawCompleteExport.ts` | 685 → 369 | `completeExportLabels` / `completeExportLayout` / `completeExportQr`（绘制段与拆分前逐行一致，只有两处改名） |
+| `utils/shareCodec/bitLayout.ts` | 955 → 59 | `shareBits` / `shareFieldFactories` / `shareFieldTables` / `shareParamsType` / `sharePreservation` / `shareDraftState` / `shareOverrides` |
+
+至此**游戏 1.7 口径的开发到此为止**（2026-12-05 用户确认）。后续只做缺陷修复与其它语言用户提的 issue；
+新功能与结构再调整另开会话重新立项。已知未做：完整 PWA 生命周期（`v1.12.3 待办`）、
+ZIP 导出里写死英文的 `Branch N`、电网码人读头与内置存档预设名仍是中文。
