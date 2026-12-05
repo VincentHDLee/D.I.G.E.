@@ -60,6 +60,7 @@ import {
   type MixedBranchConfig,
 } from "./solver/mixedSolution";
 import { calculateOscillatingPlans } from "./solver/oscillatingPlans";
+import { applyPoolSimulation } from "./solver/poolSimulation";
 import { buildSolutionSignature } from "./solver/solverHelpers";
 
 /** 兼容旧导入路径：电量积分裕量仍从本模块导出 */
@@ -660,54 +661,20 @@ export class FactoryDesigner {
     out: SolutionResult,
     baseTotalPower: number,
   ): SolutionResult | null {
-    if (this.poolFeedSplit.length > 0) out.poolFeedSplit = this.poolFeedSplit;
-    // 未启用任何自定义池：原样返回，不能再按 maxWaste 二次过滤
-    // （纯常驻方案允许超出 maxWaste 去覆盖硬顶档位，例如 matrix-7665 的 9800W 格）
-    if (this.poolBranches.length === 0 && this.poolBandWatt === 0) return out;
-    const wasteCap = this.maxWaste;
-    if (this.poolBranches.length === 0) {
-      // 只有满速带：恒定供给，直接并入均值，并按真实均值复查浪费上限
-      out.avgPower += this.poolBandWatt;
-      out.waste = out.avgPower - this.originalTargetPower;
-      if (out.waste > wasteCap + 0.5) {
-        // 方案 B：池满速带本身（未钳制的 rated 功率）就 ≥ 目标 + 冗余上限时，
-        // 任何常驻组合都压不进窗口。恒定供给、电池不掉，物理上成立：
-        // 放出来并标记「配置不优」，不混进通用无解。其它超限候选照常过滤。
-        const target = this.originalTargetPower;
-        if (target > 0 && this.poolBandWatt >= target + wasteCap) {
-          out.poolOverSupply = {
-            peakW: out.avgPower,
-            targetW: target,
-            overPercent: Math.round((out.waste / target) * 1000) / 10,
-          };
-          return out;
-        }
-        return null;
-      }
-      return out;
-    }
-    const sim = this._simulate(
-      { totalPower: baseTotalPower },
-      [],
-      this.primaryFuel,
+    return applyPoolSimulation(
+      {
+        maxWaste: this.maxWaste,
+        originalTargetPower: this.originalTargetPower,
+        poolBandWatt: this.poolBandWatt,
+        poolBranches: this.poolBranches,
+        poolFeedSplit: this.poolFeedSplit,
+        primaryFuel: this.primaryFuel,
+        simulate: (base, branches, fuelArg) =>
+          this._simulate(base, branches as never, fuelArg),
+      },
+      out,
+      baseTotalPower,
     );
-    if (!sim.success) return null;
-    // 池功率可能大于目标缺口：按真实均值复查浪费上限
-    if (sim.waste > wasteCap + 0.5) return null;
-    out.avgPower = sim.avgPower;
-    out.waste = sim.waste;
-    out.variance = sim.variance;
-    out.period = sim.period;
-    out.minBattery = sim.minBattery;
-    out.minBatteryPercent = sim.minBatteryPercent;
-    out.batteryLog = sim.batteryLog;
-    out.powerLog = sim.powerLog;
-    out.burnStateLog = sim.burnStateLog;
-    out.preciseBatteryLog = sim.preciseBatteryLog;
-    out.precisePowerLog = sim.precisePowerLog;
-    out.logSecondsPerPoint = sim.logSecondsPerPoint;
-    out.preciseBurnStateLog = sim.preciseBurnStateLog;
-    return out;
   }
 
   private runOscillationPipelines(): SolutionResult[] {
