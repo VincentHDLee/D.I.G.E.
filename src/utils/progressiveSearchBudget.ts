@@ -5,7 +5,7 @@
 import {
   POOL_ADJUST_ATTEMPT_LIMIT,
   POOL_ADJUST_BUDGET_MS,
-} from "./poolAdjustChain";
+} from "./poolAdjustLimits";
 
 export type SearchBudgetStopReason =
   | "invalid_budget"

@@ -29,15 +29,17 @@ import {
   splitPoolFeedForFuel,
   toFeedTenths,
 } from "./poolFeedSplit";
-import { SOLVE_TIMEOUT_MS } from "./solveTimeout";
 
-/** 放宽冗余上限的绝对档位（W） */
-export const MAX_WASTE_RELAX_TIERS_W: readonly number[] = [2000, 3000];
-/**
- * 整条链默认预算（ms）。取 App 侧 SOLVE_TIMEOUT_MS 的 80%，
- * 保证链先于 App terminate worker 停下并把 timedOut 带回去。
- */
-export const POOL_ADJUST_BUDGET_MS = Math.floor(SOLVE_TIMEOUT_MS * 0.8);
+export {
+  MAX_WASTE_RELAX_TIERS_W,
+  POOL_ADJUST_BUDGET_MS,
+} from "./poolAdjustLimits";
+
+import {
+  MAX_RATE_STEPS,
+  MAX_WASTE_RELAX_TIERS_W,
+  POOL_ADJUST_BUDGET_MS,
+} from "./poolAdjustLimits";
 
 export type PoolAdjustDirection = "none" | "down" | "up";
 export type PoolAdjustAttemptKind = "initial" | "wasteRelax" | "down" | "up";
@@ -154,11 +156,7 @@ export function toRateTenths(value: unknown): number {
 const tenthsToRate = (t: number) => t / 10;
 
 /** 投料尝试预算；加两个冗余档后，计划仍最多 17 步（另加 initial）。 */
-const MAX_RATE_STEPS = 15;
-
-/** 首轮 + 原调整步数的共享上限；扩展不能另开一份计数预算。 */
-export const POOL_ADJUST_ATTEMPT_LIMIT =
-  MAX_WASTE_RELAX_TIERS_W.length + MAX_RATE_STEPS + 1;
+export { POOL_ADJUST_ATTEMPT_LIMIT } from "./poolAdjustLimits";
 
 /** 归一化绝对十分位档位，不再把多台常驻输入截成一台满速。 */
 function normalizeAdjustTenths(value: unknown): number {

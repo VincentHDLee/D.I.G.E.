@@ -29,7 +29,7 @@ import type { SudokuDecisionMatrix } from "../types/matrix";
 import { CONSTANTS, resolveFuel } from "./constants";
 import { buildSudokuDecisionMatrix } from "./decisionMatrix";
 import { normalizeDeviceLimit, poolPowerForRate } from "./oscBudget";
-import { POOL_ADJUST_ATTEMPT_LIMIT } from "./poolAdjustChain";
+import { POOL_ADJUST_ATTEMPT_LIMIT } from "./poolAdjustLimits";
 import { splitPoolFeedForFuel } from "./poolFeedSplit";
 import { resolvePoolGateAllowed } from "./poolGatePolicy";
 import {
