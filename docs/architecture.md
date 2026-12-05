@@ -60,6 +60,25 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 
 ## 二、求解内核（`src/utils/FactoryDesigner.ts`）
 
+> 拆分完成（2026-12-05）：`FactoryDesigner.ts` 从 **2145 行降到 760 行**，只剩参数解析、构造与对外 API。
+> 求解逻辑全部拆成九个模块，依赖一律通过接口或参数显式传入，不再读 `this`：
+
+| 模块 | 行数 | 职责 |
+| --- | --- | --- |
+| `simulation/powerCycleSimulator.ts` | 446 | 周期仿真内核、仿真常量与结果类型 |
+| `simulation/solutionOutput.ts` | 344 | 燃料 BOM、常驻明细与 `SolutionResult` 组装 |
+| `solver/oscillatingPlans.ts` | 180 | 单燃料震荡方案枚举（含支路池上限表） |
+| `solver/mixedOscillatingPlans.ts` | 200 | 主副燃料混合枚举（共享 300 次仿真预算） |
+| `solver/mixedSolution.ts` | 90 | 混合方案组装 |
+| `solver/poolSimulation.ts` | 105 | 自定义池的二次仿真（脉冲供电复查） |
+| `solver/branchOptions.ts` | 96 | 支路裁剪、限速器转换、零速率判定 |
+| `solver/baseConfigs.ts` | 72 | 纯常驻配置枚举 |
+| `solver/solverHelpers.ts` | 33 | 候选去重签名 |
+| `solver/oscillationPipeline.ts` | 240 | 编排：按发电方式选候选族、去重、组装 |
+| `blueprint/branchBlueprint.ts` | 82 | 蓝图零件组装（主类再导出，外部路径不变） |
+
+每一步都由 `selftest-solver-snapshot.mjs` 的候选集合指纹兜底（204 / 582 / 1228 三个场景），
+拆分前后指纹逐字一致。
 > 拆分状态（2026-12-05）：`FactoryDesigner.ts` 从 2145 行降到 **1218 行**，已拆出五个模块：
 
 | 模块 | 行数 | 职责 |
