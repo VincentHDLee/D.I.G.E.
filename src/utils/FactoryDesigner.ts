@@ -27,7 +27,6 @@ import {
   type BranchLimiterPlan,
   getBeltThroughput,
   getEffectiveInput,
-  resolveMeanBranchInterval,
 } from "./inputRate";
 import {
   DEFAULT_DEVICE_LIMIT,
@@ -43,11 +42,7 @@ import {
   type SimulateCycleResult,
   type SimulateCycleSuccess,
 } from "./simulation/powerCycleSimulator";
-import {
-  buildSolutionOutput,
-  buildUnifiedBOM,
-  type OscillatingSolutionInput,
-} from "./simulation/solutionOutput";
+import type { OscillatingSolutionInput } from "./simulation/solutionOutput";
 import { getDirectBaseConfigs } from "./solver/baseConfigs";
 import {
   getPrunedBranchOptions,
@@ -60,6 +55,7 @@ import {
   type MixedBranchConfig,
 } from "./solver/mixedSolution";
 import { calculateOscillatingPlans } from "./solver/oscillatingPlans";
+import { runOscillationPipelines } from "./solver/oscillationPipeline";
 import { applyPoolSimulation } from "./solver/poolSimulation";
 import { buildSolutionSignature } from "./solver/solverHelpers";
 
@@ -678,235 +674,31 @@ export class FactoryDesigner {
   }
 
   private runOscillationPipelines(): SolutionResult[] {
-    const layered = this.calculateBasePower();
-    const baseConfig = {
-      generators: layered.generators,
-      totalPower: layered.totalPower,
-      belts: layered.belts,
-    };
-    const layeredBaseDetails = layered.baseDetails;
-    const layeredBaseFuelPerSec = layered.baseFuelPerSec;
-
-    // 纯常驻直达方案：仍用旧 _getDirectBaseConfigs（主燃料满载枚举）。
-    // 若用户启用了手动常驻分层，则不再混入旧式「仅主燃料」直达枚举，避免双重常驻语义冲突。
-    const useLayeredOnly =
-      this.manualBaseLines.length > 0 || this.autoPlanBasePools === false;
-
-    const directBaseOutputs = useLayeredOnly
-      ? (() => {
-          const waste = baseConfig.totalPower - this.targetPower;
-          if (waste < 0 || waste > this.maxWaste) return [] as SolutionResult[];
-          const fuelBOM = buildUnifiedBOM(
-            layeredBaseDetails,
-            null,
-            0,
-            this.primaryFuel,
-            this.secondaryFuel,
-            this.fuelOverrides,
-            0,
-            null,
-            this.inputInterval,
-            this.poolFuelStats,
-          );
-          const out = buildSolutionOutput({
-            baseConfig,
-            primaryFuel: this.primaryFuel,
-            targetPower: this.targetPower,
-            inputInterval: this.inputInterval,
-            inputSourceId: this.inputSource.id,
-            rateLimitPerMin: null,
-            isRateLimited: false,
-            excludeBelt: this.excludeBelt,
-            batteryCapacity: this.batteryCapacity,
-            baseFuelPerSec: layeredBaseFuelPerSec,
-            solution: null,
-            oscillatingFuelPerSec: 0,
-            baseDetails: layeredBaseDetails,
-            fuelBOM,
-          });
-          const withPool = this._applyPoolSimulation(
-            out,
-            baseConfig.totalPower,
-          );
-          return withPool ? [withPool] : [];
-        })()
-      : this._getDirectBaseConfigs()
-          .map((directBaseConfig) => {
-            const baseFuelPerSec =
-              directBaseConfig.generators > 0
-                ? directBaseConfig.generators / this.primaryFuel.burnTime
-                : 0;
-            // 旧路径：用 direct 台数合成简易 baseDetails，保持 BOM 可用
-            const autoCount = directBaseConfig.generators;
-            const details: BasePowerDetails = {
-              corePower: CONSTANTS.BASE_POWER,
-              manualLines: [],
-              autoBaseCount: autoCount,
-              autoBaseFuel: autoCount > 0 ? this.primaryFuel : undefined,
-              totalBasePower: directBaseConfig.totalPower,
-            };
-            const fuelBOM = buildUnifiedBOM(
-              details,
-              null,
-              0,
-              this.primaryFuel,
-              this.secondaryFuel,
-              this.fuelOverrides,
-              0,
-              null,
-              this.inputInterval,
-              this.poolFuelStats,
-            );
-            const out = buildSolutionOutput({
-              baseConfig: directBaseConfig,
-              primaryFuel: this.primaryFuel,
-              targetPower: this.targetPower,
-              inputInterval: this.inputInterval,
-              inputSourceId: this.inputSource.id,
-              rateLimitPerMin: null,
-              isRateLimited: false,
-              excludeBelt: this.excludeBelt,
-              batteryCapacity: this.batteryCapacity,
-              baseFuelPerSec,
-              solution: null,
-              oscillatingFuelPerSec: 0,
-              baseDetails: details,
-              fuelBOM,
-            });
-            return this._applyPoolSimulation(out, directBaseConfig.totalPower);
-          })
-          .filter((item): item is SolutionResult => item !== null);
-
-    const allOscillatingSolutions: OscillatingSolutionInput[] = [];
-    if (baseConfig.totalPower < this.targetPower) {
-      const mode = this.multiFuelMode ?? "auto";
-      const secondary = this.secondaryFuel;
-      if (mode === "primaryOnly" || !secondary) {
-        allOscillatingSolutions.push(
-          ...this.calculateOscillatingPlans(this.primaryFuel, baseConfig, true),
-        );
-      } else if (mode === "secondaryOnly") {
-        allOscillatingSolutions.push(
-          ...this.calculateOscillatingPlans(secondary, baseConfig, false),
-        );
-      } else if (mode === "mixed") {
-        allOscillatingSolutions.push(
-          ...this.calculateMixedOscillatingPlans(baseConfig),
-        );
-      } else if (mode === "legacy") {
-        // 主+副各自单燃料全枚举，不跑混合
-        allOscillatingSolutions.push(
-          ...this.calculateOscillatingPlans(this.primaryFuel, baseConfig, true),
-        );
-        allOscillatingSolutions.push(
-          ...this.calculateOscillatingPlans(secondary, baseConfig, false),
-        );
-      } else {
-        // auto（默认）：主 + 副 + 混合联合竞争
-        allOscillatingSolutions.push(
-          ...this.calculateOscillatingPlans(this.primaryFuel, baseConfig, true),
-        );
-        allOscillatingSolutions.push(
-          ...this.calculateOscillatingPlans(secondary, baseConfig, false),
-        );
-        allOscillatingSolutions.push(
-          ...this.calculateMixedOscillatingPlans(baseConfig),
-        );
-      }
-    }
-
-    const uniqueSolutions: OscillatingSolutionInput[] = [];
-    const seenSignatures = new Set<string>();
-    for (const solution of allOscillatingSolutions) {
-      const signature = this._buildSolutionSignature(solution);
-      if (seenSignatures.has(signature)) {
-        continue;
-      }
-      seenSignatures.add(signature);
-      uniqueSolutions.push(solution);
-    }
-
-    const outputs: SolutionResult[] = [...directBaseOutputs];
-    for (const solution of uniqueSolutions) {
-      const oscillatingFuelPerSec = solution.branches
-        ? solution.branches.reduce(
-            (
-              sum: number,
-              branch: {
-                denominator: number;
-                branchInterval?: number;
-                localDenominator?: number;
-                limiterSpeed?: number | null;
-                requiresLimiter?: boolean;
-              },
-            ) =>
-              (() => {
-                // 平均间隔；缺字段时限流分支用 60/limiterSpeed × localD，不再用 inputInterval × localD
-                const branchInterval = resolveMeanBranchInterval(
-                  branch,
-                  this.inputInterval,
-                );
-                if (
-                  branchInterval === Infinity ||
-                  branchInterval <= 0 ||
-                  !Number.isFinite(branchInterval)
-                ) {
-                  return sum;
-                }
-                return sum + 1 / branchInterval;
-              })(),
-            0,
-          )
-        : 0;
-
-      const branchLimits = (solution.branches || [])
-        .map((b) => b.limiterSpeed)
-        .filter((v): v is number => v != null && Number.isFinite(v));
-      const anyLimited = (solution.branches || []).some(
-        (b) => b.requiresLimiter,
-      );
-      const oscAvgPower = (solution.branches || []).reduce(
-        (sum, branch) => sum + (branch.power ?? 0),
-        0,
-      );
-      const fuelBOM = buildUnifiedBOM(
-        layeredBaseDetails,
-        solution.fuel,
-        oscillatingFuelPerSec,
-        this.primaryFuel,
-        this.secondaryFuel,
-        this.fuelOverrides,
-        oscAvgPower,
-        solution.branches,
-        this.inputInterval,
-        this.poolFuelStats,
-      );
-      outputs.push(
-        buildSolutionOutput({
-          baseConfig,
-          primaryFuel: this.primaryFuel,
-          targetPower: this.targetPower,
-          inputInterval: this.inputInterval,
-          inputSourceId: this.inputSource.id,
-          rateLimitPerMin:
-            branchLimits.length === 1
-              ? branchLimits[0]
-              : anyLimited
-                ? (branchLimits[0] ?? null)
-                : null,
-          isRateLimited: anyLimited,
-          excludeBelt: this.excludeBelt,
-          batteryCapacity: this.batteryCapacity,
-          baseFuelPerSec: layeredBaseFuelPerSec,
-          solution,
-          oscillatingFuelPerSec,
-          baseDetails: layeredBaseDetails,
-          fuelBOM,
-        }),
-      );
-    }
-
-    return outputs;
+    return runOscillationPipelines({
+      targetPower: this.targetPower,
+      maxWaste: this.maxWaste,
+      batteryCapacity: this.batteryCapacity,
+      inputInterval: this.inputInterval,
+      inputSource: this.inputSource,
+      excludeBelt: this.excludeBelt,
+      autoPlanBasePools: this.autoPlanBasePools,
+      manualBaseLines: this.manualBaseLines,
+      multiFuelMode: this.multiFuelMode,
+      primaryFuel: this.primaryFuel,
+      secondaryFuel: this.secondaryFuel,
+      fuelOverrides: this.fuelOverrides,
+      poolFuelStats: this.poolFuelStats,
+      calculateBasePower: () => this.calculateBasePower(),
+      getDirectBaseConfigs: () => this._getDirectBaseConfigs(),
+      calculateOscillatingPlans: (fuel, baseConfig, isPrimary) =>
+        this.calculateOscillatingPlans(fuel, baseConfig, isPrimary),
+      calculateMixedOscillatingPlans: (baseConfig) =>
+        this.calculateMixedOscillatingPlans(baseConfig),
+      buildSolutionSignature: (solution) =>
+        this._buildSolutionSignature(solution),
+      applyPoolSimulation: (out, baseTotalPower) =>
+        this._applyPoolSimulation(out, baseTotalPower),
+    });
   }
 
   private _buildOutputSignature(solution: SolutionResult): string {
