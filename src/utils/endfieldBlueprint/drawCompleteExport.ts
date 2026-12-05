@@ -1,12 +1,16 @@
 import { SITE_CONFIG } from "../../config/site";
-import { reportWarning } from "../reportError";
 /**
- * 完整导出图绘制
+ * 完整导出图绘制与编排
+ *
+ * 拆成三段（2026-12-05）：
+ *  ① 文案与信息区 → `completeExportLabels.ts`
+ *  ② 尺寸测量 → `completeExportLayout.ts`（量完再画，布局口径集中一处）
+ *  ③ 分享二维码 → `completeExportQr.ts`
+ *
+ * 本文件只剩：取数据 → 量 → 按顺序落笔。
+ * **绘制顺序敏感**：面板、标题、曲线的先后决定遮挡关系，改动前先跑一次真机导出。
  */
 
-import { QRCodeCanvas } from "qrcode.react";
-import { createElement } from "react";
-import { createRoot } from "react-dom/client";
 import type { CalcParams, SolutionResult } from "../../types/calc";
 import { buildPoolSegments } from "../poolChartSegments";
 import type { BranchBlueprint } from "./blueprintCore";
@@ -15,8 +19,16 @@ import {
   getBranchDenominatorToken,
   getBranchPowerToken,
   getExportTargetPower,
-  toFiniteOrNull,
 } from "./blueprintCore";
+import {
+  buildCompleteInfoSections,
+  getCompleteExportLabels,
+} from "./completeExportLabels";
+import {
+  type MeasuredBranchImage,
+  measureCompleteExportLayout,
+} from "./completeExportLayout";
+import { buildShareQrCodeImage } from "./completeExportQr";
 import { buildBranchPngBlob } from "./drawBranchPng";
 import { buildPreciseChartPngBlob } from "./drawPreciseChart";
 import {
@@ -31,243 +43,6 @@ import {
 } from "./drawUtils";
 
 const DEFAULT_COMPLETE_EXPORT_WEBSITE = SITE_CONFIG.canonicalOrigin;
-
-interface CompleteExportLabels {
-  [key: string]: string | Record<string, string> | null;
-}
-
-function getCompleteExportLabels(
-  labels: Record<string, unknown> = {},
-): CompleteExportLabels {
-  return {
-    title: (labels.title as string) || "D.I.G.E. Complete Export",
-    exportTime: (labels.exportTime as string) || "Export Time",
-    parameters: (labels.parameters as string) || "Parameters",
-    summary: (labels.summary as string) || "Summary",
-    branches: (labels.branches as string) || "Branches",
-    chart: (labels.chart as string) || "Precise Chart",
-    targetPower: (labels.targetPower as string) || "Target Power",
-    minBatteryPercent:
-      (labels.minBatteryPercent as string) || "Min Battery (%)",
-    maxWaste: (labels.maxWaste as string) || "Max Waste",
-    maxBranches: (labels.maxBranches as string) || "Max Branches",
-    branchPhaseOffset:
-      (labels.branchPhaseOffset as string) || "Branch Phase Offset (cells)",
-    excludeBelt: (labels.excludeBelt as string) || "Exclude Belts",
-    primaryFuel: (labels.primaryFuel as string) || "Primary Fuel",
-    secondaryFuel: (labels.secondaryFuel as string) || "Secondary Fuel",
-    inputSource: (labels.inputSource as string) || "Input Source",
-    actualPower: (labels.actualPower as string) || "Actual Power",
-    cyclePeriod: (labels.cyclePeriod as string) || "Cycle Period",
-    variance: (labels.variance as string) || "Variance",
-    minBattery: (labels.minBattery as string) || "Min Battery",
-    branchCount: (labels.branchCount as string) || "Branches",
-    totalSplitters: (labels.totalSplitters as string) || "Total Splitters",
-    stateOn: (labels.stateOn as string) || "On",
-    stateOff: (labels.stateOff as string) || "Off",
-    excludeBeltOn: (labels.excludeBeltOn as string) || "Enabled",
-    excludeBeltOff: (labels.excludeBeltOff as string) || "Disabled",
-    branch: (labels.branch as string) || "Branch",
-    footnote: (labels.footnote as string) || "",
-    primaryFuelNameMap:
-      labels.primaryFuelNameMap && typeof labels.primaryFuelNameMap === "object"
-        ? (labels.primaryFuelNameMap as Record<string, string>)
-        : null,
-    secondaryFuelNameMap:
-      labels.secondaryFuelNameMap &&
-      typeof labels.secondaryFuelNameMap === "object"
-        ? (labels.secondaryFuelNameMap as Record<string, string>)
-        : null,
-    inputSourceNameMap:
-      labels.inputSourceNameMap && typeof labels.inputSourceNameMap === "object"
-        ? (labels.inputSourceNameMap as Record<string, string>)
-        : null,
-  };
-}
-
-function buildCompleteInfoSections(
-  payload: Record<string, unknown>,
-  labels: CompleteExportLabels,
-): {
-  parameters: { label: string; value: string }[];
-  summary: { label: string; value: string }[];
-} {
-  const params = (payload?.params || {}) as Record<string, unknown>;
-  const summary = (payload?.solutionSummary || {}) as Record<string, unknown>;
-  const branches = Array.isArray(payload?.branches)
-    ? (payload.branches as Record<string, unknown>[])
-    : [];
-  const resolveMappedValue = (
-    value: unknown,
-    nameMap: Record<string, string> | null,
-  ): string => {
-    if (value == null) return "-";
-    const key = String(value);
-    const mappedValue =
-      nameMap && Object.hasOwn(nameMap, key) ? nameMap[key] : "";
-    if (typeof mappedValue === "string" && mappedValue.trim()) {
-      return mappedValue.trim();
-    }
-    return formatExportValue(value);
-  };
-  const excludeBeltValue =
-    typeof params.excludeBelt === "boolean"
-      ? params.excludeBelt
-        ? String(labels.excludeBeltOn ?? "")
-        : String(labels.excludeBeltOff ?? "")
-      : formatExportValue(params.excludeBelt);
-  const branchPhaseOffsetValues =
-    branches.length > 0
-      ? branches
-          .map((branch, index) => {
-            const rawOffset = toFiniteOrNull(branch?.phaseOffsetCells);
-            const offset =
-              rawOffset == null ? 0 : Math.max(0, Math.round(rawOffset));
-            return `${String(labels.branch ?? "")} ${index + 1}: ${offset}`;
-          })
-          .join(" | ")
-      : "-";
-
-  return {
-    parameters: [
-      {
-        label: String(labels.targetPower ?? ""),
-        value: `${formatExportValue(payload?.targetPower)}w`,
-      },
-      {
-        label: String(labels.minBatteryPercent ?? ""),
-        value: `${formatExportValue(params.minBatteryPercent)}%`,
-      },
-      {
-        label: String(labels.maxWaste ?? ""),
-        value: formatExportValue(params.maxWaste),
-      },
-      {
-        label: String(labels.maxBranches ?? ""),
-        value: formatExportValue(params.maxBranches),
-      },
-      {
-        label: String(labels.branchPhaseOffset ?? ""),
-        value: branchPhaseOffsetValues,
-      },
-      { label: String(labels.excludeBelt ?? ""), value: excludeBeltValue },
-      {
-        label: String(labels.primaryFuel),
-        value: resolveMappedValue(
-          params.primaryFuelId,
-          labels.primaryFuelNameMap as Record<string, string> | null,
-        ),
-      },
-      {
-        label: String(labels.secondaryFuel),
-        value: resolveMappedValue(
-          params.secondaryFuelId,
-          labels.secondaryFuelNameMap as Record<string, string> | null,
-        ),
-      },
-      {
-        label: String(labels.inputSource),
-        value: resolveMappedValue(
-          params.inputSourceId,
-          labels.inputSourceNameMap as Record<string, string> | null,
-        ),
-      },
-    ],
-    summary: [
-      {
-        label: String(labels.actualPower ?? ""),
-        value: `${formatExportValue(summary.avgPower)}w`,
-      },
-      {
-        label: String(labels.cyclePeriod ?? ""),
-        value: `${formatExportValue(summary.period)}s`,
-      },
-      {
-        label: String(labels.variance ?? ""),
-        value: formatExportValue(summary.variance),
-      },
-      {
-        label: String(labels.minBattery ?? ""),
-        value: `${formatExportValue(summary.minBattery)} (${formatExportValue(summary.minBatteryPercent)}%)`,
-      },
-      {
-        label: String(labels.branchCount ?? ""),
-        value: formatExportValue(summary.branchCount),
-      },
-      {
-        label: String(labels.totalSplitters ?? ""),
-        value: formatExportValue(summary.totalSplitters),
-      },
-    ],
-  };
-}
-
-async function buildShareQrCodeImage(
-  shareUrl: string,
-  options: Record<string, unknown> = {},
-): Promise<HTMLImageElement | null> {
-  const value = typeof shareUrl === "string" ? shareUrl.trim() : "";
-  if (!value) return null;
-  if (typeof document === "undefined") return null;
-
-  const mountNode = document.createElement("div");
-  const size = Number.isFinite(options.size)
-    ? Math.max(96, Math.round(options.size as number))
-    : 240;
-  mountNode.style.position = "fixed";
-  mountNode.style.left = "-10000px";
-  mountNode.style.top = "-10000px";
-  mountNode.style.width = `${size}px`;
-  mountNode.style.height = `${size}px`;
-  mountNode.style.opacity = "0";
-  mountNode.style.pointerEvents = "none";
-
-  const host = document.body || document.documentElement;
-  if (!host) return null;
-  host.appendChild(mountNode);
-
-  const root = createRoot(mountNode);
-  const waitForPaint = () =>
-    new Promise<void>((resolve) => {
-      if (
-        typeof window !== "undefined" &&
-        typeof window.requestAnimationFrame === "function"
-      ) {
-        window.requestAnimationFrame(() => resolve());
-        return;
-      }
-      setTimeout(resolve, 0);
-    });
-
-  try {
-    root.render(
-      createElement(QRCodeCanvas, {
-        value,
-        size,
-        level: "L",
-        bgColor: "#f2d378",
-        fgColor: "#0d1218",
-        marginSize: 1,
-      }),
-    );
-    await waitForPaint();
-    await waitForPaint();
-
-    const qrCanvas = mountNode.querySelector("canvas");
-    if (!qrCanvas || qrCanvas.tagName !== "CANVAS") {
-      return null;
-    }
-
-    const blob = await canvasToBlob(qrCanvas, "image/png");
-    return blobToImage(blob);
-  } catch (error) {
-    reportWarning("share-qr", "二维码渲染失败", error);
-    return null;
-  } finally {
-    root.unmount();
-    mountNode.remove();
-  }
-}
 
 export interface CompleteExportImageOptions {
   params?: CalcParams;
@@ -323,13 +98,11 @@ export async function buildCompleteExportImageBlob(
       : COMPLETE_EXPORT_IMAGE_STYLE.width;
   const { padding, sectionGap, cardPadding, branchGap } =
     COMPLETE_EXPORT_IMAGE_STYLE;
-  const contentWidth = canvasWidth - padding * 2;
-  const panelTitleHeight = 30;
   const chartTargetWidth =
     typeof options.chartWidth === "number" &&
     Number.isFinite(options.chartWidth)
       ? Math.max(800, Math.round(options.chartWidth))
-      : Math.max(800, Math.round(contentWidth - cardPadding * 2));
+      : Math.max(800, Math.round(canvasWidth - padding * 2 - cardPadding * 2));
   const chartTargetHeight =
     typeof options.chartHeight === "number" &&
     Number.isFinite(options.chartHeight)
@@ -351,13 +124,8 @@ export async function buildCompleteExportImageBlob(
       : null;
   const chartImage = chartBlob ? await blobToImage(chartBlob) : null;
   const shareQrImage = await buildShareQrCodeImage(options.shareUrl ?? "");
-  const titleBlockHeight = shareQrImage ? 132 : 98;
 
-  const branchImages: {
-    image: HTMLImageElement;
-    branch: BranchBlueprint;
-    index: number;
-  }[] = [];
+  const branchImages: MeasuredBranchImage[] = [];
   for (let index = 0; index < items.length; index += 1) {
     const branch = items[index];
     const branchBlob = await buildBranchPngBlob(branch, {
@@ -369,136 +137,52 @@ export async function buildCompleteExportImageBlob(
     branchImages.push({ image: branchImage, branch, index });
   }
 
-  const measureCanvas = document.createElement("canvas");
-  const measureContext = measureCanvas.getContext("2d");
-  if (!measureContext) {
-    throw new Error("Canvas 2D context is unavailable.");
-  }
-  measureContext.font = `500 18px ${fontFamily}`;
-  const infoColumns = 2;
-  const infoColumnGap = 16;
-  const infoTextMaxWidth =
-    (contentWidth - cardPadding * 2 - infoColumnGap) / infoColumns;
-  const infoLineHeight = 24;
-  const parameterLines = infoSections.parameters.flatMap((entry) =>
-    wrapTextLines(
-      measureContext,
-      `${entry.label}: ${entry.value}`,
-      infoTextMaxWidth - 8,
-    ),
-  );
-  const summaryLines = infoSections.summary.flatMap((entry) =>
-    wrapTextLines(
-      measureContext,
-      `${entry.label}: ${entry.value}`,
-      infoTextMaxWidth - 8,
-    ),
-  );
-  const infoBodyLines = Math.max(parameterLines.length, summaryLines.length);
-  const infoPanelHeight =
-    cardPadding * 2 + panelTitleHeight + infoBodyLines * infoLineHeight + 10;
-
-  let chartDrawWidth = 0;
-  let chartDrawHeight = 0;
-  let chartPanelHeight = 0;
-  if (chartImage) {
-    const chartScale = Math.min(
-      1,
-      (contentWidth - cardPadding * 2) / chartImage.width,
-    );
-    chartDrawWidth = chartImage.width * chartScale;
-    chartDrawHeight = chartImage.height * chartScale;
-    chartPanelHeight = cardPadding * 2 + panelTitleHeight + chartDrawHeight;
-  }
-
-  const branchColumns = Math.max(1, Math.min(3, branchImages.length));
-  const innerWidth = contentWidth - cardPadding * 2;
-  const branchCardGapY = 16;
-  const branchRows: (typeof branchImages)[] = [];
-  let row: typeof branchImages = [];
-  for (const branchItem of branchImages) {
-    row.push(branchItem);
-    if (row.length === branchColumns) {
-      branchRows.push(row);
-      row = [];
-    }
-  }
-  if (row.length > 0) {
-    branchRows.push(row);
-  }
-
-  const branchRowLayouts = branchRows.map((currentRow) => {
-    const totalRowWidth = currentRow.reduce(
-      (sum, { image }) => sum + image.width,
-      0,
-    );
-    const rowGapTotal = Math.max(0, currentRow.length - 1) * branchGap;
-    const availableWidth = innerWidth - rowGapTotal;
-    const cellWidths = currentRow.map(
-      ({ image }) => (availableWidth * image.width) / totalRowWidth,
-    );
-    return { cellWidths };
-  });
-
-  const labelAreaHeight = 30;
-  const imageTopPadding = 12;
-  const imageBottomPadding = 12;
-  const branchRowHeights = branchRows.map((currentRow, rowIndex) => {
-    const { cellWidths } = branchRowLayouts[rowIndex];
-    let maxHeight = 0;
-    currentRow.forEach(({ image }, colIndex) => {
-      const cellWidth = cellWidths[colIndex];
-      const drawScale = Math.min(1, cellWidth / image.width);
-      const drawHeight = image.height * drawScale;
-      const cardHeight =
-        labelAreaHeight + imageTopPadding + drawHeight + imageBottomPadding;
-      maxHeight = Math.max(maxHeight, cardHeight);
-    });
-    return maxHeight;
-  });
-
-  const branchesPanelHeight =
-    cardPadding * 2 +
-    panelTitleHeight +
-    branchRowHeights.reduce((sum, h) => sum + h, 0) +
-    Math.max(0, branchRowHeights.length - 1) * branchCardGapY;
-
   const footnoteText =
     typeof labels.footnote === "string" ? labels.footnote.trim() : "";
   const websiteText =
     typeof options.websiteUrl === "string" && options.websiteUrl.trim()
       ? options.websiteUrl.trim()
       : DEFAULT_COMPLETE_EXPORT_WEBSITE;
-  const footnoteFontSize = 18;
-  const footerSectionGap = 6;
-  measureContext.font = `500 ${footnoteFontSize}px ${fontFamily}`;
-  const footerSourceTexts = [footnoteText, websiteText].filter(
-    (text): text is string => Boolean(text),
-  );
-  const footerSections = footerSourceTexts.map((text) =>
-    wrapTextLines(measureContext, text, contentWidth - 32),
-  );
-  measureContext.font = `500 18px ${fontFamily}`;
-  const footnoteLineHeight = footnoteFontSize + 1;
-  const footerHeight =
-    footerSections.reduce(
-      (sum, lines) => sum + lines.length * footnoteLineHeight,
-      0,
-    ) +
-    Math.max(0, footerSections.length - 1) * footerSectionGap;
-  const footnoteGap = footerSections.length > 0 ? 12 : 0;
 
-  let canvasHeight = padding + titleBlockHeight + sectionGap + infoPanelHeight;
-  if (chartPanelHeight > 0) {
-    canvasHeight += sectionGap + chartPanelHeight;
-  }
-  canvasHeight += sectionGap + branchesPanelHeight;
-  const footnoteBottomPadding = footerSections.length > 0 ? 12 : padding;
-  if (footerSections.length > 0) {
-    canvasHeight += footnoteGap + footerHeight;
-  }
-  canvasHeight += footnoteBottomPadding;
-  canvasHeight = Math.ceil(canvasHeight);
+  const layout = measureCompleteExportLayout({
+    canvasWidth,
+    fontFamily,
+    infoSections,
+    chartImage,
+    branchImages,
+    hasShareQr: Boolean(shareQrImage),
+    footnoteText,
+    websiteText,
+    labels,
+  });
+  const {
+    contentWidth,
+    titleBlockHeight,
+    panelTitleHeight,
+    infoPanelHeight,
+    infoColumnGap,
+    infoTextMaxWidth,
+    infoLineHeight,
+    parameterLines,
+    summaryLines,
+    chartDrawWidth,
+    chartDrawHeight,
+    chartPanelHeight,
+    branchRows,
+    branchRowCellWidths,
+    branchRowHeights,
+    branchesPanelHeight,
+    labelAreaHeight,
+    imageTopPadding,
+    imageBottomPadding,
+    branchCardGapY,
+    footerSections,
+    footnoteGap,
+    footnoteFontSize,
+    footnoteLineHeight,
+    footnoteSectionGap,
+    canvasHeight,
+  } = layout;
 
   const canvas = document.createElement("canvas");
   canvas.width = canvasWidth;
@@ -612,7 +296,7 @@ export async function buildCompleteExportImageBlob(
   let rowY = cursorY + cardPadding + panelTitleHeight;
   branchRows.forEach((currentRow, rowIndex) => {
     const rowHeight = branchRowHeights[rowIndex];
-    const { cellWidths } = branchRowLayouts[rowIndex];
+    const cellWidths = branchRowCellWidths[rowIndex];
     let cardX = padding + cardPadding;
     currentRow.forEach((item, colIndex) => {
       const cellWidth = cellWidths[colIndex];
@@ -675,7 +359,7 @@ export async function buildCompleteExportImageBlob(
         lineY += footnoteLineHeight;
       });
       if (sectionIndex < footerSections.length - 1) {
-        lineY += footerSectionGap;
+        lineY += footnoteSectionGap;
       }
     });
     context.restore();
