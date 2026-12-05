@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../i18n";
 import type { OscillatingBranch } from "../../../types/calc";
+import { describeBranch } from "../../../utils/branchDescription";
 import { FUEL_OPTIONS, SECONDARY_FUEL_OPTIONS } from "../../../utils/constants";
 import BlueprintCell from "./BlueprintCell";
 
@@ -30,6 +31,8 @@ export default function BlueprintBranch({
     limiterSpeed,
     fuelId,
   } = branch;
+  /** 池分带等自带上文的分支用自己的 `description`；求解分支按当前语言现算 */
+  const descriptionText = description || describeBranch(branch, t);
   const branchFuelMeta = fuelId
     ? FUEL_OPTIONS.find((f) => f.id === fuelId) ||
       SECONDARY_FUEL_OPTIONS.find((f) => f.id === fuelId)
@@ -204,7 +207,7 @@ export default function BlueprintBranch({
                 </span>
               ) : null}
             </div>
-            {description ? (
+            {descriptionText ? (
               <span
                 className={`text-[9px] text-center max-w-xs ${
                   requiresLimiter
@@ -212,7 +215,7 @@ export default function BlueprintBranch({
                     : "text-endfield-text/70"
                 }`}
               >
-                {description}
+                {descriptionText}
               </span>
             ) : null}
           </div>

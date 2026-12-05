@@ -1542,7 +1542,6 @@ export class FactoryDesigner {
           limiterSpeed: opt.limiterSpeed,
           requiresLimiter: opt.requiresLimiter,
           splitterCount: opt.splitterCount,
-          description: opt.description,
           fuelId: fuel.id,
           fuel,
           complexity: {
@@ -1578,7 +1577,6 @@ export class FactoryDesigner {
               localDenominator: branchConfig.localDenominator,
               branchInterval: branchConfig.branchInterval,
               splitterCount: branchConfig.splitterCount,
-              description: branchConfig.description,
               fuelId: branchConfig.fuelId ?? fuel.id,
               fuel: branchConfig.fuel ?? fuel,
               complexity: branchConfig.complexity,
@@ -1659,7 +1657,6 @@ export class FactoryDesigner {
       limiterSpeed: opt.limiterSpeed,
       requiresLimiter: opt.requiresLimiter,
       splitterCount: opt.splitterCount,
-      description: opt.description,
       fuelId: fuel.id,
       fuel,
       complexity: {

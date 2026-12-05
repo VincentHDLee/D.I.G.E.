@@ -54,6 +54,7 @@ jobs:
           pnpm exec tsx --test \
             src/components/ui/useDraggablePanel.test.ts \
             src/utils/failureDiagnose.test.ts \
+            src/utils/branchDescription.test.ts \
             src/utils/candidateSignature.test.ts \
             src/utils/decisionMatrix.test.ts \
             src/utils/chartWindow.test.ts \

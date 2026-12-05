@@ -91,6 +91,11 @@ export interface BlueprintExportOptions {
   bpParam?: Record<string, unknown>;
   bpTags?: string[];
   branchLabel?: string;
+  /**
+   * 分支描述的取文案回调（由调用方注入，utils 不碰 i18n）。
+   * ZIP 与完整图是一次处理 N 条分支，所以这里传函数而不是字符串。
+   */
+  describeBranch?: (branch: BranchBlueprint) => string;
   cellSize?: number;
   pixelRatio?: number;
   fontFamily?: string;
