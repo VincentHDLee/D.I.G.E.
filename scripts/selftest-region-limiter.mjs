@@ -9,16 +9,18 @@ import {
 } from "../src/utils/constants.ts";
 import { buildBranchLimiterOptions } from "../src/utils/inputRate.ts";
 import {
+  DEFAULT_FACTORY_REGION as DEFAULT_FACTORY_REGION_MIRROR,
   isFuelLimiterSupported,
   normalizeFactoryRegion,
   shouldShowWulingCrossRegionLimiterHint,
 } from "../src/utils/regionLimiter.ts";
 
 function checkSupportMatrix() {
-  assert.equal(normalizeFactoryRegion(undefined), "free");
-  assert.equal(normalizeFactoryRegion(null), "free");
-  assert.equal(normalizeFactoryRegion(""), "free");
-  assert.equal(normalizeFactoryRegion("invalid"), "free");
+  // 默认建设地区已改为武陵（启动默认场景随之变化），未知值一律回落到它
+  assert.equal(normalizeFactoryRegion(undefined), DEFAULT_FACTORY_REGION_MIRROR);
+  assert.equal(normalizeFactoryRegion(null), DEFAULT_FACTORY_REGION_MIRROR);
+  assert.equal(normalizeFactoryRegion(""), DEFAULT_FACTORY_REGION_MIRROR);
+  assert.equal(normalizeFactoryRegion("invalid"), DEFAULT_FACTORY_REGION_MIRROR);
   assert.equal(normalizeFactoryRegion("valley"), "valley");
 
   // free: all fuels allow limiter

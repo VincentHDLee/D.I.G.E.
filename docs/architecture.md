@@ -259,27 +259,57 @@ base = max(1200, params.maxWaste)
 ## 五、UI 结构
 
 ```text
-App.tsx
- ├─ layout/Header.tsx           顶栏：地区/主题/语言/帮助/分享/GitHub
- │   └─ HeaderMoreMenu.tsx      移动端折叠菜单
- ├─ layout/Sidebar/             控制台
- │   ├─ TargetPowerField        目标发电量
- │   ├─ FuelConfigField         主/副燃料 + 混编模式 + 跨区提示
- │   ├─ BasePowerBuilder        常驻分层（手动行 + 自动补齐开关）
- │   ├─ OscillationPoolField    自定义震荡热能池（oscPools[]）
- │   ├─ InputSourceField        输入源
- │   ├─ OtherSettingsField      建设地区 / 准入口限速
- │   └─ AdvancedSettingsField   相位差（折叠）
- ├─ PoolAdjustNotice / PoolAdjustTrace  池预检调整链的结果提示与尝试轨迹
- ├─ solution/
- │   ├─ SudokuDecisionMatrix/   3×3 九宫格 + 仪表盘 + 移动端弹层
- │   ├─ SolutionList/           方案选择 / 摘要 / 存档工具条 / 燃料 BOM / ChartSection
- │   ├─ SolutionChart.tsx       周期 / 时间窗口图表（电量 / 功率 / 池功率 / 燃烧状态）
- │   └─ SolutionDiagram/        流程图、池分带图、蓝图 PNG 导出
- ├─ overlays/                   加载 / 参数改动 / 分享状态 / 更新提示
- ├─ modals/                     公告 / 分享 / 导入 / 存档 / FAQ / 隐私 / 自定义燃料
- └─ ui/useDraggablePanel.ts     桌面/移动端共用的拖动、居中、越界钳制与可选位置记忆
+main.tsx
+ ├─ AppErrorBoundary            渲染崩溃兜底（fatal 整页 / recoverable 局部，见五之二）
+ └─ App.tsx                     只负责编排与 JSX（约 470 行）
+     ├─ hooks/useSolverState      求解结果 + worker 生命周期 + 超时 + 渐进首解
+     ├─ hooks/useFeedModeState    发电方式 + 每模式缓存 + 「参数已修改」判定
+     ├─ hooks/useProfiles         存档持久化 + 自动保存 + 导入导出
+     ├─ hooks/useShareFlow        分享码 + 弹窗 + 复制 + 状态提示
+     ├─ layout/Header.tsx         顶栏：地区/主题/语言/帮助/分享/GitHub
+     │   └─ HeaderMoreMenu.tsx    移动端折叠菜单
+     ├─ layout/Sidebar/           控制台
+     │   ├─ TargetPowerField      目标发电量
+     │   ├─ FuelConfigField       主/副燃料 + 混编模式 + 跨区提示
+     │   ├─ BasePowerBuilder      常驻分层（手动行 + 自动补齐开关）
+     │   ├─ OscillationPoolField  自定义震荡热能池（oscPools[]）
+     │   ├─ InputSourceField      输入源
+     │   ├─ OtherSettingsField    建设地区 / 准入口限速
+     │   └─ AdvancedSettingsField 相位差（折叠）
+     ├─ PoolAdjustNotice / PoolAdjustTrace  池预检调整链的结果提示与尝试轨迹
+     ├─ solution/
+     │   ├─ SudokuDecisionMatrix/ 3×3 九宫格 + 仪表盘 + 移动端弹层
+     │   ├─ SolutionList/         方案选择 / 摘要 / 存档工具条 / 燃料 BOM / ChartSection
+     │   ├─ SolutionChart.tsx     周期 / 时间窗口图表（电量 / 功率 / 池功率 / 燃烧状态）
+     │   └─ SolutionDiagram/      流程图、池分带图、蓝图 PNG 导出
+     ├─ overlays/                 加载 / 参数改动 / 分享状态 / 更新提示
+     ├─ modals/                   公告 / 分享 / 导入 / 存档 / FAQ / 隐私 / 自定义燃料
+     └─ ui/useDraggablePanel.ts   桌面/移动端共用的拖动、居中、越界钳制与可选位置记忆
 ```
+
+### 五之一、状态与副作用分层（hooks）
+
+入口组件曾经有 1066 行、32 个 `useState`，模式切换、存档、分享、求解四条链路的状态全搅在一起。现在按**依赖方向**拆成四个 hook，App 只做编排：
+
+| hook | 管什么 | 依赖 |
+| --- | --- | --- |
+| `useSolverState` | 方案 / 决策盘 / 选中项 / 诊断 / 池调整摘要 / 加载与错误标志；worker 生命周期、8 秒超时、渐进首解 | 只读 `params` |
+| `useFeedModeState` | 发电方式与持久化、每模式结果快照、输入快照与「参数已修改」 | 上者 + `params` |
+| `useProfiles` | 存档持久化、300ms 自动保存、切换 / 新建 / 重命名 / 删除 / 导入 | `params` + 激活回调 |
+| `useShareFlow` | 分享码生成、弹窗、复制 / 系统分享、状态提示 | 只读参数与当前方案 |
+
+拆分原则与不可回退的口径写在 [App 拆 hook 方案](dev-history/2026-12-04_App拆hook_方案.md)。三条最容易出错的规则已抽成**纯函数**并单独测试（`src/utils/feedModeDecision.ts`）：
+
+- `decideModeSwitch`：切过去能否复用旧结果（`restore` / `stale` / `empty`）；
+- `resolveInitialFeedMode`：本地存储旧值（含已移除的 `ratio`）该回落成什么；
+- `decideAutosave`：这次自动保存该 `write` / `skip-once` / `disabled`。
+
+### 五之二、错误边界与可观测性
+
+- `src/components/AppErrorBoundary.tsx` 包住整棵应用；`level="fatal"` 给整页兜底与刷新，`level="recoverable"` 只占一块并给「重试」重置子树。
+- 兜底界面 `ErrorFallback` 在 `I18nProvider` 之外，**不依赖 i18n hook**，文案中英并排——越到兜底越不能依赖崩溃源。
+- 所有 catch 分支统一走 `src/utils/reportError.ts` 的 `reportError(scope, error, context?)` / `reportWarning(...)`：控制台留痕 + 由宿主注入的上报函数（Sentry）写进 `extra`。
+- 上报只带**可序列化短字段**（作用范围、组件栈前 400 字），不写用户参数全文。
 
 ### 图表周期 / 时间窗口
 
@@ -297,14 +327,15 @@ App.tsx
 
 ## 六、i18n
 
-- `zh` 是 source of truth；8 种语言（含 `id`）必须齐全。
+- `zh` 是 source of truth；8 种语言（含 `id`）必须齐全。`src/i18n/locales.ts` 中**中英常驻**（中文是主受众、英文是兜底），日韩俄法德印尼六种按需 `import()`；`main.tsx` 在挂载前 `await ensureLocale(首屏语言)`，避免先英文后切换的闪烁。公告与 QA 语言包同样中英常驻、其余按需，弹窗打开时才拉取。
+- 分包注意：`vite.config.ts` 的 `manualChunks` 对 `locales.{ja,ko,ru,fr,de,id}` 放行，否则会把按需语言重新合并回首屏。
 - 只用 `scripts/i18n.ts`：`translate`（检查/增删）、`prune`、`changelog append`。
 - 公告与更新日志在 `src/i18n/announcement/locales.*.json`，只往当前大版本小节追加条目。
 
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、348 keys 同步
+pnpm run i18n translate                                    # 8 语言、350 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
@@ -315,7 +346,7 @@ pnpm build
 pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存资源断言
 ```
 
-原有 12 个 `scripts/selftest-*.mjs`，加上发布小节工具与重复保护的 `selftest-i18n-release.mjs` 后，当前 CI 共执行 13 个脚本，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **23 个** `.test.ts` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 23 文件测试。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
+原有 12 个 `scripts/selftest-*.mjs`，加上发布小节工具与重复保护的 `selftest-i18n-release.mjs` 后，当前 CI 共执行 13 个脚本，另有 build 后执行的 `scripts/selftest-pwa-cache.mjs`，与 CI 注册的 **32 个** `.test.ts` / `.test.tsx` 均已接入 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。上面展示的是其中一部分代表性回归，不把局部命令称为完整 32 文件测试。当前全量结果为 **243/243、45 suites、0 fail**（含 5 个组件渲染测试与 3 条业务判定纯函数）。v1.12.1.5 分享保真轮在 Node `24.21.0` 实测 **151/151（28 suites）、0 fail**，新增 `sharePreservation.test.ts` 覆盖 15项；[完整日志](../../.tmp-recovery/upstream-review/v1.12.1.5-share-preservation-full-validation-utf8.log)。此前的 Node 22/24 121 项及更早 102/102、109/109、136/136 属历史记录，不代替当前结果。`selftest-pwa-cache.mjs` 是生产 PWA 构建后的资源验收入口：它会检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标和全部燃料 WebP 是否各自存在，并确认这些实际文件落在生成的 `dist/sw.js` 预缓存清单内。当前 CI 在 `pnpm build` 后调用它，而不是依赖开发者机器上旧的 dist。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的实际 `registration.update()` 注册链保持独立；资源断言本身不证明离线安装、正式升级或分享的行为。
 
 较早的功能实现阶段实测 **178/178（29 suites）、0 fail、0 skip/todo**；23 个 TS 文件包含新增草稿保真、旧辅助预算和无活动池截止边界，另有既有诊断分发用例扩展。实际日志：[21文件与lint](../../.tmp-recovery/upstream-review/v1.12.1.6-lint-and-all-typescript.log)、[脚本与构建产物](../../.tmp-recovery/upstream-review/v1.12.1.6-scripts-and-build.log)。这些自动检查不替代浏览器实际链接、旧客户端或游戏内电气行为验证。
 

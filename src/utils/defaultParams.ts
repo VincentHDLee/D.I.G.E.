@@ -2,8 +2,11 @@ import type { CalcParams } from "../types/calc";
 
 /** 应用默认计算参数（App 初始化 / 存档归一化共用） */
 export const DEFAULT_PARAMS: CalcParams = {
-  /** 中期玩家常用：约 5.8kW 电网 */
-  targetPower: 5800,
+  /**
+   * 目标发电量的兜底值：正常启动时由 esolveStartupTargetPower 按地区随机，
+   * 这里只在"用户设过但没有可用值"的极端情况兜底。
+   */
+  targetPower: 9800,
   minBatteryPercent: 5,
   maxWaste: 1000,
   maxBranches: 4,
@@ -14,14 +17,14 @@ export const DEFAULT_PARAMS: CalcParams = {
   excludeBelt: true,
   /** 排除物品准入口限速器：false=默认关=启用限速求解；true=开=忽略限速/满速 */
   excludeItemGateLimiter: false,
-  /** 中容武陵 + 高容谷地，智能混编 + 自动常驻 */
-  primaryFuelId: "wulingMid",
-  secondaryFuelId: "valleyHigh",
+  /** 默认场景：高容武陵 + 中容武陵，智能混编 + 系统规划常驻热能池 */
+  primaryFuelId: "wulingHigh",
+  secondaryFuelId: "wulingMid",
   inputSourceId: "warehouse",
-  /** 默认自由建造：不施加跨区限速限制，旧链接结果不变 */
-  factoryRegion: "free",
+  /** 默认建设地区：武陵（随机功率区间据此取值） */
+  factoryRegion: "wuling",
   multiFuelMode: "auto",
   autoPlanBasePools: true,
-  /** 自定义震荡池：默认一个空槽，用户按需增删 */
-  oscPools: [{ id: "pool_1", fuelId: "none", enabled: true, deviceLimit: 48 }],
+  /** 默认不启用自定义震荡池：由系统规划常驻热能池 */
+  oscPools: [],
 };

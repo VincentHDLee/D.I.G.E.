@@ -57,6 +57,7 @@ jobs:
             src/components/solution/SolutionList/FuelConsumptionTable.test.tsx \
             src/components/solution/SudokuDecisionMatrix/DecisionMatrixDashboard.test.tsx \
             src/components/PoolAdjustNotice.test.tsx \
+            src/components/ErrorFallback.test.tsx \
             src/utils/modePolicy.test.ts \
             src/utils/poolGatePolicy.test.ts \
             src/utils/shareRatio.test.ts \

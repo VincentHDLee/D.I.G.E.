@@ -46,6 +46,12 @@ describe("有界渐进式矩阵合并", () => {
     ...structuredClone(DEFAULT_PARAMS),
     targetPower: 7665,
     factoryRegion: "wuling",
+    // 固定为变更前的默认形状：这些用例验证签名/矩阵/增量稳定性，
+    // 不应随产品默认值（地区、燃料、池）漂移
+    secondaryFuelId: "valleyHigh",
+    oscPools: [
+      { id: "pool_1", fuelId: "none", enabled: true, deviceLimit: 48 },
+    ],
     primaryFuelId: "wulingMid",
     autoPlanBasePools: true,
   };

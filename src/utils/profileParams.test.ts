@@ -110,20 +110,31 @@ test("现行合法存档保留嵌套配置、未知字段和宽设备原值", ()
   );
 });
 
-test("缺省配置套用默认值且各存档不共享池数组或池对象", () => {
+test("缺省配置套用默认值，且默认不带自定义震荡池", () => {
   const first = normalizeProfileParams(undefined);
   const second = normalizeProfileParams({});
 
   assert.deepEqual(first, DEFAULT_PARAMS);
+  // 默认改为"由系统规划常驻热能池"，不再预置空池槽
+  assert.deepEqual(first.oscPools, []);
   assert.notEqual(first.oscPools, DEFAULT_PARAMS.oscPools);
+  assert.notEqual(first.oscPools, second.oscPools);
+});
+
+test("各存档不共享池数组或池对象", () => {
+  const input = {
+    oscPools: [{ id: "pool_1", fuelId: "wulingMid", enabled: true }],
+  };
+  const first = normalizeProfileParams(input);
+  const second = normalizeProfileParams(input);
+
   assert.notEqual(first.oscPools, second.oscPools);
   assert.notEqual(first.oscPools?.[0], second.oscPools?.[0]);
 
   const firstPool = first.oscPools?.[0];
   assert.ok(firstPool);
   firstPool.fuelId = "ore";
-  assert.equal(second.oscPools?.[0]?.fuelId, "none");
-  assert.equal(DEFAULT_PARAMS.oscPools?.[0]?.fuelId, "none");
+  assert.equal(second.oscPools?.[0]?.fuelId, "wulingMid");
 });
 
 test("旧数字字符串恢复为数值并保留合法宽冗余值", () => {
@@ -145,7 +156,7 @@ test("旧数字字符串恢复为数值并保留合法宽冗余值", () => {
   assert.equal(result.phaseOffsetBranch2, -1);
   assert.equal(
     normalizeProfileParams({ targetPower: "bad" }).targetPower,
-    5800,
+    DEFAULT_PARAMS.targetPower,
   );
 });
 
@@ -157,7 +168,8 @@ test("原复现的坏池容器不再进入求解器造成 entries 异常", () =>
   });
 
   assert.equal(result.targetPower, 6000);
-  assert.equal(result.oscPools?.[0]?.fuelId, "none");
+  // 默认不再预置自定义震荡池：坏容器被归一化成空列表
+  assert.deepEqual(result.oscPools, []);
   assert.equal(result.manualBaseLines, undefined);
   assert.doesNotThrow(() => new FactoryDesigner(result));
 });
@@ -321,7 +333,7 @@ test("布尔与枚举按既有规则从严恢复，拒绝隐式字符串真值",
     DEFAULT_PARAMS.excludeItemGateLimiter,
   );
   assert.equal(result.autoPlanBasePools, DEFAULT_PARAMS.autoPlanBasePools);
-  assert.equal(result.factoryRegion, "free");
+  assert.equal(result.factoryRegion, DEFAULT_PARAMS.factoryRegion);
   assert.equal(result.multiFuelMode, "auto");
   assert.equal(result.inputSourceId, "legacySource");
   assert.equal(result.inputRateLimitPerMin, undefined);

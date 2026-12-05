@@ -22,8 +22,26 @@ interface CompleteParams extends ShareParams {
   manualBaseLines: ManualBaseLine[];
 }
 
+/**
+ * 金样本固定为「默认值变更前」的形状。
+ *
+ * 这些用例验证的是分享码往返是否保真，不是产品默认值本身；
+ * 若直接跟随 DEFAULT_PARAMS，默认值一改，回归就退化成「改期望值」。
+ */
+const LEGACY_DEFAULT_SHAPE = {
+  targetPower: 5800,
+  primaryFuelId: "wulingMid",
+  secondaryFuelId: "valleyHigh",
+  factoryRegion: "free" as const,
+  oscPools: [{ id: "pool_1", fuelId: "none", enabled: true, deviceLimit: 48 }],
+};
+
 function decodeParams(token: string): CalcParams {
-  return { ...DEFAULT_PARAMS, ...decodeShareParams(token) } as CalcParams;
+  return {
+    ...DEFAULT_PARAMS,
+    ...LEGACY_DEFAULT_SHAPE,
+    ...decodeShareParams(token),
+  } as CalcParams;
 }
 
 function pool(
@@ -48,6 +66,8 @@ function pool(
 function completeParams(): CompleteParams {
   return {
     ...DEFAULT_PARAMS,
+    // 基线 token 固定使用变更前的默认值 5800，避免默认值迭代把回归变成改期望值
+    ...LEGACY_DEFAULT_SHAPE,
     targetPower: 6100,
     maxWaste: 5000,
     factoryRegion: "valley",
@@ -95,9 +115,12 @@ function assertAllEncodersReject(params: ShareParams): void {
 }
 
 test("未表达草稿意图时，默认配置保持基线 token 字符串", () => {
+  // 基线 token 对应「默认值变更前」的形状：产品默认值（地区/燃料/池）迭代时，
+  // 这条断言仍然只验证"默认形态的编码稳定"，因此固定旧形状而不是改期望值。
   const params = {
     ...DEFAULT_PARAMS,
-    oscPools: DEFAULT_PARAMS.oscPools?.map((slot) => ({ ...slot })),
+    ...LEGACY_DEFAULT_SHAPE,
+    oscPools: LEGACY_DEFAULT_SHAPE.oscPools.map((slot) => ({ ...slot })),
   };
   assert.equal(encodeShareParams(params), DEFAULT_BASELINE_TOKEN);
 });
@@ -266,7 +289,8 @@ test("可同时含有效草稿，实际消费的额外覆盖丢失仍须 fail-fa
 test("旧 token 缺失草稿 marker 时，应合法回落且不强制 presence", () => {
   const restored = decodeShareParams(DEFAULT_BASELINE_TOKEN);
   assert.ok(restored);
-  assert.equal(restored.primaryFuelId, DEFAULT_PARAMS.primaryFuelId);
+  // 基线 token 里编码的是旧默认燃料，解码结果应与之一致（与当前产品默认值无关）
+  assert.equal(restored.primaryFuelId, LEGACY_DEFAULT_SHAPE.primaryFuelId);
   assert.equal(restored.oscPools, undefined);
   assert.equal(Object.hasOwn(restored, "_hasDraftPools"), false);
 });

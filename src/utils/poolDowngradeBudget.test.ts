@@ -15,6 +15,9 @@ function params(rate = 0.5): CalcParams {
     ...DEFAULT_PARAMS,
     targetPower: 7665,
     factoryRegion: "valley",
+    // 固定为变更前的默认燃料组合：谷地场景用武陵中容 + 谷地高容
+    primaryFuelId: "wulingMid",
+    secondaryFuelId: "valleyHigh",
     manualBaseLines: [],
     oscPools: [
       {

@@ -3,8 +3,13 @@ import { isCustomFuel } from "./constants";
 
 export type { FactoryRegion };
 
-/** 默认建设地区：自由建造（不施加跨区限速限制） */
-export const DEFAULT_FACTORY_REGION: FactoryRegion = "free";
+/**
+ * 默认建设地区：武陵。
+ *
+ * 变更理由：启动默认场景改为武陵（目标发电量按武陵区间随机）。
+ * 自由建造仍可在侧栏切换，只是不再是默认值。
+ */
+export const DEFAULT_FACTORY_REGION: FactoryRegion = "wuling";
 
 const FACTORY_REGIONS = new Set<FactoryRegion>(["free", "valley", "wuling"]);
 

@@ -23,6 +23,7 @@ import {
   saveProfilesStorage,
 } from "../utils/profileStorage";
 import type { ShareParams } from "../utils/shareParams";
+import { markTargetPowerTouched } from "../utils/targetPowerTouch";
 
 const PROFILE_AUTOSAVE_MS = 300;
 
@@ -296,6 +297,8 @@ export function useProfiles({
         activeProfileId: newId,
         profiles: [...profileState.profiles, newProfile],
       };
+      // 导入分享码 = 用户提供了明确参数，之后不再按地区随机
+      markTargetPowerTouched();
       skipNextAutosaveRef.current = true;
       commitProfileState(next);
       clearUrlSessionFlag();

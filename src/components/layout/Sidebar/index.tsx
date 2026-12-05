@@ -7,6 +7,12 @@ import {
   INPUT_SOURCES,
   PARAM_LIMITS,
 } from "../../../utils/constants";
+import { normalizeFactoryRegion } from "../../../utils/regionLimiter";
+import { resolveRegionChangeTargetPower } from "../../../utils/targetPowerDefaults";
+import {
+  isTargetPowerTouched,
+  markTargetPowerTouched,
+} from "../../../utils/targetPowerTouch";
 import CloseButton from "../../ui/CloseButton";
 import type { FeedMode } from "../FeedModeSwitch";
 import AdvancedSettingsField from "./AdvancedSettingsField";
@@ -62,9 +68,24 @@ export default function Sidebar({
 
   const handleChange = (key: keyof CalcParams | string, value: unknown) => {
     if (key === "targetPower") {
+      // 用户亲手设过目标功率：此后每次打开都用保存的值，不再随机
+      markTargetPowerTouched();
       setParams((prev) => ({
         ...prev,
         [key]: clampNumber(value, 0, PARAM_LIMITS.MAX_TARGET_POWER),
+      }));
+      return;
+    }
+    if (key === "factoryRegion") {
+      // 没设过目标功率时，换地区要按新地区重新随机（谷地与武陵区间不同）
+      setParams((prev) => ({
+        ...prev,
+        factoryRegion: value as CalcParams["factoryRegion"],
+        targetPower: resolveRegionChangeTargetPower({
+          nextRegion: normalizeFactoryRegion(value),
+          touched: isTargetPowerTouched(),
+          currentTargetPower: prev.targetPower,
+        }),
       }));
       return;
     }

@@ -5,6 +5,7 @@ import { APP_VERSION } from "./config/version";
 import "./index.css";
 import * as Sentry from "@sentry/react";
 import { clarity } from "react-microsoft-clarity";
+import AppErrorBoundary from "./components/AppErrorBoundary";
 import { ensureLocale, resolveInitialLocale } from "./i18n/locales";
 import { initPWA } from "./pwa";
 import { setErrorReporter } from "./utils/reportError";
@@ -33,8 +34,11 @@ if (sentryDsn) {
     replaysOnErrorSampleRate,
   });
   // 监控就绪后接管统一上报；没配 DSN 的构建里 reportError 只打控制台
-  setErrorReporter((error, scope) => {
-    Sentry.captureException(error, { tags: { scope } });
+  setErrorReporter((error, scope, context) => {
+    Sentry.captureException(error, {
+      tags: { scope },
+      extra: context,
+    });
   });
 }
 
@@ -56,11 +60,11 @@ async function bootstrap(): Promise<void> {
   await ensureLocale(initialLocale);
 
   ReactDOM.createRoot(rootElement as HTMLElement).render(
-    <Sentry.ErrorBoundary fallback={<div>Something went wrong.</div>}>
+    <AppErrorBoundary level="fatal">
       <React.StrictMode>
         <App initialLocale={initialLocale} />
       </React.StrictMode>
-    </Sentry.ErrorBoundary>,
+    </AppErrorBoundary>,
   );
 }
 

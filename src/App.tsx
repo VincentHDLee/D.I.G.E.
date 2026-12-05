@@ -35,10 +35,15 @@ import {
 } from "./utils/poolBatteryPrecheck";
 import { normalizeProfileParams } from "./utils/profileParams";
 import { getActiveProfile, loadProfilesStorage } from "./utils/profileStorage";
+import { normalizeFactoryRegion } from "./utils/regionLimiter";
 import { POOL_GUARD_USABLE_J } from "./utils/ripple";
 import { getShareParamsFromUrl } from "./utils/shareParams";
+import {
+  randomTargetPowerForRegion,
+  resolveStartupTargetPower,
+} from "./utils/targetPowerDefaults";
+import { isTargetPowerTouched } from "./utils/targetPowerTouch";
 
-const getRandomTargetPower = () => Math.floor(Math.random() * 4500) + 500;
 const PRIVACY_FOOTER_DISMISSED_KEY = "dige-privacy-footer-dismissed";
 
 interface BootstrapState {
@@ -62,11 +67,20 @@ const getBootstrapState = (): BootstrapState => {
     }
   }
   const active = getActiveProfile(profileState);
-  return {
-    params: normalizeProfileParams(active?.params),
-    profileState,
-    isUrlSession: false,
+  const normalized = normalizeProfileParams(active?.params);
+  /**
+   * 目标发电量：用户从没亲手设过就按地区随机，且**每次打开都重新随机**。
+   * 一旦用户输入过 / 导入过分享码 / 选过存档，就永远优先用保存的值。
+   */
+  const params = {
+    ...normalized,
+    targetPower: resolveStartupTargetPower({
+      region: normalizeFactoryRegion(normalized.factoryRegion),
+      storedTargetPower: normalized.targetPower,
+      touched: isTargetPowerTouched(),
+    }),
   };
+  return { params, profileState, isUrlSession: false };
 };
 
 interface AppContentProps {
@@ -236,7 +250,10 @@ function AppContent({
   }, []);
 
   const handleRandomCalculate = useCallback(() => {
-    const newPower = getRandomTargetPower();
+    // 按当前建设地区取随机功率（谷地 4–6kW、武陵 7–13kW，尾数对齐到 5）
+    const newPower = randomTargetPowerForRegion(
+      normalizeFactoryRegion(params.factoryRegion),
+    );
     const newParams = { ...params, targetPower: newPower };
     setParams(newParams);
     recordCalcInput(newParams);

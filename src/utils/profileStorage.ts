@@ -30,9 +30,9 @@ export const INITIAL_PRESET_PROFILES: PowerGridProfile[] = [
     updatedAt: PRESET_TS,
     params: {
       ...DEFAULT_PARAMS,
-      targetPower: 7300,
-      primaryFuelId: "wulingMid",
-      secondaryFuelId: "valleyHigh",
+      targetPower: 9800,
+      primaryFuelId: "wulingHigh",
+      secondaryFuelId: "wulingMid",
       factoryRegion: "wuling",
     },
   },
