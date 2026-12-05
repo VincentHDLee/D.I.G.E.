@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CalcParams } from "../types/calc";
 import type { ProfileModalMode, ProfilesStorageState } from "../types/profile";
+import { decideAutosave } from "../utils/feedModeDecision";
 import { normalizeProfileParams } from "../utils/profileParams";
 import {
   createProfileId,
@@ -100,8 +101,12 @@ export function useProfiles({
 
   /** 300ms 防抖自动写入当前激活存档（URL 会话跳过） */
   useEffect(() => {
-    if (isUrlSession) return;
-    if (skipNextAutosaveRef.current) {
+    const action = decideAutosave({
+      isUrlSession,
+      pendingSkip: skipNextAutosaveRef.current,
+    });
+    if (action === "disabled") return;
+    if (action === "skip-once") {
       skipNextAutosaveRef.current = false;
       return;
     }

@@ -24,6 +24,10 @@ import {
 } from "../utils/calcInputSnapshot";
 import type { PoolAdjustSummary } from "../utils/factoryDesigner.worker";
 import type { DiagnosisResult } from "../utils/failureDiagnose";
+import {
+  decideModeSwitch,
+  resolveInitialFeedMode,
+} from "../utils/feedModeDecision";
 import type { SolverState } from "./useSolverState";
 
 const FEED_MODE_STORAGE_KEY = "dige_feed_mode_v1";
@@ -73,9 +77,10 @@ export function useFeedModeState({
   const feedModeRef = useRef<FeedMode>("oscillate");
   const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
     if (typeof window === "undefined") return "oscillate";
-    const saved = window.localStorage.getItem(FEED_MODE_STORAGE_KEY);
-    // 旧版本可能存在 "ratio"：该模式已移除，回落到震荡发电
-    return saved === "custom" ? "custom" : "oscillate";
+    // 旧版本可能存在 "ratio"：由 resolveInitialFeedMode 统一回落
+    return resolveInitialFeedMode(
+      window.localStorage.getItem(FEED_MODE_STORAGE_KEY),
+    );
   });
   feedModeRef.current = feedMode;
 
@@ -121,9 +126,8 @@ export function useFeedModeState({
 
       const cached = modeSnapshotRef.current.get(mode);
       // 目标模式的结果必须与**当前输入**一致才能还原，否则显示的是按旧输入算的方案
-      const sameInput =
-        cached?.input != null && sameCalcInput(cached.input, currentCalcInput);
-      if (cached && sameInput) {
+      const outcome = decideModeSwitch(cached, currentCalcInput);
+      if (cached && outcome === "restore") {
         solver.setSolutions(cached.solutions);
         solver.setMatrix(cached.matrix);
         solver.setDefaultSelection(cached.defaultSelection);
@@ -136,7 +140,7 @@ export function useFeedModeState({
         // 有旧结果但输入变了：这是「参数已修改」的场合，交给提示决定重算还是还原，
         // 不能闷声拿新参数重算——用户会以为看到的是原来那份结果。
         // 旧快照保留在 map 里：「还原参数」要能把它连同结果一起还原。
-        const staleCache = cached != null && cached.input != null;
+        const staleCache = outcome === "stale";
         solver.setSolutions([]);
         solver.setMatrix(null);
         solver.setDefaultSelection(null);
