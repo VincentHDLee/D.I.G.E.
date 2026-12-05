@@ -54,6 +54,7 @@ import {
   isZeroInputRate,
   optToBranchConfig,
 } from "./solver/branchOptions";
+import { calculateMixedOscillatingPlans } from "./solver/mixedOscillatingPlans";
 import {
   buildMixedSolutionOutput,
   type MixedBranchConfig,
@@ -625,151 +626,25 @@ export class FactoryDesigner {
   calculateMixedOscillatingPlans(baseConfig: {
     totalPower: number;
   }): OscillatingSolutionInput[] {
-    if (this._isZeroInputRate()) return [];
-    if (!this.secondaryFuel) return [];
-    const gap = this.targetPower - baseConfig.totalPower;
-    if (gap <= 0) return [];
-
-    const primary = this.primaryFuel;
-    const secondary = this.secondaryFuel;
-    const solutions: OscillatingSolutionInput[] = [];
-    const MAX_SIM_CALLS = 300;
-    let simCount = 0;
-
-    const tryCombo = (opts: BranchLimiterPlan[], fuels: Fuel[]): boolean => {
-      // returns true if budget exhausted
-      if (simCount >= MAX_SIM_CALLS) return true;
-      const theoryPower = opts.reduce((sum, o) => sum + o.power, 0);
-      const theoryWaste =
-        baseConfig.totalPower + theoryPower - this.targetPower;
-      if (theoryWaste < 0 || theoryWaste > this.maxWaste + 10) return false;
-
-      const branchConfigs = opts.map((opt, i) =>
-        this._optToBranchConfig(opt, i, fuels[i]),
-      );
-      simCount += 1;
-      const result = this._simulate(baseConfig, branchConfigs, primary);
-      if (
-        result.success &&
-        result.waste != null &&
-        result.waste >= 0 &&
-        result.waste <= this.maxWaste
-      ) {
-        solutions.push(
-          this.buildMixedSolutionOutput(branchConfigs, result, primary),
-        );
-      }
-      return simCount >= MAX_SIM_CALLS;
-    };
-
-    // 2-branch: 1P + 1S，池 Top-24
-    if (this.maxBranches >= 2) {
-      const pOpts = this.getPrunedBranchOptions(primary, gap, 24);
-      const sOpts = this.getPrunedBranchOptions(secondary, gap, 24);
-      outer2: for (const po of pOpts) {
-        for (const so of sOpts) {
-          if (tryCombo([po, so], [primary, secondary])) break outer2;
-        }
-      }
-    }
-
-    // 3-branch: 2P+1S 与 1P+2S，池 Top-16，共享 sim 预算
-    if (this.maxBranches >= 3 && simCount < MAX_SIM_CALLS) {
-      const pOpts = this.getPrunedBranchOptions(primary, gap, 16);
-      const sOpts = this.getPrunedBranchOptions(secondary, gap, 16);
-
-      // 2P + 1S
-      outer3a: for (let i = 0; i < pOpts.length; i += 1) {
-        for (let j = i; j < pOpts.length; j += 1) {
-          for (const so of sOpts) {
-            if (
-              tryCombo([pOpts[i], pOpts[j], so], [primary, primary, secondary])
-            )
-              break outer3a;
-          }
-        }
-      }
-
-      // 1P + 2S
-      if (simCount < MAX_SIM_CALLS) {
-        outer3b: for (const po of pOpts) {
-          for (let i = 0; i < sOpts.length; i += 1) {
-            for (let j = i; j < sOpts.length; j += 1) {
-              if (
-                tryCombo(
-                  [po, sOpts[i], sOpts[j]],
-                  [primary, secondary, secondary],
-                )
-              )
-                break outer3b;
-            }
-          }
-        }
-      }
-    }
-
-    // 4-branch: 3P+1S / 2P+2S / 1P+3S，池 Top-12，共享 sim 预算
-    if (this.maxBranches >= 4 && simCount < MAX_SIM_CALLS) {
-      const pOpts = this.getPrunedBranchOptions(primary, gap, 12);
-      const sOpts = this.getPrunedBranchOptions(secondary, gap, 12);
-
-      // 3P + 1S
-      outer4a: for (let i = 0; i < pOpts.length; i += 1) {
-        for (let j = i; j < pOpts.length; j += 1) {
-          for (let k = j; k < pOpts.length; k += 1) {
-            for (const so of sOpts) {
-              if (
-                tryCombo(
-                  [pOpts[i], pOpts[j], pOpts[k], so],
-                  [primary, primary, primary, secondary],
-                )
-              )
-                break outer4a;
-            }
-          }
-        }
-      }
-
-      // 2P + 2S
-      if (simCount < MAX_SIM_CALLS) {
-        outer4b: for (let i = 0; i < pOpts.length; i += 1) {
-          for (let j = i; j < pOpts.length; j += 1) {
-            for (let a = 0; a < sOpts.length; a += 1) {
-              for (let b = a; b < sOpts.length; b += 1) {
-                if (
-                  tryCombo(
-                    [pOpts[i], pOpts[j], sOpts[a], sOpts[b]],
-                    [primary, primary, secondary, secondary],
-                  )
-                )
-                  break outer4b;
-              }
-            }
-          }
-        }
-      }
-
-      // 1P + 3S
-      if (simCount < MAX_SIM_CALLS) {
-        outer4c: for (const po of pOpts) {
-          for (let i = 0; i < sOpts.length; i += 1) {
-            for (let j = i; j < sOpts.length; j += 1) {
-              for (let k = j; k < sOpts.length; k += 1) {
-                if (
-                  tryCombo(
-                    [po, sOpts[i], sOpts[j], sOpts[k]],
-                    [primary, secondary, secondary, secondary],
-                  )
-                )
-                  break outer4c;
-              }
-            }
-          }
-        }
-      }
-    }
-
-    return solutions;
+    return calculateMixedOscillatingPlans(
+      {
+        targetPower: this.targetPower,
+        maxWaste: this.maxWaste,
+        maxBranches: this.maxBranches,
+        primaryFuel: this.primaryFuel,
+        secondaryFuel: this.secondaryFuel,
+        isZeroInputRate: () => this._isZeroInputRate(),
+        getPrunedBranchOptions: (fuel, gap, limit) =>
+          this.getPrunedBranchOptions(fuel, gap, limit),
+        optToBranchConfig: (opt, index, fuel) =>
+          this._optToBranchConfig(opt, index, fuel),
+        simulate: (base, branches, fuelArg) =>
+          this._simulate(base, branches as never, fuelArg),
+        buildMixedSolutionOutput: (branches, result, primaryArg) =>
+          this.buildMixedSolutionOutput(branches, result as never, primaryArg),
+      },
+      baseConfig,
+    );
   }
 
   _buildSolutionSignature(solution: OscillatingSolutionInput): string {
