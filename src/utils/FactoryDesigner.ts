@@ -50,6 +50,11 @@ import {
   buildUnifiedBOM,
   type OscillatingSolutionInput,
 } from "./simulation/solutionOutput";
+import {
+  getPrunedBranchOptions,
+  isZeroInputRate,
+  optToBranchConfig,
+} from "./solver/branchOptions";
 import { buildSolutionSignature } from "./solver/solverHelpers";
 
 /** 兼容旧导入路径：电量积分裕量仍从本模块导出 */
@@ -375,11 +380,7 @@ export class FactoryDesigner {
 
   /** 限速为 0（inputInterval === Infinity）时的安全判断 */
   private _isZeroInputRate(): boolean {
-    return (
-      this.inputInterval === Infinity ||
-      this.inputInterval <= 0 ||
-      !Number.isFinite(this.inputInterval)
-    );
+    return isZeroInputRate(this.inputInterval);
   }
 
   /**
@@ -750,31 +751,18 @@ export class FactoryDesigner {
     gap: number,
     K: number,
   ): BranchLimiterPlan[] {
-    const effectiveExcludeLimiter =
-      this.excludeItemGateLimiter ||
-      !isFuelLimiterSupported(fuel.id, this.factoryRegion);
-    const allBranchOptions: BranchLimiterPlan[] = buildBranchLimiterOptions(
+    return getPrunedBranchOptions(
+      {
+        excludeItemGateLimiter: this.excludeItemGateLimiter,
+        factoryRegion: this.factoryRegion,
+        inputSourceId: this.inputSource.id,
+        validDenominators: this.validDenominators,
+        maxWaste: this.maxWaste,
+      },
       fuel,
-      this.inputSource.id,
-      this.validDenominators,
-      effectiveExcludeLimiter,
+      gap,
+      K,
     );
-    const maxSinglePower = gap + this.maxWaste + 10;
-    const pruned = allBranchOptions
-      .filter(
-        (o) =>
-          o.power > 0 &&
-          o.power <= maxSinglePower &&
-          Number.isFinite(o.branchInterval) &&
-          o.branchInterval > 0 &&
-          o.branchInterval <= MAX_BRANCH_INTERVAL,
-      )
-      .sort((a, b) => {
-        if (a.hardwareCost !== b.hardwareCost)
-          return a.hardwareCost - b.hardwareCost;
-        return a.power - b.power;
-      });
-    return pruned.length > K ? pruned.slice(0, K) : pruned;
   }
 
   private _optToBranchConfig(
@@ -782,25 +770,12 @@ export class FactoryDesigner {
     index: number,
     fuel: Fuel,
   ) {
-    return {
-      denominator: opt.denominator,
-      localDenominator: opt.localDenominator,
-      branchInterval: opt.branchInterval,
-      maxBranchInterval: opt.maxBranchInterval,
-      phaseOffsetCells: this.branchPhaseOffsets[index] ?? 0,
-      power: opt.power,
-      limiterSpeed: opt.limiterSpeed,
-      requiresLimiter: opt.requiresLimiter,
-      splitterCount: opt.splitterCount,
-      description: opt.description,
-      fuelId: fuel.id,
+    return optToBranchConfig(
+      { branchPhaseOffsets: this.branchPhaseOffsets },
+      opt,
+      index,
       fuel,
-      complexity: {
-        total: opt.splitterCount.total,
-        twoWay: opt.splitterCount.split2,
-        threeWay: opt.splitterCount.split3,
-      },
-    };
+    );
   }
 
   buildMixedSolutionOutput(
