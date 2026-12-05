@@ -25,7 +25,6 @@ import {
 import { buildSudokuDecisionMatrix } from "./decisionMatrix";
 import {
   type BranchLimiterPlan,
-  buildBranchLimiterOptions,
   getBeltThroughput,
   getEffectiveInput,
   resolveMeanBranchInterval,
@@ -37,7 +36,6 @@ import {
 } from "./oscBudget";
 import { splitPoolFeed } from "./poolFeedSplit";
 import {
-  MAX_BRANCH_INTERVAL,
   MAX_POOL_SIMULATION_DURATION,
   normalizePhaseOffsetCells,
   POWER_INTEGRATION_MARGIN_W,
@@ -60,6 +58,7 @@ import {
   buildMixedSolutionOutput,
   type MixedBranchConfig,
 } from "./solver/mixedSolution";
+import { calculateOscillatingPlans } from "./solver/oscillatingPlans";
 import { buildSolutionSignature } from "./solver/solverHelpers";
 
 /** 兼容旧导入路径：电量积分裕量仍从本模块导出 */
@@ -67,10 +66,7 @@ export { POWER_INTEGRATION_MARGIN_W };
 export { buildBranchBlueprint };
 
 import { resolvePoolGateAllowed } from "./poolGatePolicy";
-import {
-  isFuelLimiterSupported,
-  normalizeFactoryRegion,
-} from "./regionLimiter";
+import { normalizeFactoryRegion } from "./regionLimiter";
 
 export type FactoryDesignerParams = CalcParams;
 
@@ -556,149 +552,28 @@ export class FactoryDesigner {
     baseConfig: { totalPower: number },
     isPrimary: boolean,
   ): OscillatingSolutionInput[] {
-    if (this._isZeroInputRate()) {
-      return [];
-    }
-    const gap = this.targetPower - baseConfig.totalPower;
-    if (gap <= 0) {
-      return [];
-    }
-
-    const solutions: OscillatingSolutionInput[] = [];
-    // true=忽略限速（满速）；false=枚举准入口限速
-    // 地区规则：谷地不可对武陵电池使用准入口限速
-    const effectiveExcludeLimiter =
-      this.excludeItemGateLimiter ||
-      !isFuelLimiterSupported(fuel.id, this.factoryRegion);
-    const allBranchOptions: BranchLimiterPlan[] = buildBranchLimiterOptions(
+    return calculateOscillatingPlans(
+      {
+        targetPower: this.targetPower,
+        maxWaste: this.maxWaste,
+        maxBranches: this.maxBranches,
+        excludeItemGateLimiter: this.excludeItemGateLimiter,
+        factoryRegion: this.factoryRegion,
+        inputSource: this.inputSource,
+        validDenominators: this.validDenominators,
+        deviceBudget: this.deviceBudget,
+        branchPhaseOffsets: this.branchPhaseOffsets,
+        excludeBelt: this.excludeBelt,
+        isZeroInputRate: () => this._isZeroInputRate(),
+        simulate: (base, branches, fuelArg) =>
+          this._simulate(base, branches as never, fuelArg),
+        combinations: (values, length) =>
+          this._getCombinationsWithRepetition(values, length),
+      },
       fuel,
-      this.inputSource.id,
-      this.validDenominators,
-      effectiveExcludeLimiter,
+      baseConfig,
+      isPrimary,
     );
-    // 剪枝：单支功率不超过 gap+容差；按硬件成本优先保留，避免组合爆炸
-    const maxSinglePower = gap + this.maxWaste + 10;
-    const pruned = allBranchOptions
-      .filter(
-        (o) =>
-          o.power > 0 &&
-          o.power <= maxSinglePower &&
-          Number.isFinite(o.branchInterval) &&
-          o.branchInterval > 0 &&
-          o.branchInterval <= MAX_BRANCH_INTERVAL &&
-          o.deviceCost <= this.deviceBudget,
-      )
-      .sort((a, b) => {
-        if (a.deviceCost !== b.deviceCost) return a.deviceCost - b.deviceCost;
-        if (a.hardwareCost !== b.hardwareCost)
-          return a.hardwareCost - b.hardwareCost;
-        return a.power - b.power;
-      });
-    const BRANCH_POOL_BY_R: Record<number, number> = {
-      1: 48,
-      2: 36,
-      3: 20,
-      4: 12,
-    };
-    if (pruned.length === 0) {
-      return solutions;
-    }
-
-    for (let r = 1; r <= this.maxBranches; r += 1) {
-      const poolSize = BRANCH_POOL_BY_R[r] ?? 12;
-      const branchOptions =
-        pruned.length > poolSize ? pruned.slice(0, poolSize) : pruned;
-      const optionIndexList = branchOptions.map((_, i) => i);
-      const combinations = this._getCombinationsWithRepetition(
-        optionIndexList,
-        r,
-      );
-
-      for (const comboIdx of combinations) {
-        const combo = comboIdx.map((i) => branchOptions[i]);
-        const theoryPower = combo.reduce((sum, opt) => sum + opt.power, 0);
-        const theoryTotal = baseConfig.totalPower + theoryPower;
-        const theoryWaste = theoryTotal - this.targetPower;
-        if (theoryWaste < 0 || theoryWaste > this.maxWaste + 10) {
-          continue;
-        }
-        const branchConfigs = combo.map((opt, i) => ({
-          denominator: opt.denominator,
-          localDenominator: opt.localDenominator,
-          branchInterval: opt.branchInterval,
-          maxBranchInterval: opt.maxBranchInterval,
-          phaseOffsetCells: this.branchPhaseOffsets[i] ?? 0,
-          power: opt.power,
-          limiterSpeed: opt.limiterSpeed,
-          requiresLimiter: opt.requiresLimiter,
-          splitterCount: opt.splitterCount,
-          description: opt.description,
-          fuelId: fuel.id,
-          fuel,
-          complexity: {
-            total: opt.splitterCount.total,
-            twoWay: opt.splitterCount.split2,
-            threeWay: opt.splitterCount.split3,
-          },
-        }));
-
-        const result = this._simulate(baseConfig, branchConfigs, fuel);
-
-        if (
-          result.success &&
-          result.waste != null &&
-          result.waste >= 0 &&
-          result.waste <= this.maxWaste
-        ) {
-          const totalSplitters = combo.reduce(
-            (sum, opt) => sum + opt.splitterCount.total,
-            0,
-          );
-
-          solutions.push({
-            fuel,
-            isPrimary,
-            isMixed: false,
-            branches: branchConfigs.map((branchConfig) => ({
-              denominator: branchConfig.denominator,
-              phaseOffsetCells: branchConfig.phaseOffsetCells,
-              power: branchConfig.power,
-              limiterSpeed: branchConfig.limiterSpeed,
-              requiresLimiter: branchConfig.requiresLimiter,
-              localDenominator: branchConfig.localDenominator,
-              branchInterval: branchConfig.branchInterval,
-              splitterCount: branchConfig.splitterCount,
-              description: branchConfig.description,
-              fuelId: branchConfig.fuelId ?? fuel.id,
-              fuel: branchConfig.fuel ?? fuel,
-              complexity: branchConfig.complexity,
-              blueprint: buildBranchBlueprint(
-                branchConfig.complexity.threeWay,
-                branchConfig.complexity.twoWay,
-                this.excludeBelt,
-              ),
-            })),
-            branchCount: combo.length,
-            totalSplitters,
-            period: result.period ?? 0,
-            avgPower: result.avgPower ?? 0,
-            waste: result.waste ?? 0,
-            variance: result.variance ?? 0,
-            minBattery: result.minBattery ?? 0,
-            minBatteryPercent: result.minBatteryPercent ?? 0,
-            batteryLog: result.batteryLog ?? [],
-            powerLog: result.powerLog ?? [],
-            burnStateLog: result.burnStateLog ?? [],
-            preciseBatteryLog: result.preciseBatteryLog ?? [],
-            precisePowerLog: result.precisePowerLog ?? [],
-            logSecondsPerPoint: result.logSecondsPerPoint,
-            preciseBurnStateLog: result.preciseBurnStateLog ?? [],
-          });
-        }
-      }
-    }
-
-    return solutions;
   }
 
   /** 剪枝分支候选（复用 buildBranchLimiterOptions） */
