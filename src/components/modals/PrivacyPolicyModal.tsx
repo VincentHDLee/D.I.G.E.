@@ -46,7 +46,7 @@ export default function PrivacyPolicyModal({
           >
             {t("microsoftPrivacyStatement")}
           </a>{" "}
-          路{" "}
+          ·{" "}
           <a
             href="https://sentry.io/privacy/"
             target="_blank"
