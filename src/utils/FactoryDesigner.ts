@@ -11,6 +11,7 @@ import {
   SEARCH_MAX_WASTE,
   type SudokuDecisionMatrix,
 } from "../types/matrix";
+import { buildBranchBlueprint } from "./blueprint/branchBlueprint";
 import { buildCandidateSignature } from "./candidateSignature";
 import type { Fuel } from "./constants";
 import {
@@ -49,9 +50,11 @@ import {
   buildUnifiedBOM,
   type OscillatingSolutionInput,
 } from "./simulation/solutionOutput";
+import { buildSolutionSignature } from "./solver/solverHelpers";
 
 /** 兼容旧导入路径：电量积分裕量仍从本模块导出 */
 export { POWER_INTEGRATION_MARGIN_W };
+export { buildBranchBlueprint };
 
 import { resolvePoolGateAllowed } from "./poolGatePolicy";
 import {
@@ -60,96 +63,6 @@ import {
 } from "./regionLimiter";
 
 export type FactoryDesignerParams = CalcParams;
-
-const PART_FACE = {
-  UP: "UP",
-  DOWN: "DOWN",
-  LEFT: "LEFT",
-  RIGHT: "RIGHT",
-} as const;
-
-const PART_FUNCTION = {
-  INPUT: "INPUT",
-  OUTPUT: "OUTPUT",
-  RECYCLE: "RECYCLE",
-} as const;
-
-function createPart(
-  partId: string,
-  face: string | null,
-  partFunction: string | null = null,
-): Record<string, unknown> {
-  if (partFunction) {
-    const part: Record<string, unknown> = { partId, function: partFunction };
-    if (face != null) part.face = face;
-    return part;
-  }
-  return { partId, face };
-}
-
-export function buildBranchBlueprint(
-  threeWay: number,
-  twoWay: number,
-  excludeBelt: boolean = false,
-): (Record<string, unknown> | null)[][] {
-  const totalColumns = 1 + threeWay + twoWay + 1;
-  const grid = Array.from({ length: 5 }, () =>
-    Array(totalColumns).fill(null),
-  ) as (Record<string, unknown> | null)[][];
-
-  // Row 3: Input -> splitters -> thermal bank
-  grid[2][0] = createPart("input_source", null, PART_FUNCTION.INPUT);
-  let col = 1;
-
-  for (let i = 0; i < threeWay; i += 1) {
-    grid[2][col] = createPart("splitter", PART_FACE.RIGHT);
-    grid[0][col] = createPart("converger", PART_FACE.LEFT);
-    grid[4][col] = createPart("converger", PART_FACE.LEFT);
-    if (excludeBelt) {
-      grid[1][col] = createPart("converger", PART_FACE.UP);
-      grid[3][col] = createPart("converger", PART_FACE.DOWN);
-    } else {
-      grid[1][col] = createPart("belt", PART_FACE.UP);
-      grid[3][col] = createPart("belt", PART_FACE.DOWN);
-    }
-    col += 1;
-  }
-
-  for (let i = 0; i < twoWay; i += 1) {
-    grid[2][col] = createPart("splitter", PART_FACE.RIGHT);
-    grid[0][col] = createPart("converger", PART_FACE.LEFT);
-    if (excludeBelt) {
-      grid[1][col] = createPart("converger", PART_FACE.UP);
-    } else {
-      grid[1][col] = createPart("belt", PART_FACE.UP);
-    }
-    col += 1;
-  }
-
-  grid[2][col] = createPart("thermal_bank", null, PART_FUNCTION.OUTPUT);
-
-  grid[0][0] = createPart("recycle_source", null, PART_FUNCTION.RECYCLE);
-  if (grid[4].some((cell) => cell !== null)) {
-    grid[4][0] = createPart("recycle_source", null, PART_FUNCTION.RECYCLE);
-  }
-
-  if (!excludeBelt) {
-    for (let idx = totalColumns - 1; idx >= 0; idx -= 1) {
-      if ((grid[0][idx] as Record<string, unknown>)?.partId === "converger") {
-        grid[0][idx] = createPart("left_turn_belt", PART_FACE.UP);
-        break;
-      }
-    }
-    for (let idx = totalColumns - 1; idx >= 0; idx -= 1) {
-      if ((grid[4][idx] as Record<string, unknown>)?.partId === "converger") {
-        grid[4][idx] = createPart("right_turn_belt", PART_FACE.DOWN);
-        break;
-      }
-    }
-  }
-
-  return grid;
-}
 
 export class FactoryDesigner {
   targetPower: number;
@@ -1104,32 +1017,7 @@ export class FactoryDesigner {
   }
 
   _buildSolutionSignature(solution: OscillatingSolutionInput): string {
-    const round = (value: number, digits: number): number => {
-      const factor = 10 ** digits;
-      return Math.round(value * factor) / factor;
-    };
-
-    const branchKey = (solution.branches || [])
-      .map((b) => {
-        const fid = b.fuelId ?? b.fuel?.id ?? solution.fuel.id;
-        const d = b.denominator;
-        const lim =
-          b.limiterSpeed == null || !Number.isFinite(b.limiterSpeed)
-            ? "n"
-            : String(b.limiterSpeed);
-        return `${fid}:${d}:${lim}`;
-      })
-      .join(",");
-
-    return [
-      solution.isMixed ? "mix" : "mono",
-      branchKey,
-      solution.branchCount,
-      round(solution.avgPower, 1),
-      round(solution.waste, 1),
-      round(solution.variance, 2),
-      round(solution.minBatteryPercent, 1),
-    ].join("|");
+    return buildSolutionSignature(solution);
   }
 
   /**
