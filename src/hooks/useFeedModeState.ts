@@ -14,8 +14,8 @@
  */
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { FeedMode } from "../components/layout/FeedModeSwitch";
 import type { CalcParams, SolutionResult } from "../types/calc";
+import type { FeedMode } from "../types/feedMode";
 import type { DecisionMatrixGrid, MatrixSelection } from "../types/matrix";
 import {
   type CalcInputSnapshot,

@@ -1,7 +1,7 @@
 /**
  * 计算参数与结果类型定义
  */
-import type { Fuel, FuelName } from "../utils/constants";
+import type { Fuel, FuelName } from "./fuel";
 
 /** 手动常驻单行定义 */
 export interface ManualBaseLine {

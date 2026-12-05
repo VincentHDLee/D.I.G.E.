@@ -6,8 +6,8 @@
  * 抽成纯函数后可以用 node:test 直接覆盖三种结局，不需要渲染组件。
  */
 
-import type { FeedMode } from "../components/layout/FeedModeSwitch";
 import type { CalcParams } from "../types/calc";
+import type { FeedMode } from "../types/feedMode";
 import { type CalcInputSnapshot, sameCalcInput } from "./calcInputSnapshot";
 
 /** 模式快照里与判定相关的最小形状 */

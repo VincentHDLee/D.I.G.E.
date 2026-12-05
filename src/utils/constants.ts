@@ -1,24 +1,7 @@
 import { GAME_CONFIG } from "../config/game";
-// 燃料类型配置
-export interface FuelName {
-  en: string;
-  zh: string;
-  ja: string;
-  ko: string;
-  ru: string;
-  fr: string;
-  de: string;
-  id: string;
-  [key: string]: string;
-}
-
-export interface Fuel {
-  id: string;
-  name: FuelName;
-  power: number;
-  burnTime: number;
-  image: string;
-}
+import type { Fuel, FuelName } from "../types/fuel";
+// 燃料类型定义已移到 types/fuel.ts；这里保留再导出，外部导入路径不变
+export type { Fuel, FuelName };
 
 const CUSTOM_FUEL_BASE = {
   name: {

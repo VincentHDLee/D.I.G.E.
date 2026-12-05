@@ -10,12 +10,13 @@ import {
 import { SITE_CONFIG } from "../../config/site";
 import { APP_VERSION } from "../../config/version";
 import { useI18n } from "../../i18n";
+import type { FeedMode } from "../../types/feedMode";
 import { useTheme } from "../../utils/useTheme";
 import { hasUnreadAnnouncementOrChangelog } from "../modals/Announcement";
 import Button from "../ui/Button";
 import Icon from "../ui/Icon";
 import UnreadDot from "../ui/UnreadDot";
-import FeedModeSwitch, { type FeedMode } from "./FeedModeSwitch";
+import FeedModeSwitch from "./FeedModeSwitch";
 import HeaderMoreMenu from "./HeaderMoreMenu";
 
 const BTN_ICON =

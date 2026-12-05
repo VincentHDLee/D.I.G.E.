@@ -11,8 +11,8 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
-import type { FeedMode } from "../components/layout/FeedModeSwitch";
 import type { CalcParams } from "../types/calc";
+import type { FeedMode } from "../types/feedMode";
 import { projectParamsForMode as projectParamsByMode } from "../utils/modePolicy";
 import { findAdjustTargetPool } from "../utils/poolAdjustChain";
 import { normalizeFactoryRegion } from "../utils/regionLimiter";

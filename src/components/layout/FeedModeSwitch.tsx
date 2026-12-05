@@ -10,7 +10,8 @@ import Icon from "../ui/Icon";
  *   不使用浮层，避免与抽屉本身重叠遮挡
  */
 
-export type FeedMode = "oscillate" | "custom";
+import type { FeedMode } from "../../types/feedMode";
+export type { FeedMode };
 
 const MODES: Array<{ value: FeedMode; labelKey: string; descKey: string }> = [
   {

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../../../i18n";
 import type { CalcParams, SolutionResult } from "../../../types/calc";
+import type { FeedMode } from "../../../types/feedMode";
 import type { InputSource } from "../../../utils/constants";
 import {
   DEFAULT_INPUT_SOURCE_ID,
@@ -14,7 +15,6 @@ import {
   markTargetPowerTouched,
 } from "../../../utils/targetPowerTouch";
 import CloseButton from "../../ui/CloseButton";
-import type { FeedMode } from "../FeedModeSwitch";
 import AdvancedSettingsField from "./AdvancedSettingsField";
 import BasePowerBuilder from "./BasePowerBuilder";
 import FuelConfigField from "./FuelConfigField";
