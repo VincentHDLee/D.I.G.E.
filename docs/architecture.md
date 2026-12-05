@@ -60,7 +60,22 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 
 ## 二、求解内核（`src/utils/FactoryDesigner.ts`）
 
-> 拆分进行中（2026-12-05）：`PowerCycleSimulator` 移到 `src/utils/simulation/powerCycleSimulator.ts`（约 480 行）、`buildUnifiedBOM` / `buildSolutionOutput` 移到 `src/utils/simulation/solutionOutput.ts`（约 370 行）、蓝图零件组装移到 `src/utils/blueprint/branchBlueprint.ts`、候选去重签名移到 `src/utils/solver/solverHelpers.ts`，`FactoryDesigner` 从 2145 行降到 **1362 行**。
+> 拆分状态（2026-12-05）：`FactoryDesigner.ts` 从 2145 行降到 **1218 行**，已拆出五个模块：
+
+| 模块 | 行数 | 职责 |
+| --- | --- | --- |
+| `simulation/powerCycleSimulator.ts` | 446 | 周期仿真内核、仿真常量与结果类型 |
+| `simulation/solutionOutput.ts` | 344 | 燃料 BOM、常驻明细与 `SolutionResult` 组装 |
+| `solver/branchOptions.ts` | 96 | 支路候选裁剪、限速器方案转换、零速率判定 |
+| `solver/baseConfigs.ts` | 72 | 纯常驻基础配置枚举（含「覆盖硬顶」保留一格） |
+| `solver/solverHelpers.ts` | 33 | 候选去重签名 |
+| `blueprint/branchBlueprint.ts` | 82 | 蓝图零件组装（求解器再导出，外部导入路径不变） |
+
+拆分原则：**依赖显式化**——搬出去的函数通过接口或参数接收输入，不再读 `this`；
+主类保留一行委托，调用点零改动。每一步都由 `selftest-solver-snapshot.mjs` 的候选集合指纹兜底（204 / 582 / 1228）。
+
+**尚未拆分**：`calculateOscillatingPlans`、`calculateMixedOscillatingPlans`、`_applyPoolSimulation`、
+`runOscillationPipelines`，合计约 600 行，均依赖 `_simulate` 与内部缓存，是后续轮次的目标。
 > 拆分安全性由 `scripts/selftest-solver-snapshot.mjs` 的候选集合指纹兜底（204 / 582 / 1228 三个场景）。
 
 **输入被归一化。** `minBatteryPercent = MIN_BATTERY_CUTOFF = 5`，分支枚举参数 `PARAM_LIMITS.MAX_BRANCHES = 4`。`maxWaste` 采用以下规则，不再一概忽略外部值：
