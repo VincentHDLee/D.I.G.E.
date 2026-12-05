@@ -60,7 +60,7 @@ SolutionList / SolutionChart / SolutionDiagram（蓝图 PNG 导出）
 
 ## 二、求解内核（`src/utils/FactoryDesigner.ts`）
 
-> 拆分进行中（2026-12-05）：`PowerCycleSimulator` 移到 `src/utils/simulation/powerCycleSimulator.ts`（约 480 行）、`buildUnifiedBOM` / `buildSolutionOutput` 移到 `src/utils/simulation/solutionOutput.ts`（约 370 行），`FactoryDesigner` 从 2145 行降到 **1474 行**。
+> 拆分进行中（2026-12-05）：`PowerCycleSimulator` 移到 `src/utils/simulation/powerCycleSimulator.ts`（约 480 行）、`buildUnifiedBOM` / `buildSolutionOutput` 移到 `src/utils/simulation/solutionOutput.ts`（约 370 行）、蓝图零件组装移到 `src/utils/blueprint/branchBlueprint.ts`、候选去重签名移到 `src/utils/solver/solverHelpers.ts`，`FactoryDesigner` 从 2145 行降到 **1362 行**。
 > 拆分安全性由 `scripts/selftest-solver-snapshot.mjs` 的候选集合指纹兜底（204 / 582 / 1228 三个场景）。
 
 **输入被归一化。** `minBatteryPercent = MIN_BATTERY_CUTOFF = 5`，分支枚举参数 `PARAM_LIMITS.MAX_BRANCHES = 4`。`maxWaste` 采用以下规则，不再一概忽略外部值：
