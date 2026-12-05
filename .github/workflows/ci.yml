@@ -48,6 +48,7 @@ jobs:
           pnpm exec tsx scripts/selftest-solve-timeout.mjs
           pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs
           pnpm exec tsx scripts/selftest-solver-perf.mjs
+          pnpm exec tsx scripts/selftest-solver-snapshot.mjs
           pnpm exec tsx scripts/selftest-i18n-release.mjs
 
       - name: TypeScript regression tests
@@ -83,6 +84,7 @@ jobs:
             src/utils/poolPreference.test.ts \
             src/utils/profileParams.test.ts \
             src/utils/sharePreservation.test.ts \
+            src/utils/shareParams.layout.test.ts \
             src/utils/poolDowngradeBudget.test.ts \
             src/utils/share-state-preservation.test.ts
 
