@@ -136,12 +136,36 @@
 
 - **分支**：`integrate/upstream-v1.12.1`，与 `fork/main` 同步在 `3bd829e`，工作树干净。
 - **结构**：`App.tsx` 417 行（五个 hook）、`FactoryDesigner.ts` 760 行（九个求解模块）、
-  `shareParams.ts` 360 行 + `shareCodec/bitLayout.ts` 944 行；
+  `shareParams.ts` 360 行 + `shareCodec/bitLayout.ts` 59 行（协议面入口，实现拆在 `shareCodec/` 七个模块）；
   运行时循环依赖 **0**、分层方向违规 **0**。
-- **验证基线**：TS 回归 255/255、15 个自测脚本、求解快照 `204:1e98qqs` / `582:137jgzp` / `1228:1nkwxpe`、
-  性能守卫 204 候选约 170 ms、构建与 PWA 断言通过。
-- **下一步**：见 [模块合规化任务书](dev-history/2026-12-05_模块合规化_任务书.md)（六个待拆文件 + 固定动作 + 验证命令）；
-  新会话可直接用 [导入文案](dev-history/2026-12-05_新会话导入文案.md)。
+- **验证基线**：TS 回归 **264/264**（原 255 + 分支描述 9 项）、15 个自测脚本、
+  求解快照 `204:1e98qqs` / `582:137jgzp` / `1228:1nkwxpe`、性能守卫 204 候选约 170 ms、构建与 PWA 断言通过。
+- **下一步**：模块合规化六项已全部拆完（见上文进度表）；剩余待人工确认只有
+  **完整导出图的真机一次导出**。新会话可直接用 [导入文案](dev-history/2026-12-05_新会话导入文案.md)。
+
+## 分支描述 i18n 化与图片表头（2026-12-05 已完成·未推送）
+
+方案见 [分支描述 i18n 与图片表头](dev-history/2026-12-05_分支描述i18n与图片表头_方案.md)。
+
+- **问题**：分支卡片下面那行小黄字由求解侧 `inputRate.buildDescription()` 硬编码中文产出，
+  德语界面下照样是中文；导出 PNG 则完全没有准入口信息。两处都源于「文案在数据层生成」。
+- **做法**：求解侧不再产出文案，只留结构化字段（`requiresLimiter` / `limiterSpeed` / `splitterCount`）；
+  新增纯函数 `utils/branchDescription.ts::describeBranch(branch, t)` 按当前语言现算，
+  **页面与导出的 PNG 共用同一份结果**。PNG 侧通过 `BlueprintExportOptions.describeBranch` 回调注入，
+  utils 不碰 i18n；表头按有无描述在 1↔2 行之间切换，**没有描述时几何与之前逐像素一致**。
+- **影响**：`BlueprintBranch` / `SimpleBranch` 的文案来源；单张 PNG、ZIP、完整图三条导出的表头；
+  新增 4 个 i18n key（`branchDescLimiter` / `branchDescSplit2` / `branchDescSplit3` / `branchDescDirect`，8 语言）；
+  新测试 `utils/branchDescription.test.ts`（9 项）已接 CI。求解、分享、存档与快照指纹不变。
+- **实测**：`?lang=de` 页面显示 `Tor-Limit: 6/min [1/5] + 1-zu-2-Verteiler × 3 + 1-zu-3-Verteiler × 1`；
+  导出的分支 PNG 表头第二行为 `Tor-Limit: 6/min [1/5] + 1-zu-3-Verteiler × 3`，排版正常。**用户已确认通过**。
+- **完整图也已验**：导出 1800×1992，分支卡片含第二行描述且未裁切，图表面板与参数摘要正常。
+- **端到端冒烟**（隔离无头浏览器，2026-12-05）：语言菜单展开 8 项并切到英文、header 文案随之切换；图表 canvas 正常；
+  导出弹层与完整图导出可用；**JS 异常 0**。dev 下 `/manifest.json` 报的 JSON 语法错是
+  `devOptions.enabled=false` 时该路径回落到 index.html 所致，非缺陷。
+- **顺带修掉的两处**（审计时发现）：① `PrivacyPolicyModal` 里微软与 Sentry 两个链接之间乱入一个汉字「路」，
+  所有语言下都会显示，已换成中性分隔符「·」；② `src/utils/targetPowerDefaults.test.ts` 一直没登记进 CI，
+  已补上，现在磁盘 35 个测试文件与 CI 一对一。
+- 术语统一：分流器名词改用 `legendSplit2` / `legendSplit3` 的既有译法（原来「三分器」与图例「三分分流器」两种叫法）。
 
 ## 分享验证：阻塞中（2026-12-05）
 
@@ -162,6 +186,26 @@
 
 ## 代码结构现状（2026-12-05）
 
+### 模块合规化进度（任务书第二节，六项逐个走固定动作）
+
+每项都照同一套动作：**先定显式上下文 → 搬函数体 → 原模块留一行委托 → 全量验证 → 提交**。
+行数口径：**Node 直接读文件按 `\n` 计**（与 read 工具显示的总行一致）。任务书第二节标题里的
+946 / 795 / 617 / 644 / 640 是更早的**非空行**统计，同一文件换口径会差十几个数，不算基线漂移。
+
+| 项 | 文件 | 拆分前 | 拆分后 | 拆出的模块 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `solution/SolutionDiagram/index.tsx` | 983 | 260 | `diagramTypes` / `diagramSummary` / `poolDiagramRows` / `exportNaming` / `exportLabels` / `useDiagramExport` / `OscillatingDiagramSection` / `PoolDiagramSection` | 已实现并通过全量验证 |
+| 2 | `solution/SolutionChart.tsx` | 854 | 217 | `chartSetup` / `chartSource` / `chartDatasets` / `chartOptions` / `useChartViewport`（入口改为 `SolutionChart/index.tsx`，对外的 `../SolutionChart` 路径不变） | 已实现并通过全量验证 |
+| 3 | `utils/poolBatteryPrecheck.ts` | 698 | 50 | `poolPrecheckNeed` / `poolPrecheckFilter` / `poolUsage` / `poolDowngrade`（入口改成纯再导出层，15 处调用点与导出名全不变；依赖单向 `need ← filter ← downgrade`、`usage ← downgrade`，未重新成环） | 已实现并通过全量验证 |
+| 4 | `layout/Header.tsx` | 697 | 234 | `headerA11y` / `headerStyles` / `useHeaderMenus` / `LanguageMenu` / `MoreMenu` / `QqGroupEntry` + `useQqPopover`（断点与 `sidebarCollapsed` 共用关系原样保留） | 已实现并通过全量验证 |
+| 5 | `utils/endfieldBlueprint/drawCompleteExport.ts` | 685 | 369 | `completeExportLabels` / `completeExportLayout` / `completeExportQr`（绘制段与拆分前逐行一致，见下） | 已实现并通过全量验证；分支 PNG 与**完整图**均真机导出通过 |
+| 6 | `utils/shareCodec/bitLayout.ts` | 955 | 59 | `shareBits` / `shareFieldFactories` / `shareFieldTables` / `shareParamsType` / `sharePreservation` / `shareDraftState` / `shareOverrides`（入口只留 `clampMaxBranches` / `getPhaseOffsetBranchIndex` 与再导出，`shareParams.ts` 的 19 个导入名全不变） | 已实现并通过全量验证 |
+
+第 5 项的绘制段一致性核验（可复现）：把拆分前后「`const canvas = document.createElement("canvas");`
+到函数结尾」逐行比对，**168 行里只有两处改名**——
+`branchRowLayouts[rowIndex].cellWidths` → `branchRowCellWidths[rowIndex]`、
+`footerSectionGap` → `footnoteSectionGap`；落笔顺序与绘制参数完全一致。测量段算式也在同一口径下比对过。
+但这只证明**代码等价**，不等于图真的画对了：Canvas 实际输出仍需在浏览器里导出一次表征。
 
 - **入口分层**：`App.tsx` 由 1066 行降到 468 行，只负责编排与 JSX；四条链路各自成 hook：
   `useSolverState`（结果 + worker + 超时）、`useFeedModeState`（模式 + 缓存 + 脏状态）、
@@ -677,6 +721,10 @@ pnpm build                                          # 产物 dist/
 8. Biome：仓库历史代码是双引号 + 80 列，配置已按此对齐；不要单方面改成单引号，否则全仓 diff 爆炸。
 9. 新脚本要接 CI、开发文档要记日期与四位版本；待议文件不是开工批准。详见[版本规则](dev-history/VERSIONING.md)和[边界待议](dev-history/2026-11-27_池预检调整链边界_待议.md)。
 10. **无头浏览器配置不要放进项目根目录**：Docker 开发 Vite 以 300ms 轮询项目目录，本次临时浏览器 profile 在项目内引发持续变化并阻塞 Vite，主机与容器内部 HTTP 都超时；关闭测试浏览器并将 profile 移到项目外后即恢复，无需重启容器。调试脚本、缓存、图片也不能因“临时”而混入被扫描的产品目录，正式文档只保留明确对应已验证现状的有效证据。
+11. **删掉或移动一个被 import 的文件后，长跑的 dev server 会整站白屏**（2026-12-05，把 `SolutionChart.tsx` 改成目录入口时踩到）：Vite 只重转发生变化的模块，**导入方的旧转换结果里硬写着已失效的解析路径**（本例 `ChartSection.tsx` 里的 `/src/components/solution/SolutionChart.tsx?t=…`），入口脚本 404 之后 `#root` 全空，而且**不显示错误遮罩**——这不是转换错误，是运行时资源 404，看起来就像“什么都没改却打不开了”。
+    - `typecheck`、Biome、255 回归、`pnpm build` 全部照不出来：`vite build` 每次全新解析，恰好绕过这份缓存。
+    - 处置：刷新导入方文件的 mtime 逼它重新解析，或重启 dev 容器；浏览器侧再 Ctrl+F5 一次。
+    - **纪律**：改动涉及删除/移动被 import 的文件时，必须真开一次 dev server 页面确认，不能只拿构建结果当验收。
 
 ## 九、需求排序与后续计划
 

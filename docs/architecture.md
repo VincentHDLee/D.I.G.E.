@@ -317,7 +317,7 @@ main.tsx
      ├─ solution/
      │   ├─ SudokuDecisionMatrix/ 3×3 九宫格 + 仪表盘 + 移动端弹层
      │   ├─ SolutionList/         方案选择 / 摘要 / 存档工具条 / 燃料 BOM / ChartSection
-     │   ├─ SolutionChart.tsx     周期 / 时间窗口图表（电量 / 功率 / 池功率 / 燃烧状态）
+     │   ├─ SolutionChart/        周期 / 时间窗口图表（电量 / 功率 / 池功率 / 燃烧状态）
      │   └─ SolutionDiagram/      流程图、池分带图、蓝图 PNG 导出
      ├─ overlays/                 加载 / 参数改动 / 分享状态 / 更新提示
      ├─ modals/                   公告 / 分享 / 导入 / 存档 / FAQ / 隐私 / 自定义燃料
