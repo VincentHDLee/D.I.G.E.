@@ -50,6 +50,7 @@ import {
   buildUnifiedBOM,
   type OscillatingSolutionInput,
 } from "./simulation/solutionOutput";
+import { getDirectBaseConfigs } from "./solver/baseConfigs";
 import {
   getPrunedBranchOptions,
   isZeroInputRate,
@@ -406,62 +407,13 @@ export class FactoryDesigner {
     totalPower: number;
     belts: number;
   }> {
-    // 限速 0：仅可能返回基地 200W 方案
-    if (this._isZeroInputRate()) {
-      const waste = CONSTANTS.BASE_POWER - this.targetPower;
-      if (waste >= 0 && waste <= this.maxWaste) {
-        return [{ generators: 0, totalPower: CONSTANTS.BASE_POWER, belts: 0 }];
-      }
-      return [];
-    }
-
-    const inputSpeed = getBeltThroughput(this.inputInterval);
-    const gensPerBelt = inputSpeed * this.primaryFuel.burnTime;
-    // Covering count always emitted so the 1-port kW cell can show a pure-base
-    // hard-top (e.g. 7665W → 3×3200W+200W=9800W, waste 2135W > SEARCH_MAX_WASTE).
-    const coveringGenerators = Math.max(
-      0,
-      Math.ceil(
-        (this.targetPower - CONSTANTS.BASE_POWER) / this.primaryFuel.power,
-      ),
-    );
-    const windowMaxGenerators = Math.max(
-      0,
-      Math.floor(
-        (this.targetPower + this.maxWaste - CONSTANTS.BASE_POWER) /
-          this.primaryFuel.power,
-      ),
-    );
-    const maxGenerators = Math.max(coveringGenerators, windowMaxGenerators);
-    const minGenerators = coveringGenerators;
-
-    const configs: Array<{
-      generators: number;
-      totalPower: number;
-      belts: number;
-    }> = [];
-    for (
-      let generators = minGenerators;
-      generators <= maxGenerators;
-      generators += 1
-    ) {
-      const totalPower =
-        CONSTANTS.BASE_POWER + generators * this.primaryFuel.power;
-      const waste = totalPower - this.targetPower;
-      if (waste < 0) {
-        continue;
-      }
-      const isCoveringHardTop = generators === coveringGenerators;
-      if (waste > this.maxWaste && !isCoveringHardTop) {
-        continue;
-      }
-      configs.push({
-        generators,
-        totalPower,
-        belts: gensPerBelt > 0 ? Math.ceil(generators / gensPerBelt) : 0,
-      });
-    }
-    return configs;
+    return getDirectBaseConfigs({
+      targetPower: this.targetPower,
+      maxWaste: this.maxWaste,
+      primaryFuel: this.primaryFuel,
+      inputInterval: this.inputInterval,
+      isZeroInputRate: () => this._isZeroInputRate(),
+    });
   }
 
   calculateBasePower(): {
