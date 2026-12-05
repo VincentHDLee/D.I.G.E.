@@ -47,6 +47,7 @@ jobs:
           pnpm exec tsx scripts/selftest-pool-precheck.mjs
           pnpm exec tsx scripts/selftest-solve-timeout.mjs
           pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs
+          pnpm exec tsx scripts/selftest-solver-perf.mjs
           pnpm exec tsx scripts/selftest-i18n-release.mjs
 
       - name: TypeScript regression tests

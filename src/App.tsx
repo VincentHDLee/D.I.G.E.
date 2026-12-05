@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Footer from "./components/Footer";
 import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
@@ -16,6 +16,7 @@ import LoadingOverlay from "./components/overlays/LoadingOverlay";
 import ShareStatusToast from "./components/overlays/ShareStatusToast";
 import UpdateToast from "./components/overlays/UpdateToast";
 import SolutionList from "./components/solution/SolutionList";
+import { useCalculation } from "./hooks/useCalculation";
 import { useFeedModeState } from "./hooks/useFeedModeState";
 import { useProfiles } from "./hooks/useProfiles";
 import { useShareFlow } from "./hooks/useShareFlow";
@@ -27,8 +28,6 @@ import {
   type CalcInputSnapshot,
   sameCalcInput,
 } from "./utils/calcInputSnapshot";
-import { projectParamsForMode as projectParamsByMode } from "./utils/modePolicy";
-import { findAdjustTargetPool } from "./utils/poolAdjustChain";
 import {
   computePoolBatteryNeed,
   POOL_SURPLUS_MARGIN_W,
@@ -38,10 +37,7 @@ import { getActiveProfile, loadProfilesStorage } from "./utils/profileStorage";
 import { normalizeFactoryRegion } from "./utils/regionLimiter";
 import { POOL_GUARD_USABLE_J } from "./utils/ripple";
 import { getShareParamsFromUrl } from "./utils/shareParams";
-import {
-  randomTargetPowerForRegion,
-  resolveStartupTargetPower,
-} from "./utils/targetPowerDefaults";
+import { resolveStartupTargetPower } from "./utils/targetPowerDefaults";
 import { isTargetPowerTouched } from "./utils/targetPowerTouch";
 
 const PRIVACY_FOOTER_DISMISSED_KEY = "dige-privacy-footer-dismissed";
@@ -227,98 +223,24 @@ function AppContent({
     useState<CalcInputSnapshot<CalcParams> | null>(null);
   const dirtyDismissed =
     dismissedInput !== null && sameCalcInput(dismissedInput, currentCalcInput);
-  const hasAutoCalculatedRef = useRef(false);
-
-  /** 调整提示条「套用到参数」：放宽后的冗余上限 */
-  const handleApplyMaxWaste = useCallback((used: number) => {
-    setParams((prev) => ({ ...prev, maxWaste: used }));
-  }, []);
-
-  /** 调整提示条「套用到参数」：降低后的投料速率（降到 0 = 停用该池，与调整链一致） */
-  const handleApplyPoolRate = useCallback((toPerMin: number) => {
-    setParams((prev) => {
-      const index = findAdjustTargetPool(prev);
-      if (index < 0 || !prev.oscPools) return prev;
-      const oscPools = prev.oscPools.map((cfg, i) => {
-        if (i !== index || !cfg) return cfg;
-        return toPerMin > 0
-          ? { ...cfg, maxPerMin: toPerMin }
-          : { ...cfg, maxPerMin: 0, enabled: false };
-      });
-      return { ...prev, oscPools };
-    });
-  }, []);
-
-  const handleRandomCalculate = useCallback(() => {
-    // 按当前建设地区取随机功率（谷地 4–6kW、武陵 7–13kW，尾数对齐到 5）
-    const newPower = randomTargetPowerForRegion(
-      normalizeFactoryRegion(params.factoryRegion),
-    );
-    const newParams = { ...params, targetPower: newPower };
-    setParams(newParams);
-    recordCalcInput(newParams);
-    solver.runCalculation(newParams);
-  }, [params, recordCalcInput, solver.runCalculation]);
-
-  const handleDismissPrivacyFooter = () => {
-    setShowPrivacyFooter(false);
-    localStorage.setItem(PRIVACY_FOOTER_DISMISSED_KEY, "1");
-  };
-
   /**
-   * 按发电方式投影参数：比例与震荡模式都必须剥离「自定义常驻」与「自定义震荡池」，
-   * 否则旧模式的输入会串进本次计算。
+   * 计算入口与自动触发：唯一管线在这里，顶栏 / 侧栏 / 遮罩 / 首屏 / 切模式补算都走 runNow。
    */
-
-  const projectParamsForMode = useCallback(
-    (source: CalcParams): CalcParams => projectParamsByMode(source, feedMode),
-    [feedMode],
-  );
-
-  const handleCalculate = useCallback(() => {
-    // 唯一计算入口：顶栏、侧栏底部、脏状态遮罩都走这里，保证同一份输入只有一条管线。
-    // 快照在**发起**时记录，即使后面没算到方案 / 超时 / 取消，也算「已按这组输入算过」。
-    recordCalcInput(params);
-    void solver.runCalculation(projectParamsForMode(params));
-  }, [params, projectParamsForMode, recordCalcInput, solver.runCalculation]);
-
-  /**
-   * 首屏自动计算。
-   *
-   * 必须走 `handleCalculate` 而不是直接 `runCalculation`：后者不认发电方式，
-   * 比例模式下会算出一份普通求解结果，界面显示的是空决策盘 + 那份结果，
-   * 用户得再点一次「计算」才看到方案列表——这就是「默认进看到图 1、点了才到图 2」。
-   */
-  useEffect(() => {
-    if (hasAutoCalculatedRef.current) return;
-    hasAutoCalculatedRef.current = true;
-    const timer = setTimeout(() => {
-      handleCalculate();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [handleCalculate]);
-
-  /**
-   * 切换模式后补算。
-   *
-   * 规则：目标模式有匹配当前参数的缓存就直接还原（`setFeedMode` 里做），没有才补算一次，
-   * 用户不必为了看结果再点一次「计算」。
-   *
-   * 这条曾经被禁用（`5a0e094`），原因是当时比例搜索同步跑在主线程，切一次模式卡一次。
-   * 现在搜索已经在 Worker 里、单次几十毫秒，恢复它是安全的。
-   */
-  useEffect(() => {
-    if (!autoCalculatePendingRef.current) return;
-    autoCalculatePendingRef.current = false;
-    handleCalculate();
-  }, [handleCalculate, autoCalculatePendingRef]);
-
+  const calculation = useCalculation({
+    params,
+    setParams,
+    feedMode,
+    solver,
+    recordCalcInput,
+    autoCalculatePendingRef,
+  });
+  const { runNow, randomise, applyMaxWaste, applyPoolRate } = calculation;
   // 切模式不再自动计算；只有首屏那一次、以及「计算」按钮与点选方案会触发求解。
 
   return (
     <div className="bg-endfield-black text-endfield-text-light font-sans h-screen flex flex-col overflow-hidden">
       <Header
-        onCalculate={handleCalculate}
+        onCalculate={runNow}
         onShare={share.openShareModal}
         onShowStatus={share.showStatus}
         sidebarCollapsed={sidebarCollapsed}
@@ -347,8 +269,8 @@ function AppContent({
           setParams={setParams}
           collapsed={sidebarCollapsed}
           onClose={() => setSidebarCollapsed(true)}
-          onCalculate={handleCalculate}
-          onRandomCalculate={handleRandomCalculate}
+          onCalculate={runNow}
+          onRandomCalculate={randomise}
           feedMode={feedMode}
           onOpenAnnouncement={onOpenAnnouncement}
           onOpenPrivacyPolicy={onOpenPrivacyPolicy}
@@ -370,8 +292,8 @@ function AppContent({
               onSelectSolution={solver.selectSolution}
               params={params}
               diagnosis={lastDiagnosis}
-              onApplyMaxWaste={handleApplyMaxWaste}
-              onApplyPoolRate={handleApplyPoolRate}
+              onApplyMaxWaste={applyMaxWaste}
+              onApplyPoolRate={applyPoolRate}
               matrix={matrix}
               poolBatteryWarn={poolBatteryWarn}
               defaultSelection={defaultSelection}
@@ -397,8 +319,8 @@ function AppContent({
             show={showDirtyOverlay && paramsDirty && !isLoading}
             canRestore={modeInput !== null}
             onCalculate={() => {
-              // 与顶栏 / 侧栏同一个入口：比例模式必须走方案投影，不能直连底层求解
-              handleCalculate();
+              // 与顶栏 / 侧栏同一个入口：必须走模式投影，不能直连底层求解
+              runNow();
               setShowDirtyOverlay(false);
             }}
             onRestore={() => {
@@ -427,7 +349,10 @@ function AppContent({
 
       <Footer
         show={showPrivacyFooter}
-        onDismiss={handleDismissPrivacyFooter}
+        onDismiss={() => {
+          setShowPrivacyFooter(false);
+          localStorage.setItem(PRIVACY_FOOTER_DISMISSED_KEY, "1");
+        }}
         onOpenPrivacyPolicy={onOpenPrivacyPolicy}
       />
 
