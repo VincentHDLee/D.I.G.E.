@@ -315,7 +315,6 @@ export function buildSolutionOutput({
     localDenominator: b.localDenominator,
     branchInterval: b.branchInterval,
     splitterCount: b.splitterCount,
-    description: b.description,
     fuelId: b.fuelId ?? b.fuel?.id ?? solution.fuel.id,
   }));
   return {

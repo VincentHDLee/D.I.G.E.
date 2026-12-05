@@ -186,6 +186,13 @@ export interface BranchBlueprint {
   denominator?: number;
   power?: number;
   phaseOffsetCells?: number;
+  /**
+   * 限速相关：导出图要按这些字段现算「准入口限速」文案。
+   * 只参与展示，不进入蓝图格阵。
+   */
+  requiresLimiter?: boolean;
+  limiterSpeed?: number | null;
+  splitterCount?: { split2: number; split3: number; total: number };
 }
 
 export type ValidBranchBlueprint = BranchBlueprint & {

@@ -40,15 +40,26 @@ export async function buildBranchPngBlob(
   const fontFamily = getCanvasFontFamily(options as { fontFamily?: string });
   await ensureCanvasFontReady(fontFamily);
 
+  /** 第二行文案由调用方注入（i18n 在界面层）；没有就保持单行几何 */
+  const describeBranch = options.describeBranch;
+  const descriptionText =
+    typeof describeBranch === "function"
+      ? String(describeBranch(branch) ?? "").trim()
+      : "";
+  const headerLineCount = descriptionText ? 2 : 1;
+  const headerLineHeight = headerHeight;
+  const totalHeaderHeight = headerLineHeight * headerLineCount;
+  const textMaxWidth = Math.max(1, cols * cellSize + gridPadding * 2);
+
   const gridWidth = cols * cellSize;
   const gridHeight = rows * cellSize;
   const frameX = outerPadding;
-  const frameY = outerPadding + headerHeight + headerGap;
+  const frameY = outerPadding + totalHeaderHeight + headerGap;
   const frameWidth = gridWidth + gridPadding * 2;
   const frameHeight = gridHeight + gridPadding * 2;
   const canvasWidth = frameX * 2 + frameWidth;
   const canvasHeight =
-    outerPadding + headerHeight + headerGap + frameHeight + outerPadding;
+    outerPadding + totalHeaderHeight + headerGap + frameHeight + outerPadding;
 
   const resolvedPixelRatio = Number.isFinite(options.pixelRatio)
     ? Number(options.pixelRatio)
@@ -74,15 +85,26 @@ export async function buildBranchPngBlob(
       ? `${(options.branchLabel as string).trim()} `
       : "";
   const headerText = `${branchLabel}1/${getBranchDenominatorToken(branch)} | ${getBranchPowerToken(branch)}`;
-  context.fillStyle = "#f2d378";
-  context.font = `700 13px ${fontFamily}`;
   context.textAlign = "center";
   context.textBaseline = "middle";
+  context.fillStyle = "#f2d378";
+  context.font = `700 13px ${fontFamily}`;
   context.fillText(
     headerText,
     canvasWidth / 2,
-    outerPadding + headerHeight / 2,
+    outerPadding + headerLineHeight / 2,
+    textMaxWidth,
   );
+  if (descriptionText) {
+    context.fillStyle = "rgba(242, 211, 120, 0.82)";
+    context.font = `500 12px ${fontFamily}`;
+    context.fillText(
+      descriptionText,
+      canvasWidth / 2,
+      outerPadding + headerLineHeight * 1.5,
+      textMaxWidth,
+    );
+  }
 
   context.fillStyle = "rgba(20, 26, 34, 0.95)";
   context.fillRect(frameX, frameY, frameWidth, frameHeight);

@@ -94,7 +94,6 @@ export function optToBranchConfig(
     limiterSpeed: opt.limiterSpeed,
     requiresLimiter: opt.requiresLimiter,
     splitterCount: opt.splitterCount,
-    description: opt.description,
     fuelId: fuel.id,
     fuel,
     complexity: {

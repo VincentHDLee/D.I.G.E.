@@ -66,6 +66,8 @@ jobs:
             src/utils/oscBudget.test.ts \
             src/utils/calcInputSnapshot.test.ts \
             src/utils/feedModeDecision.test.ts \
+            src/utils/branchDescription.test.ts \
+            src/utils/targetPowerDefaults.test.ts \
             src/utils/failureDiagnose.test.ts \
             src/utils/candidateSignature.test.ts \
             src/utils/decisionMatrix.test.ts \

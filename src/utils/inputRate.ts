@@ -74,7 +74,6 @@ export interface BranchLimiterPlan {
   deviceCost: number;
   /** 每 30 分钟吞 1 个物品造成的相对损耗（0~1） */
   lossFraction: number;
-  description: string;
 }
 
 /**
@@ -160,28 +159,6 @@ export function resolveMeanBranchInterval(
     return (60 / ls) * localD;
   }
   return unlimitedInterval * localD;
-}
-
-function buildDescription(
-  requiresLimiter: boolean,
-  limiterSpeed: number | null,
-  limiterK: number,
-  split2: number,
-  split3: number,
-): string {
-  const parts: string[] = [];
-  if (requiresLimiter && limiterSpeed != null) {
-    // 相对满速 30：比例 = k/5（限速 6 → 1/5，不是 1/6）
-    const ratioLabel =
-      Math.abs(limiterK - Math.round(limiterK)) < 1e-9
-        ? `${Math.round(limiterK)}/5`
-        : `${limiterK}/5`;
-    parts.push(`准入口限速: ${limiterSpeed}/min [${ratioLabel}]`);
-  }
-  if (split2 > 0) parts.push(`${split2}个二分器`);
-  if (split3 > 0) parts.push(`${split3}个三分器`);
-  if (parts.length === 0) return "直通";
-  return parts.join(" + ");
 }
 
 /** 格式化展示分母（接近整数则取整） */
@@ -307,13 +284,6 @@ export function buildBranchLimiterOptions(
         hardwareCost,
         deviceCost,
         lossFraction,
-        description: buildDescription(
-          requiresLimiter,
-          limiterSpeed,
-          limiterK,
-          c.twoWay,
-          c.threeWay,
-        ),
         sortKey: power.toFixed(4),
       });
     }

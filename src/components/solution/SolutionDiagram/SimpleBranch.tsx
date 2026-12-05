@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OscillatingBranch } from "../../../types/calc";
+import { describeBranch } from "../../../utils/branchDescription";
 import { FUEL_OPTIONS, SECONDARY_FUEL_OPTIONS } from "../../../utils/constants";
 import { formatDenominator } from "../../../utils/inputRate";
 import Icon from "../../ui/Icon";
@@ -116,6 +117,7 @@ export default function SimpleBranch({
     showFuelLabel && branchFuelLabel ? String(branchFuelLabel) : undefined;
   const description =
     b.description ||
+    describeBranch(b, t) ||
     [fuelDesc, limiterDesc].filter(Boolean).join(" · ") ||
     undefined;
 
