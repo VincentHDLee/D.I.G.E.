@@ -56,6 +56,10 @@ import {
   isZeroInputRate,
   optToBranchConfig,
 } from "./solver/branchOptions";
+import {
+  buildMixedSolutionOutput,
+  type MixedBranchConfig,
+} from "./solver/mixedSolution";
 import { buildSolutionSignature } from "./solver/solverHelpers";
 
 /** 兼容旧导入路径：电量积分裕量仍从本模块导出 */
@@ -731,66 +735,16 @@ export class FactoryDesigner {
   }
 
   buildMixedSolutionOutput(
-    branchConfigs: Array<{
-      denominator: number;
-      phaseOffsetCells?: number;
-      power?: number;
-      limiterSpeed?: number | null;
-      requiresLimiter?: boolean;
-      localDenominator?: number;
-      branchInterval?: number;
-      splitterCount?: { split2: number; split3: number; total: number };
-      description?: string;
-      fuelId?: string;
-      fuel?: Fuel;
-      complexity?: { total: number; twoWay: number; threeWay: number };
-    }>,
+    branchConfigs: MixedBranchConfig[],
     result: SimulateCycleSuccess,
     primaryFuel: Fuel,
   ): OscillatingSolutionInput {
-    const totalSplitters = branchConfigs.reduce(
-      (sum, b) => sum + (b.splitterCount?.total ?? 0),
-      0,
+    return buildMixedSolutionOutput(
+      { excludeBelt: this.excludeBelt },
+      branchConfigs,
+      result,
+      primaryFuel,
     );
-    return {
-      fuel: primaryFuel,
-      isPrimary: true,
-      isMixed: true,
-      branches: branchConfigs.map((branchConfig) => ({
-        denominator: branchConfig.denominator,
-        phaseOffsetCells: branchConfig.phaseOffsetCells,
-        power: branchConfig.power,
-        limiterSpeed: branchConfig.limiterSpeed,
-        requiresLimiter: branchConfig.requiresLimiter,
-        localDenominator: branchConfig.localDenominator,
-        branchInterval: branchConfig.branchInterval,
-        splitterCount: branchConfig.splitterCount,
-        description: branchConfig.description,
-        fuelId: branchConfig.fuelId ?? branchConfig.fuel?.id ?? primaryFuel.id,
-        fuel: branchConfig.fuel,
-        complexity: branchConfig.complexity,
-        blueprint: buildBranchBlueprint(
-          branchConfig.complexity?.threeWay ?? 0,
-          branchConfig.complexity?.twoWay ?? 0,
-          this.excludeBelt,
-        ),
-      })),
-      branchCount: branchConfigs.length,
-      totalSplitters,
-      period: result.period ?? 0,
-      avgPower: result.avgPower ?? 0,
-      waste: result.waste ?? 0,
-      variance: result.variance ?? 0,
-      minBattery: result.minBattery ?? 0,
-      minBatteryPercent: result.minBatteryPercent ?? 0,
-      batteryLog: result.batteryLog ?? [],
-      powerLog: result.powerLog ?? [],
-      burnStateLog: result.burnStateLog ?? [],
-      preciseBatteryLog: result.preciseBatteryLog ?? [],
-      precisePowerLog: result.precisePowerLog ?? [],
-      logSecondsPerPoint: result.logSecondsPerPoint,
-      preciseBurnStateLog: result.preciseBurnStateLog ?? [],
-    };
   }
 
   calculateMixedOscillatingPlans(baseConfig: {
