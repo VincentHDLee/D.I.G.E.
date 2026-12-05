@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../../i18n";
+import { reportError } from "../../../utils/reportError";
 import ImagePreviewContentModal from "./ImagePreviewContentModal";
 import ImagePreviewZoomModal from "./ImagePreviewZoomModal";
 import useImagePreviewZoom from "./useImagePreviewZoom";
@@ -106,7 +107,7 @@ export default function ImagePreviewModal({
       ]);
       setMessage(t("copyImageSuccess"));
     } catch (error) {
-      console.error("Copy image failed:", error);
+      reportError("copy-image", error);
       setMessage(t("copyImageFailed"));
     }
   }, [blob, t]);
@@ -130,7 +131,7 @@ export default function ImagePreviewModal({
       });
     } catch (error) {
       if ((error as Error)?.name === "AbortError") return;
-      console.error("Share image failed:", error);
+      reportError("share-image", error);
       setMessage(t("shareUnavailable"));
     }
   }, [blob, fileName, t, titleText]);

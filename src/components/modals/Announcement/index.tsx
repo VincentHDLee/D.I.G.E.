@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { SITE_CONFIG } from "../../../config/site";
 import { useI18n } from "../../../i18n";
-import { announcementLocales } from "../../../i18n/announcement/locales";
+import {
+  ensureAnnouncementLocale,
+  getAnnouncementLocale,
+} from "../../../i18n/announcement/locales";
 import {
   ANNOUNCEMENT_DISMISSED_KEY,
   ANNOUNCEMENT_ID,
@@ -86,6 +89,22 @@ export default function Announcement({
     }
   }, [show, changelogUnread, initialTab]);
 
+  /**
+   * 公告语言包只在弹窗打开时才需要，因此在这里按需拉取；
+   * 拉到之前先用英文兜底，避免出现空白弹窗。
+   */
+  const [, setAnnouncementLoaded] = useState(0);
+  useEffect(() => {
+    if (!show || getAnnouncementLocale(locale)) return;
+    let alive = true;
+    void ensureAnnouncementLocale(locale).then(() => {
+      if (alive) setAnnouncementLoaded((n) => n + 1);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [show, locale]);
+
   const handleClose = () => {
     if (dontShowAgain) {
       localStorage.setItem(ANNOUNCEMENT_DISMISSED_KEY, ANNOUNCEMENT_ID);
@@ -96,7 +115,8 @@ export default function Announcement({
 
   if (!show) return null;
 
-  const localeContent = announcementLocales[locale] || announcementLocales.en;
+  const localeContent =
+    getAnnouncementLocale(locale) ?? getAnnouncementLocale("en");
   const announcementBlocks = localeContent?.announcement?.blocks || [];
   const changelogSections = localeContent?.changelog?.sections || [];
   const isAnnouncement = activeTab === "announcement";

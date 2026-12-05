@@ -1,4 +1,4 @@
-import { announcementLocales } from "../i18n/announcement/locales";
+import { getLoadedAnnouncementLocales } from "../i18n/announcement/locales";
 
 const CONTENT_ID_SCHEMA_VERSION = "v1";
 
@@ -32,10 +32,12 @@ export function pickLocalizedSection(
   sectionKey: string,
 ): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(announcementLocales).map(([localeCode, localeData]) => [
-      localeCode,
-      localeData?.[sectionKey] || null,
-    ]),
+    Object.entries(getLoadedAnnouncementLocales()).map(
+      ([localeCode, localeData]) => [
+        localeCode,
+        localeData?.[sectionKey] || null,
+      ],
+    ),
   );
 }
 

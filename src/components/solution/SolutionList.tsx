@@ -8,7 +8,6 @@ import { findSelectionForSolution } from "../../utils/decisionMatrix";
 import type { DiagnosisResult } from "../../utils/failureDiagnose";
 import { poolEstimatedFloorPercent } from "../../utils/poolBatteryPrecheck";
 import { buildPoolSegments } from "../../utils/poolChartSegments";
-import type { FeedMode } from "../layout/FeedModeSwitch";
 import PoolAdjustNotice from "../PoolAdjustNotice";
 import CollapsibleSection from "../ui/CollapsibleSection";
 import FloatingPanel from "../ui/FloatingPanel";
@@ -42,8 +41,6 @@ export interface SolutionListProps {
   diagnosis?: DiagnosisResult | null;
   profile?: SolutionListProfileProps | null;
   matrix?: DecisionMatrixGrid | null;
-  /** 发电方式；比例投料下用方案切换器替代决策盘 */
-  feedMode?: FeedMode;
   /** 池的黄档告警：solution.waste 低于 warnWaste 时提示电池最低电量 */
   poolBatteryWarn?: {
     need: { remW: number; tOff: number };

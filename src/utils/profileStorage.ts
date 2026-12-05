@@ -1,6 +1,7 @@
 import type { PowerGridProfile, ProfilesStorageState } from "../types/profile";
 import { DEFAULT_PARAMS } from "./defaultParams";
 import { normalizeProfileParams as normalizeParams } from "./profileParams";
+import { reportError } from "./reportError";
 
 export const PROFILES_STORAGE_KEY = "dige_grid_profiles_v1";
 export const PROFILES_STORAGE_VERSION = 1;
@@ -145,7 +146,7 @@ export function saveProfilesStorage(state: ProfilesStorageState): void {
     }
     window.localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(payload));
   } catch (error) {
-    console.error("Failed to save profiles:", error);
+    reportError("profiles", error);
   }
 }
 

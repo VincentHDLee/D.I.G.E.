@@ -1,4 +1,5 @@
 import { SITE_CONFIG } from "../../config/site";
+import { reportWarning } from "../reportError";
 /**
  * 完整导出图绘制
  */
@@ -260,7 +261,7 @@ async function buildShareQrCodeImage(
     const blob = await canvasToBlob(qrCanvas, "image/png");
     return blobToImage(blob);
   } catch (error) {
-    console.warn("Share QR render failed:", error);
+    reportWarning("share-qr", "二维码渲染失败", error);
     return null;
   } finally {
     root.unmount();

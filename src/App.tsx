@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Footer from "./components/Footer";
 import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
-
 import Announcement, {
   shouldShowAnnouncement,
 } from "./components/modals/Announcement";
@@ -19,6 +18,7 @@ import UpdateToast from "./components/overlays/UpdateToast";
 import SolutionList from "./components/solution/SolutionList";
 import { I18nProvider, useI18n } from "./i18n";
 import type { CalcParams, SolutionResult } from "./types/calc";
+import { reportError } from "./utils/reportError";
 
 const FEED_MODE_STORAGE_KEY = "dige_feed_mode_v1";
 
@@ -515,7 +515,7 @@ function AppContent({
 
         if (payload.error) {
           // 扩展失败时留下已到首解，不能再进入会清空它的初始错误兜底。
-          console.warn("Progressive expansion stopped:", payload.error);
+          reportError("progressive", payload.error);
         }
         // 每批已接受数据已在 onmessage 中展示；不要为了 summary 再覆盖用户选择。
       } catch (error) {
@@ -525,7 +525,7 @@ function AppContent({
         }
         if (isSolveTimeoutError(error)) {
           // 第 8 步：超时只提示，不清空上一次的有效结果
-          console.warn("Calculation timed out:", error);
+          reportError("solve-timeout", error);
           setIsLoading(false);
           setLastPoolAdjust(null);
           setLastDiagnosis({
@@ -540,11 +540,11 @@ function AppContent({
         }
         if (error instanceof ProgressiveClientError && error.recoverable) {
           // 首解或后续增量已通过校验，扩展错误不再返回清空解的通用路径。
-          console.warn("Progressive expansion rejected:", error.message);
+          reportError("progressive-rejected", error);
           setIsLoading(false);
           return;
         }
-        console.error("Calculation failed:", error);
+        reportError("solve", error);
         setIsLoading(false);
         setLastDiagnosis(null);
         setLastPoolAdjust(null);
@@ -675,7 +675,7 @@ function AppContent({
           showShareStatus(t(successKey));
         }
       } catch (error) {
-        console.error("Copy error:", error);
+        reportError("copy-link", error);
         const reason = getCopyErrorReason(error as Error);
         showShareStatus(`${t("copyFailed")}: ${reason}`);
       }
@@ -697,7 +697,7 @@ function AppContent({
       await navigator.share({ title: document.title, url: shareUrl });
     } catch (error) {
       if ((error as Error)?.name === "AbortError") return;
-      console.error("Share error:", error);
+      reportError("share", error);
       showShareStatus(t("shareFailed"));
     }
   }, [shareUrl, showShareStatus, t]);
@@ -1057,7 +1057,6 @@ function AppContent({
               onApplyMaxWaste={handleApplyMaxWaste}
               onApplyPoolRate={handleApplyPoolRate}
               matrix={matrix}
-              feedMode={feedMode}
               poolBatteryWarn={poolBatteryWarn}
               defaultSelection={defaultSelection}
               profile={{
@@ -1149,7 +1148,7 @@ function AppContent({
   );
 }
 
-function App() {
+function App({ initialLocale }: { initialLocale?: string }) {
   const [showAnnouncement, setShowAnnouncement] = useState(() =>
     shouldShowAnnouncement(),
   );
@@ -1164,7 +1163,7 @@ function App() {
   };
 
   return (
-    <I18nProvider>
+    <I18nProvider initialLocale={initialLocale}>
       <AppContent
         onOpenAnnouncement={openAnnouncement}
         onOpenPrivacyPolicy={() => setShowPrivacyPolicy(true)}

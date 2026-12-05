@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n";
-import { qaLocales } from "../../i18n/qa/locales";
+import { ensureQaLocale, getQaLocale } from "../../i18n/qa/locales";
 import Button from "../ui/Button";
 import ExpandableCard from "../ui/ExpandableCard";
 import Modal from "../ui/Modal";
@@ -18,9 +19,22 @@ export default function QAModal({
 }: QAModalProps) {
   const { t, locale } = useI18n();
 
+  /** QA 语言包只在打开时加载；加载完成前用英文兜底 */
+  const [, setQaLoaded] = useState(0);
+  useEffect(() => {
+    if (!show || getQaLocale(locale)) return;
+    let alive = true;
+    void ensureQaLocale(locale).then(() => {
+      if (alive) setQaLoaded((n) => n + 1);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [show, locale]);
+
   if (!show) return null;
 
-  const localeContent = qaLocales[locale] || qaLocales.en;
+  const localeContent = getQaLocale(locale) ?? getQaLocale("en");
   const qaItems =
     (localeContent?.items as { question: string; answer: string }[]) || [];
 

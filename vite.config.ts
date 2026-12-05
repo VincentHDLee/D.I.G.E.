@@ -109,6 +109,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string) {
+          // 按需语言不进同步 chunk：中英常驻，其余六种交给 Rollup 单独分包，
+          // 否则这里的强制归组会把它们又合并回首屏。
+          if (/locales\.(ja|ko|ru|fr|de|id)\.[jt]s(on)?$/.test(id)) return;
           if (
             id.includes("i18n") &&
             (id.includes("locales") || id.endsWith(".json"))

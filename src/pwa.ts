@@ -1,4 +1,5 @@
 import { registerSW } from "virtual:pwa-register";
+import { reportWarning } from "./utils/reportError";
 
 const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000; // check every 1 hour
 
@@ -25,7 +26,7 @@ export function initPWA() {
       setInterval(() => {
         if (!navigator.onLine) return;
         void registration.update().catch((error) => {
-          console.warn("Service worker update check failed:", error);
+          reportWarning("pwa-update", "Service worker 更新检查失败", error);
         });
       }, UPDATE_CHECK_INTERVAL);
     },

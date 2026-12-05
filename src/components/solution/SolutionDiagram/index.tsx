@@ -19,6 +19,7 @@ import {
   deviceCostOfDenominator,
   poolPowerForRate,
 } from "../../../utils/oscBudget";
+import { reportError } from "../../../utils/reportError";
 import { buildShareUrl, type ShareParams } from "../../../utils/shareParams";
 import ShareStatusToast from "../../overlays/ShareStatusToast";
 import Icon from "../../ui/Icon";
@@ -410,7 +411,7 @@ export default function SolutionDiagram({
         });
         showExportToast(t("blueprintExported"));
       } catch (error) {
-        console.error("Blueprint export failed:", error);
+        reportError("blueprint", error);
         showExportToast(t("shareFailed"));
       }
     },
@@ -446,7 +447,7 @@ export default function SolutionDiagram({
         setExportModalOpen(false);
         showExportToast(t("blueprintExported"));
       } catch (error) {
-        console.error("Blueprint PNG export failed:", error);
+        reportError("blueprint-png", error);
         showExportToast(t("shareFailed"));
       }
     },
@@ -471,7 +472,7 @@ export default function SolutionDiagram({
       setExportModalOpen(false);
       showExportToast(t("blueprintExported"));
     } catch (error) {
-      console.error("Blueprint zip export failed:", error);
+      reportError("blueprint-zip", error);
       showExportToast(t("shareFailed"));
     }
   }, [oscillating, showExportToast, t]);
@@ -565,7 +566,7 @@ export default function SolutionDiagram({
       setResumeExportModalOnPreviewClose(true);
       setExportModalOpen(false);
     } catch (error) {
-      console.error("Blueprint complete image export failed:", error);
+      reportError("blueprint-complete", error);
       showExportToast(t("shareFailed"));
     } finally {
       setPreparingCompleteImage(false);
@@ -933,10 +934,7 @@ export default function SolutionDiagram({
                             });
                             showExportToast(t("blueprintExported"));
                           } catch (error) {
-                            console.error(
-                              "Pool blueprint export failed:",
-                              error,
-                            );
+                            reportError("blueprint-pool", error);
                           }
                         }}
                         className="inline-flex items-center gap-1.5 px-2 py-1 text-xs border border-endfield-gray-light text-endfield-text-light bg-endfield-gray/90 hover:text-endfield-yellow hover:border-endfield-yellow transition-colors"

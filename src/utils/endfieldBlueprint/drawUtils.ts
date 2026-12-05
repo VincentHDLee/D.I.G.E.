@@ -1,6 +1,9 @@
 /**
  * 绘图共享工具：Canvas 工具、常量、蓝图格子渲染
  */
+
+import { reportWarning } from "../reportError";
+
 const BLUEPRINT_IMAGE_ASSET: Record<string, string> = Object.freeze({
   belt: "/svg/icon_belt_grid.png",
   left_turn_belt: "/svg/icon_belt_corner_1.png",
@@ -108,7 +111,7 @@ export async function preloadBlueprintImages(
         const image = await loadImageAsset(BLUEPRINT_IMAGE_ASSET[partId]);
         images.set(partId, image);
       } catch (error) {
-        console.warn(error);
+        reportWarning("canvas-image", "蓝图素材加载失败", error);
       }
     }),
   );
@@ -139,7 +142,7 @@ export async function ensureCanvasFontReady(fontFamily: string): Promise<void> {
     await document.fonts.ready;
     await document.fonts.load(`700 13px ${fontFamily}`);
   } catch (error) {
-    console.warn("Canvas font preload failed:", error);
+    reportWarning("canvas-font", "字体预加载失败", error);
   }
 }
 

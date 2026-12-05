@@ -5,7 +5,15 @@ import {
   useEffect,
   useState,
 } from "react";
-import { languageOptions, locales } from "./locales";
+import {
+  ensureLocale,
+  getLoadedMessages,
+  getMessages,
+  isSupportedLocale,
+  type LocaleMessages,
+  languageOptions,
+  resolveInitialLocale,
+} from "./locales";
 
 const I18nContext = createContext<{
   locale: string;
@@ -30,7 +38,7 @@ const langCodeMap: Record<string, string> = {
 function getLanguageFromURL(): string | null {
   const params = new URLSearchParams(window.location.search);
   const lang = params.get("lang");
-  if (lang && locales[lang]) {
+  if (isSupportedLocale(lang)) {
     return lang;
   }
   return null;
@@ -45,7 +53,7 @@ function updateURLLanguage(lang: string): void {
 
 // 更新 SEO 相关的 meta 标签
 function updateSEOMeta(locale: string): void {
-  const t = locales[locale] || locales.en;
+  const t: LocaleMessages = getMessages(locale) || getMessages("en") || {};
   const title = t.seoTitle || "D.I.G.E.";
   const description = t.seoDescription || "";
   const htmlLang = langCodeMap[locale] || locale;
@@ -71,27 +79,33 @@ function updateSEOMeta(locale: string): void {
 
 interface I18nProviderProps {
   children: React.ReactNode;
+  /** 挂载前已由 main.tsx 预加载好的语言；缺省走自动探测 */
+  initialLocale?: string;
 }
 
 export function I18nProvider({
   children,
+  initialLocale,
 }: I18nProviderProps): React.ReactElement {
   const [locale, setLocale] = useState(() => {
+    if (initialLocale && isSupportedLocale(initialLocale)) {
+      return initialLocale;
+    }
     // 优先级：1. URL 参数 > 2. localStorage > 3. 浏览器语言 > 4. 默认英语
     const urlLang = getLanguageFromURL();
     if (urlLang) {
       localStorage.setItem("language", urlLang);
       return urlLang;
     }
-
-    const saved = localStorage.getItem("language");
-    if (saved && locales[saved]) return saved;
-
-    const browserLang = navigator.language.split("-")[0];
-    if (locales[browserLang]) return browserLang;
-
-    return "en";
+    return resolveInitialLocale();
   });
+
+  /**
+   * 已加载的语言表。常驻中英 + 本次会话按需拉取到的其余语言。
+   * 放在 state 里是为了语言包异步到达后能触发一次重渲染。
+   */
+  const [messages, setMessages] =
+    useState<Record<string, LocaleMessages>>(getLoadedMessages);
 
   // 更新 HTML lang 属性、URL 参数和 SEO meta 标签
   useEffect(() => {
@@ -106,7 +120,10 @@ export function I18nProvider({
     const handlePopState = () => {
       const urlLang = getLanguageFromURL();
       if (urlLang && urlLang !== locale) {
-        setLocale(urlLang);
+        void ensureLocale(urlLang).then(() => {
+          setMessages(getLoadedMessages());
+          setLocale(urlLang);
+        });
         localStorage.setItem("language", urlLang);
       }
     };
@@ -117,7 +134,7 @@ export function I18nProvider({
 
   const t = useCallback(
     (key: string, vars?: Record<string, string | number>) => {
-      let text = locales[locale]?.[key] || locales.en[key] || key;
+      let text = messages[locale]?.[key] || messages.en?.[key] || key;
       if (vars) {
         for (const [name, value] of Object.entries(vars)) {
           text = text.split(`{{${name}}}`).join(String(value));
@@ -125,15 +142,18 @@ export function I18nProvider({
       }
       return text;
     },
-    [locale],
+    [locale, messages],
   );
 
   const changeLocale = useCallback((newLocale: string) => {
-    if (locales[newLocale]) {
+    if (!isSupportedLocale(newLocale)) return;
+    // 先加载再切换：避免切过去的一瞬间界面还是旧语言
+    void ensureLocale(newLocale).then(() => {
+      setMessages(getLoadedMessages());
       setLocale(newLocale);
       localStorage.setItem("language", newLocale);
       updateURLLanguage(newLocale);
-    }
+    });
   }, []);
 
   return (
