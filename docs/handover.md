@@ -1,6 +1,8 @@
 # D.I.G.E. 本地维护与 upstream 交接
 
-> 2026-12-15 修复轮 · 基线 `explore/uniform-binary` @ `7e73a00`。用户报障「周期图表的周期显示显示了时间显示的子表单」，已定位为 `51de17f` 把条件表达式删成裸 `{ ... }`，恢复条件渲染并补 `ChartSection.test.tsx` 静态渲染回归。同时补齐上游停更后的自测断链：`selftest-solve-timeout.mjs` 断言兼容并列守卫、删除死脚本 `selftest-ratio-fidelity.mjs`、CI 补注册 6 个既有测试与新增测试（合计 42 文件）。实测 i18n 373 keys、typecheck、Biome、16 个 selftest、301/301 测试、build 与 PWA 资源断言全过；未改版本、未发布、未推送。详见[周期档子表单修复与自测收口](dev-history/2026-12-15_周期档子表单修复与自测收口_任务书.md)。
+> 2026-12-15 环境清理 · 按用户指示拆除 task7 逐模块验证环境：`docker rm -f` 六个 `dige7-*` 容器（17701–17706）、注销六个 `git worktree`、删除 `D:\SoftwareDevelopCase\dige7-*` 目录，只保留 `dige-dev`（3001）。**拆除前发现 `dige7-search`（基线 `7e73a00`）有 11 个文件的未提交返修**（侧栏池段落折叠、八语 `batterySimMargin` 改「地区仿真余量」、两份文档记录），已锚定到分支 `wip/3001-pool-collapse` @ `7a52f8b` 并另存补丁 `D:\SoftwareDevelopCase\.tmp-recovery\dige7-search-3001-repair-2026-12-15.patch`；**未完成、未验证，接不接由用户定**。重建某个验证环境用 `git worktree add <目录> <分支>`。未推送任何东西，应用版本仍是 `dige@1.12.2`。
+
+> 2026-12-15 修复轮 · 基线 `explore/uniform-binary` @ `7e73a00`。用户报障「周期图表的周期显示显示了时间显示的子表单」，已定位为 `51de17f` 把条件表达式删成裸 `{ ... }`，恢复条件渲染并补 `ChartSection.test.tsx` 静态渲染回归。同时补齐上游停更后的自测断链：`selftest-solve-timeout.mjs` 断言兼容并列守卫、删除死脚本 `selftest-ratio-fidelity.mjs`、CI 补注册 6 个既有测试与新增测试（合计 42 文件）。实测 i18n 373 keys、typecheck、Biome、16 个 selftest、301/301 测试、build 与 PWA 资源断言全过；未改版本、未发布、未推送。两个退役文件先按用户要求改成 `.` 前缀雪藏、实测确认全仓无引用后再删除（`2d636a2` → `072d137`），并真启主机 `pnpm dev` 验证：首页与各关键模块 200、无转译错误，3001 开发容器已直接服务修复后代码。详见[周期档子表单修复与自测收口](dev-history/2026-12-15_周期档子表单修复与自测收口_任务书.md)。
 
 > 2026-12-15 联测交付 · explore/uniform-binary 已从 2a8d375 快进合入功能 4e3856b。dige-dev 内 pnpm run build 通过。3001 首页及 AdvancedSettingsField、FactoryDesigner、useSolverState 返回 200 并包含对应新版内容。手测普通全零、高级开关、恢复手填和手选重排。浏览器及游戏实测未完成，未推送。
 
@@ -380,7 +382,7 @@
 侧栏新增「比例投料」分组（`src/components/layout/Sidebar/FeedRatioField.tsx`），**未启用时不影响任何现有流程**。
 
 - 领域层：`src/utils/feedRatio/`（`rateLattice` / `ripple` / `supply` / `trafficLight` / `fallback` / `ratioSearch` / `types`），全部纯函数并有单测。
-- 数据层：`src/config/batterySupply.ts`（矿耗、传输值、地区矿预算、地区常规燃料）。
+- 数据层：`src/config/.batterySupply.ts`（随比例供能移除而退役，2026-12-15 加 `.` 前缀雪藏；矿耗、传输值、地区矿预算、地区常规燃料的数据仍留在文件里，恢复时用 `git mv` 去掉前缀并接上消费方）。
 - **地区与准入口双重校验**：`excludeItemGateLimiter` 为真一律禁用准入口；谷地地区禁止给武陵电池上准入口。任一否决即降级，并通过 `warnings` 回报（`gate-disabled-by-switch` / `gate-region-blocked`）。
 - **排序**：比例偏差作为容差门槛（默认 10%，预设 0/5/10/20），门槛内按浪费升序，纹波可接受（`derived`）优先于依赖相位（`needs-phase-check`）。
 - **未写入存档与分享**：面板状态全部留在组件内，不改协议、不影响旧存档。
@@ -761,6 +763,13 @@ pnpm build                                          # 产物 dist/
     - 处置：刷新导入方文件的 mtime 逼它重新解析，或重启 dev 容器；浏览器侧再 Ctrl+F5 一次。
     - **纪律**：改动涉及删除/移动被 import 的文件时，必须真开一次 dev server 页面确认，不能只拿构建结果当验收。
 12. **JSX 里的裸 `{ ... }` 是删条件留下的残骸，任何检查都照不出来**（2026-12-15 踩到）：`51de17f` 把 `{displayMode === "time" && windowExpanded ? ( … ) : null}` 改成 `{ … }` 后，时间窗口六档在周期档也渲染，用户看到「周期显示里冒出时间显示的子表单」。裸块是合法 JSX，`typecheck`、Biome、既有测试、`build` 全绿。处置：条件渲染的可见性判定抽成纯函数（如 `SolutionList/chartWindowControls.ts`）并用 `react-dom/server` 静态渲染断言「该出现的出现、不该出现的一个都没有」。改任何 `? :` / `&&` 包裹的 JSX 后，先确认左右两边的 `{` `}` 成对且有条件，不要留下单靠代码缩进才看得出的空条件。
+13. **加 `.` 前缀只是「软雪藏」，不是硬隔离**（2026-12-15 实测）：把退役文件改成 `.foo.tsx` 后，`tsc -p tsconfig.json --listFiles` 里**确实不再出现**（`include: ["src"]` 的展开跳过点文件），`vite build` 产物 hash 不变（没有 import 就不会进包）；但 **Biome 仍然检查它**（`includes: ["src/**"]` 不排除点文件，显式 `biome check src/config/.batterySupply.ts` 照样受理），**Vite dev 也仍按路径返回 200**（`/src/config/.batterySupply.ts`）。所以雪藏只确保「编译器与打包不碰它」，不等于「代码里不可能再被 import」——恢复使用前必须重新 `git mv` 去掉前缀，否则新 `import` 会绕过类型检查。
+14. **系统黑屏 / 掉电之后 `node_modules` 会半损：包目录还在，内容被清空（2026-12-15 实测）**：`.pnpm` 下 14 个包目录变空（`@babel/types`、`picocolors`、`ajv`、`js-tokens`、`leven` 等），`node_modules/.modules.yaml` 丢失。症状很有迷惑性：
+    - `pnpm run typecheck` 突然报 42 个测试文件 `Cannot find name 'node:assert/strict'`（`@types/node` 自动引入失效，加 `--types node` 就过 → 说明类型包本身没坏，是自动引入链断了）
+    - `pnpm build` 报 `Cannot find module '@babel/types'`
+    - 处置顺序：先扫空目录（`node_modules/.pnpm/*/node_modules/*` 逐个看子目录是否为空），确认是空包后 **`rmdir /s /q node_modules` 再 `pnpm install --frozen-lockfile`**；只跑 `pnpm install` 不够——它会补链接但不会补内容（第一次装完 typecheck 好了、build 仍坏）。全量重装约 18 秒（store 在 `D:\.pnpm-store`），装完空包数必须为 0。
+    - 恢复后入口 hash 会变（本例 `index-DtP57AZV.js` → `index-CxgSn6fC.js`），源码未动，属正常；不要拿 hash 变化当代码回归。
+    - 容器 `dige-dev` 的 `/app/node_modules` 是**独立命名卷**，宿主机删 node_modules 不影响它；但容器若因关机 `Exited (255)`，`docker start dige-dev` 即可，别急着重 build。
 
 ## 九、需求排序与后续计划
 

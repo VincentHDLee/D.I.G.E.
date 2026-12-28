@@ -2,6 +2,10 @@ node_modules/
 extracted.html
 dist/
 
+# 诊断 / 工具数据，按约定不进版本库（证据附件在工作区根 D:\SoftwareDevelopCase\.tmp-recovery\）
+.snow/
+.tmp-recovery/
+
 .py[cod]
 __pycache__/
 .mypy_cache/
