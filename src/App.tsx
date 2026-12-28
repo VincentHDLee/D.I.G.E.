@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Footer from "./components/Footer";
 import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
@@ -28,14 +28,9 @@ import {
   type CalcInputSnapshot,
   sameCalcInput,
 } from "./utils/calcInputSnapshot";
-import {
-  computePoolBatteryNeed,
-  POOL_SURPLUS_MARGIN_W,
-} from "./utils/poolBatteryPrecheck";
 import { normalizeProfileParams } from "./utils/profileParams";
 import { getActiveProfile, loadProfilesStorage } from "./utils/profileStorage";
 import { normalizeFactoryRegion } from "./utils/regionLimiter";
-import { POOL_GUARD_USABLE_J } from "./utils/ripple";
 import { getShareParamsFromUrl } from "./utils/shareParams";
 import { resolveStartupTargetPower } from "./utils/targetPowerDefaults";
 import { isTargetPowerTouched } from "./utils/targetPowerTouch";
@@ -142,7 +137,15 @@ function AppContent({
     modeSnapshotRef,
   } = mode;
 
-  /** 分享流程（生成分享码、弹窗、复制与状态提示） */
+  /** 常规、随机、存档激活和锁定投料共用计算入口。 */
+  const calculation = useCalculation({
+    params,
+    setParams,
+    feedMode,
+    solver,
+    recordCalcInput,
+    autoCalculatePendingRef,
+  });
   const share = useShareFlow({ params, paramsDirty, solutions, selectedIndex });
 
   /**
@@ -154,9 +157,8 @@ function AppContent({
     initialIsUrlSession: bootstrap.isUrlSession,
     setParams,
     onActivateParams: (nextParams) => {
-      recordCalcInput(nextParams);
       setShowDirtyOverlay(false);
-      void solver.runCalculation(nextParams);
+      calculation.calculate(nextParams);
     },
     onStatus: share.showStatus,
     t,
@@ -186,20 +188,6 @@ function AppContent({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   /**
-   * 池的黄档告警阈值：低于它说明电池最低电量 <15%，增加用电器可能停电。
-   * 红档（≈5% 以下）的方案已在预检阶段剔除，这里只提示剩余余量。
-   */
-  const poolBatteryWarn = useMemo(() => {
-    const need = computePoolBatteryNeed(params);
-    if (!need) return null;
-    return {
-      need,
-      warnWaste:
-        need.remW - POOL_GUARD_USABLE_J / need.tOff + POOL_SURPLUS_MARGIN_W,
-    };
-  }, [params]);
-
-  /**
    * 目标功率去抖。
    *
    * 直接绑输入框会让每敲一个字符就跑一次完整比例搜索（枚举上万组合），
@@ -226,14 +214,6 @@ function AppContent({
   /**
    * 计算入口与自动触发：唯一管线在这里，顶栏 / 侧栏 / 遮罩 / 首屏 / 切模式补算都走 runNow。
    */
-  const calculation = useCalculation({
-    params,
-    setParams,
-    feedMode,
-    solver,
-    recordCalcInput,
-    autoCalculatePendingRef,
-  });
   const { runNow, randomise, applyMaxWaste, applyPoolRate } = calculation;
   // 切模式不再自动计算；只有首屏那一次、以及「计算」按钮与点选方案会触发求解。
 
@@ -262,10 +242,7 @@ function AppContent({
           params={params}
           solution={solutions[selectedIndex]}
           calculating={isLoading}
-          onLockFeedChange={(nextParams) => {
-            recordCalcInput(nextParams);
-            void solver.runCalculation(nextParams);
-          }}
+          onLockFeedChange={calculation.calculate}
           setParams={setParams}
           collapsed={sidebarCollapsed}
           onClose={() => setSidebarCollapsed(true)}
@@ -289,13 +266,15 @@ function AppContent({
             <SolutionList
               solutions={solutions}
               selectedIndex={selectedIndex}
+              isRefining={solver.isRefining}
+              selectionExpired={solver.selectionExpired}
               onSelectSolution={solver.selectSolution}
               params={params}
               diagnosis={lastDiagnosis}
               onApplyMaxWaste={applyMaxWaste}
+              showPhaseSettings={feedMode === "custom" && !paramsDirty}
               onApplyPoolRate={applyPoolRate}
               matrix={matrix}
-              poolBatteryWarn={poolBatteryWarn}
               defaultSelection={defaultSelection}
               profile={{
                 profiles: profileState.profiles,

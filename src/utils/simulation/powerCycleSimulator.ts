@@ -71,6 +71,8 @@ export interface SimulatorParams {
 }
 
 export interface SimulateCycleSuccess {
+  phaseCells?: number[];
+  autoPhaseReport?: import("../../types/calc").SolutionResult["autoPhaseReport"];
   success: true;
   period: number;
   avgPower: number;
@@ -99,6 +101,14 @@ export interface SimulateCycleFailure {
 }
 
 export type SimulateCycleResult = SimulateCycleSuccess | SimulateCycleFailure;
+
+/** 诊断独立于求解准入。负值表示理论缺口，电池实际最低为零。 */
+export interface PhaseReport {
+  startupMinJ: number;
+  startupFailure: "battery_depleted_preheat" | null;
+  steadyMinJ: number | null;
+  steadyFailure: "net_deficit" | "battery_below_min" | null;
+}
 
 export class PowerCycleSimulator {
   targetPower: number;
@@ -261,7 +271,11 @@ export class PowerCycleSimulator {
       fuel?: Fuel;
     }>,
     fuel: Fuel,
-    options: { maxPeriod?: number } = {},
+    options: {
+      maxPeriod?: number;
+      inspect?: (report: PhaseReport) => void;
+      prefillOne?: boolean;
+    } = {},
   ): SimulateCycleResult {
     const maxPeriod = options.maxPeriod ?? MAX_SIMULATION_DURATION;
     const branchIntervals = oscillatingBranches.map((b) =>
@@ -373,6 +387,8 @@ export class PowerCycleSimulator {
       if (arrivalsInCycle * rateFuel.burnTime > period + 1e-6) {
         return { success: false, reason: "pool_buffer_overflow" };
       }
+      // 诊断假设：每路初始多一颗，进入同一排队器，不计入长期到达率。
+      if (options.inspect && options.prefillOne) arrivals.unshift(0);
       const burnStarts: number[] = [];
       let startedCount = 0;
       for (const [arrivalIndex, t] of arrivals.entries()) {
@@ -410,6 +426,51 @@ export class PowerCycleSimulator {
 
     const minBatteryRequired =
       (this.batteryCapacity * this.minBatteryPercent) / 100;
+    if (options.inspect) {
+      const step = (charge: number, power: number) =>
+        Math.min(
+          this.batteryCapacity,
+          charge +
+            (baseConfig.totalPower +
+              power -
+              this.targetPower -
+              POWER_INTEGRATION_MARGIN_W),
+        );
+      let charge = this.batteryCapacity;
+      let startupMinJ = charge;
+      for (let i = 0; i < checkStart; i++) {
+        charge = step(charge, powerTimeline[i]);
+        startupMinJ = Math.min(startupMinJ, charge);
+      }
+      // 正净能量周期从满电重放一次后到达周期边界的固定点。再重放一次捕捉跨边界低谷。
+      const net = cyclePower.reduce(
+        (sum, p) =>
+          sum +
+          (baseConfig.totalPower +
+            p -
+            this.targetPower -
+            POWER_INTEGRATION_MARGIN_W),
+        0,
+      );
+      charge = this.batteryCapacity;
+      for (const power of cyclePower) charge = step(charge, power);
+      let minimum = charge;
+      for (const power of cyclePower) {
+        charge = step(charge, power);
+        minimum = Math.min(minimum, charge);
+      }
+      options.inspect({
+        startupMinJ,
+        startupFailure: startupMinJ < 0 ? "battery_depleted_preheat" : null,
+        steadyMinJ: net < -1e-6 ? null : minimum,
+        steadyFailure:
+          net < -1e-6
+            ? "net_deficit"
+            : minimum < minBatteryRequired
+              ? "battery_below_min"
+              : null,
+      });
+    }
     let battery = this.batteryCapacity;
     let minBattery = battery;
     const batteryLog: number[] = [];

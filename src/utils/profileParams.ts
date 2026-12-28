@@ -182,6 +182,7 @@ export function normalizeProfileParams(raw: unknown): CalcParams {
     excludeItemGateLimiter:
       strictBoolean(source.excludeItemGateLimiter) ??
       DEFAULT_PARAMS.excludeItemGateLimiter,
+    autoPhase: strictBoolean(source.autoPhase) ?? false,
     autoPlanBasePools:
       strictBoolean(source.autoPlanBasePools) ??
       DEFAULT_PARAMS.autoPlanBasePools,

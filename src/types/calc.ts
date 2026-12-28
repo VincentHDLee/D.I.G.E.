@@ -112,6 +112,8 @@ export interface CalcParams {
    */
   excludeItemGateLimiter?: boolean;
   maxBranches?: number;
+  /** 高级震荡可启用自动错相，旧配置缺省关闭。 */
+  autoPhase?: boolean;
   phaseOffsetBranch1?: number;
   phaseOffsetBranch2?: number;
   phaseOffsetBranch3?: number;
@@ -163,6 +165,12 @@ export interface OscillatingBranch {
 
 /** 计算器 solve() 返回的单条方案 */
 export interface SolutionResult {
+  /** 固定相位无有效基线时 baselineKj 为空，最终各路格数取 oscillating。 */
+  autoPhaseReport?: {
+    baselineKj: number | null;
+    steadyKj: number;
+    attempts: number;
+  };
   /** 实际参与求解的参数，供调整后的图表、蓝图与分享共用 */
   effectiveParams?: CalcParams;
   /** 池与系统支路已完成同周期仿真 */

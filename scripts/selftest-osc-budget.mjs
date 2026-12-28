@@ -10,15 +10,12 @@ import { DEFAULT_PARAMS } from "../src/utils/defaultParams.ts";
 import {
   BELT_ITEMS_PER_MINUTE,
   branchItemsPerMinute,
-  branchLossFraction,
   branchWatt,
   DEFAULT_DEVICE_LIMIT,
-  DEFAULT_LOSS_TOLERANCE,
   deviceCostOfDenominator,
   fullSpeedPerMinute,
   matchDenominator,
   maxDenominatorForDeviceLimit,
-  maxDenominatorForLossTolerance,
   normalizeDeviceLimit,
   perMinuteToWatt,
   poolPowerForRate,
@@ -76,28 +73,21 @@ assert.equal(
 );
 assert.equal(maxDenominatorForDeviceLimit(DEFAULT_DEVICE_LIMIT), 32768);
 
-// 5) 损耗上限：每 30 分钟吞 1 个，容忍 5% → D ≤ 45
-near(maxDenominatorForLossTolerance(0.05), 45, 1e-9, "5% 容忍的最大分母");
-near(maxDenominatorForLossTolerance(0.1), 90, 1e-9, "10% 容忍的最大分母");
-
-// 6) 单支区间（口径 B）：损耗先卡住 → 最低 D=36
+// 5–6) 15 级二分加三个基础设备，预算正好 48。
 const rangeHigh = singleBranchRange(wulingHigh);
-assert.equal(rangeHigh.limitedBy, "loss", "默认预算由损耗卡住");
-assert.equal(rangeHigh.minDenominator, 36);
-near(rangeHigh.minWatt, 6400 * (20 / 36), 1e-6, "高容武陵最低单支");
+assert.equal(rangeHigh.minDenominator, 32768);
+near(rangeHigh.minWatt, 128000 / 32768);
 near(rangeHigh.maxWatt, 6400, 1e-9, "最高单支=额定");
-assert.equal(rangeHigh.minDeviceCost, 20, "D36 设备占用 20");
-near(rangeHigh.minLossFraction, 36 / 900, 1e-9, "最低档损耗比例");
+assert.equal(rangeHigh.minDeviceCost, 48);
 
 const rangeMid = singleBranchRange(wulingMid);
-near(rangeMid.minWatt, 3200 * (20 / 36), 1e-6, "中容武陵最低单支");
+near(rangeMid.minWatt, 64000 / 32768);
 const rangeValley = singleBranchRange(valleyHigh);
-near(rangeValley.minWatt, 1100 * (20 / 36), 1e-6, "高容谷地最低单支");
+near(rangeValley.minWatt, 22000 / 32768);
 
 // 7) 设备连最小震荡档都放不下（最小 D24 需 18）
 const tight = singleBranchRange(wulingHigh, { deviceLimit: 6 });
 assert.equal(tight.minDenominator, 0, "设备不足时没有震荡档位");
-assert.equal(tight.limitedBy, "device");
 near(tight.minWatt, 6400, 1e-9, "退化为满速");
 
 // 8) 瓦数 ↔ 投料速率 双向换算
@@ -118,16 +108,13 @@ const mDown = matchDenominator(wulingHigh, 3000, { mode: "down" });
 assert.ok(mDown);
 assert.ok(mDown.watt <= 3000 + 1e-6, "down 模式不得高于目标");
 
-// 10) 损耗比例随分母增长
-assert.ok(
-  branchLossFraction(wulingHigh, 36) < branchLossFraction(wulingHigh, 72),
-  "分母越大损耗占比越高",
-);
-near(branchLossFraction(wulingHigh, 900), 1, 1e-9, "速率 1/30 时全损");
+// 10) 向下匹配超出旧 D36 范围的合法档位
+assert.equal(mDown.denominator, 48);
+assert.equal(mDown.deviceCost, 21);
+near(mDown.watt, 128000 / 48);
 
 // 11) 默认值
 assert.equal(DEFAULT_DEVICE_LIMIT, 48);
-assert.equal(DEFAULT_LOSS_TOLERANCE, 0.05);
 
 // 12) 第 7 步：deviceLimit=0/非法 → 默认 48；其余取整并限制在 1..48
 // 断言名：step7-normalize-device-limit

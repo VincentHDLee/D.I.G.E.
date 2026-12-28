@@ -212,6 +212,9 @@ export default function Sidebar({
               />
 
               <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
+              <AdvancedSettingsField params={params} onChange={handleChange} />
+
+              <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
             </>
           )}
 
@@ -223,10 +226,6 @@ export default function Sidebar({
             onShowItemGateLimiterHint={() => setShowItemGateLimiterHint(true)}
             onShowExcludeBeltWarning={() => setShowExcludeBeltWarning(true)}
           />
-
-          <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
-
-          <AdvancedSettingsField params={params} onChange={handleChange} />
 
           <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />
 

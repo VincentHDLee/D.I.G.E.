@@ -12,6 +12,8 @@
  * 更新基线：pnpm exec tsx scripts/selftest-solver-snapshot.mjs --print
  */
 import assert from "node:assert/strict";
+import { buildCandidateSignature } from "../src/utils/candidateSignature.ts";
+import { buildSudokuDecisionMatrix } from "../src/utils/decisionMatrix.ts";
 import { DEFAULT_PARAMS } from "../src/utils/defaultParams.ts";
 import { FactoryDesigner } from "../src/utils/FactoryDesigner.ts";
 
@@ -100,20 +102,80 @@ const BASELINES = {
 };
 
 const results = {};
+const picks = {};
 
 for (const scenario of SCENARIOS) {
   const candidates = new FactoryDesigner(scenario.params).solveCandidates();
+  const { matrix, defaultSelection } = buildSudokuDecisionMatrix(
+    candidates,
+    scenario.params.secondaryFuelId,
+  );
+  picks[scenario.id] = [
+    defaultSelection,
+    matrix
+      .flat()
+      .map((c) =>
+        c ? collectionHash([solutionKey(c), buildCandidateSignature(c)]) : null,
+      ),
+  ];
+
   const keys = candidates.map(solutionKey);
   results[scenario.id] = collectionHash(keys);
 }
 
 if (PRINT) {
+  console.log(JSON.stringify(picks));
   for (const [id, hash] of Object.entries(results)) {
     console.log(`${id}: "${hash}"`);
   }
   process.exit(0);
 }
 
+// 各行依次保存默认坐标与九宫格行优先签名，独立于候选集合指纹。
+assert.deepEqual(picks, {
+  "wuling-7665-high-mid": [
+    { row: 1, col: 0 },
+    [
+      "2:u9z6lg",
+      "2:16pitr3",
+      "2:1guq583",
+      "2:1aeaqcy",
+      "2:105hutl",
+      "2:1scros9",
+      "2:jin6wk",
+      "2:1lv6pnm",
+      null,
+    ],
+  ],
+  "valley-5800-high": [
+    { row: 0, col: 0 },
+    [
+      "2:el68h4",
+      "2:l9611x",
+      "2:3hx6xt",
+      "2:d9pxen",
+      "2:19218xu",
+      "2:1hzi95w",
+      null,
+      "2:ufta4l",
+      null,
+    ],
+  ],
+  "wuling-8375-mid-low-pool": [
+    { row: 1, col: 0 },
+    [
+      "2:1ffgiyx",
+      "2:1mfsd00",
+      "2:988zjm",
+      "2:3pxjpz",
+      "2:1cjadii",
+      "2:1md2l4v",
+      null,
+      "2:8fjkam",
+      null,
+    ],
+  ],
+});
 for (const scenario of SCENARIOS) {
   const expected = BASELINES[scenario.id];
   assert.ok(expected, `${scenario.id}: 基线为空，请先跑 --print 生成并写入`);

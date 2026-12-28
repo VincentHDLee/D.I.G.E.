@@ -5,6 +5,7 @@ import { PARAM_LIMITS } from "../../../utils/constants";
 import CollapsibleSection from "../../ui/CollapsibleSection";
 import RangeField from "../../ui/RangeField";
 
+import Toggle from "../../ui/Toggle";
 export interface AdvancedSettingsFieldProps {
   params: CalcParams;
   onChange: (key: keyof CalcParams | string, value: unknown) => void;
@@ -45,45 +46,57 @@ export default function AdvancedSettingsField({
       className="space-y-0"
     >
       <div className="space-y-4">
-        <div className="space-y-2">
-          <div className="text-sm text-endfield-text">
-            {t("branchPhaseOffset")}
-          </div>
-          <p className="text-xs text-endfield-text/70">
-            {t("branchPhaseOffsetHint")}
-          </p>
-          <div className="space-y-3">
-            {phaseOffsetBranchKeys.map((key, index) => {
-              const val = params[key];
-              const numVal = typeof val === "number" ? val : 0;
-              return (
-                <RangeField
-                  key={key}
-                  id={`phase-offset-branch-${index + 1}`}
-                  label={`${t("branch")} ${index + 1}`}
-                  value={numVal}
-                  min={PARAM_LIMITS.MIN_PHASE_OFFSET_CELLS}
-                  max={PARAM_LIMITS.MAX_PHASE_OFFSET_CELLS}
-                  step={1}
-                  onChange={(nextValue) =>
-                    onChange(key as keyof CalcParams, nextValue)
-                  }
-                  ariaLabel={`${t("branch")} ${index + 1} ${t(
-                    "branchPhaseOffset",
-                  )}`}
-                  rightSlot={
-                    <span
-                      className="text-sm text-endfield-text-light"
-                      aria-live="polite"
-                    >
-                      {numVal}
-                    </span>
-                  }
-                />
-              );
-            })}
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm text-endfield-text">{t("autoPhase")}</span>
+          <Toggle
+            checked={params.autoPhase === true}
+            onChange={(value) => onChange("autoPhase", value)}
+            ariaLabel={t("autoPhase")}
+          />
         </div>
+        {params.autoPhase === true ? (
+          <p className="text-xs text-endfield-text/70">{t("autoPhaseHint")}</p>
+        ) : (
+          <div className="space-y-2">
+            <div className="text-sm text-endfield-text">
+              {t("branchPhaseOffset")}
+            </div>
+            <p className="text-xs text-endfield-text/70">
+              {t("branchPhaseOffsetHint")}
+            </p>
+            <div className="space-y-3">
+              {phaseOffsetBranchKeys.map((key, index) => {
+                const val = params[key];
+                const numVal = typeof val === "number" ? val : 0;
+                return (
+                  <RangeField
+                    key={key}
+                    id={`phase-offset-branch-${index + 1}`}
+                    label={`${t("branch")} ${index + 1}`}
+                    value={numVal}
+                    min={PARAM_LIMITS.MIN_PHASE_OFFSET_CELLS}
+                    max={PARAM_LIMITS.MAX_PHASE_OFFSET_CELLS}
+                    step={1}
+                    onChange={(nextValue) =>
+                      onChange(key as keyof CalcParams, nextValue)
+                    }
+                    ariaLabel={`${t("branch")} ${index + 1} ${t(
+                      "branchPhaseOffset",
+                    )}`}
+                    rightSlot={
+                      <span
+                        className="text-sm text-endfield-text-light"
+                        aria-live="polite"
+                      >
+                        {numVal}
+                      </span>
+                    }
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </CollapsibleSection>
   );

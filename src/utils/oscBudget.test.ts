@@ -6,8 +6,39 @@ import {
   deviceCostOfDenominator,
   matchDenominator,
   maxDenominatorForDeviceLimit,
+  poolPowerForRate,
   singleBranchRange,
+  uniformPowerLimit,
 } from "./oscBudget";
+
+describe("均匀单池供电上限", () => {
+  for (const [rate, average, gap, limit] of [
+    [0, 0, 0, 0],
+    [0.5, 6400 / 3, 80, 1187.5],
+    [0.75, 3200, 40, 2375],
+    [1, 12800 / 3, 20, 12800 / 3],
+    [1.25, 16000 / 3, 8, 16000 / 3],
+    [1.5, 6400, 0, 6400],
+    [2, 6400, 0, 6400],
+  ]) {
+    it(`${rate}/min`, () => {
+      const result = uniformPowerLimit(high, rate, 95000);
+      assert.equal(result.averageW, average);
+      assert.equal(result.offSec, gap);
+      assert.equal(result.effectiveW, limit);
+    });
+  }
+  it("燃烧时长、实际吸附量和可用储电均生效", () => {
+    const fuel = { ...mid, burnTime: 20 };
+    assert.equal(uniformPowerLimit(fuel, 1, 20000).effectiveW, 500);
+    const matched = poolPowerForRate(high, 0.5);
+    assert.equal(matched.remainderActualPerMin, 30 / 64);
+    assert.equal(
+      uniformPowerLimit(high, matched.remainderActualPerMin, 95000).effectiveW,
+      95000 / 88,
+    );
+  });
+});
 
 /**
  * 合法分母表与分母吸附。
@@ -164,4 +195,23 @@ describe("分母吸附与暴力口径一致", () => {
     // 空间换时间的前提：32768 以内只有 84 个合法分母
     assert.equal(denominatorsUpTo(first).length, 84);
   });
+});
+
+it("普通单支设备边界与最低可匹配档一致", () => {
+  for (const [deviceLimit, denominator] of [
+    [18, 32],
+    [48, 32768],
+  ] as const) {
+    const watt = 128000 / denominator;
+    const range = singleBranchRange(high, { deviceLimit });
+    assert.equal(range.minWatt, watt);
+    assert.equal(range.minDenominator, denominator);
+    assert.equal(range.minDeviceCost, deviceLimit);
+    const options = { deviceLimit, mode: "down" as const };
+    assert.equal(
+      matchDenominator(high, watt, options)?.denominator,
+      denominator,
+    );
+    assert.equal(matchDenominator(high, watt - 0.01, options), null);
+  }
 });

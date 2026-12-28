@@ -50,9 +50,10 @@ export function buildMixedSolutionOutput(
     fuel: primaryFuel,
     isPrimary: true,
     isMixed: true,
-    branches: branchConfigs.map((branchConfig) => ({
+    branches: branchConfigs.map((branchConfig, index) => ({
       denominator: branchConfig.denominator,
-      phaseOffsetCells: branchConfig.phaseOffsetCells,
+      phaseOffsetCells:
+        result.phaseCells?.[index] ?? branchConfig.phaseOffsetCells,
       power: branchConfig.power,
       limiterSpeed: branchConfig.limiterSpeed,
       requiresLimiter: branchConfig.requiresLimiter,
@@ -71,6 +72,7 @@ export function buildMixedSolutionOutput(
     })),
     branchCount: branchConfigs.length,
     totalSplitters,
+    autoPhaseReport: result.autoPhaseReport,
     period: result.period ?? 0,
     avgPower: result.avgPower ?? 0,
     waste: result.waste ?? 0,

@@ -10,6 +10,22 @@ import {
   saveProfilesStorage,
 } from "./profileStorage";
 
+test("自动相位缺省关闭，旧配置和开启后的手动四路均保留", () => {
+  const saved = {
+    phaseOffsetBranch1: 3,
+    phaseOffsetBranch2: 4,
+    phaseOffsetBranch3: 8,
+    phaseOffsetBranch4: 15,
+  };
+  assert.equal(normalizeProfileParams(saved).autoPhase, false);
+  for (const autoPhase of [true, false, 1, "true", null, undefined]) {
+    const params = normalizeProfileParams({ ...saved, autoPhase });
+    assert.equal(params.autoPhase, autoPhase === true);
+    for (const [key, value] of Object.entries(saved))
+      assert.equal(params[key], value);
+  }
+});
+
 function installLocalStorage(initial: string | null) {
   let value = initial;
   const writes: Array<{ key: string; value: string }> = [];

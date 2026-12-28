@@ -23,7 +23,7 @@ export interface UseCalculationOptions {
   params: CalcParams;
   setParams: React.Dispatch<React.SetStateAction<CalcParams>>;
   feedMode: FeedMode;
-  solver: SolverState;
+  solver: Pick<SolverState, "runCalculation">;
   /** 记录「这次计算用的是这组输入」；由模式 hook 提供 */
   recordCalcInput: (nextParams: CalcParams) => void;
   /** 切到没有缓存的模式时由模式 hook 置位 */
@@ -33,6 +33,7 @@ export interface UseCalculationOptions {
 export interface CalculationState {
   /** 计算入口：记录输入快照后按当前模式投影参数并求解 */
   runNow: () => void;
+  calculate: (input: CalcParams) => void;
   /** 随机目标发电量并按新参数重算（按地区取值） */
   randomise: () => void;
   /** 调整提示条「套用到参数」：放宽后的冗余上限 */
@@ -56,12 +57,15 @@ export function useCalculation({
     [feedMode],
   );
 
-  const runNow = useCallback(() => {
-    // 快照在**发起**时记录，即使后面没算到方案 / 超时 / 取消，也算「已按这组输入算过」。
-    recordCalcInput(params);
-    void solver.runCalculation(projectParamsForMode(params));
-  }, [params, projectParamsForMode, recordCalcInput, solver.runCalculation]);
-
+  const calculate = useCallback(
+    (input: CalcParams) => {
+      // 快照在**发起**时记录，即使后面没算到方案 / 超时 / 取消，也算「已按这组输入算过」。
+      recordCalcInput(input);
+      void solver.runCalculation(projectParamsForMode(input));
+    },
+    [projectParamsForMode, recordCalcInput, solver.runCalculation],
+  );
+  const runNow = useCallback(() => calculate(params), [calculate, params]);
   const randomise = useCallback(() => {
     // 按当前建设地区取随机功率（谷地 4–6kW、武陵 7–13kW，尾数对齐到 5）
     const nextParams = {
@@ -71,9 +75,8 @@ export function useCalculation({
       ),
     };
     setParams(nextParams);
-    recordCalcInput(nextParams);
-    void solver.runCalculation(nextParams);
-  }, [params, setParams, recordCalcInput, solver.runCalculation]);
+    calculate(nextParams);
+  }, [params, setParams, calculate]);
 
   const applyMaxWaste = useCallback(
     (used: number) => {
@@ -117,6 +120,7 @@ export function useCalculation({
 
   return {
     runNow,
+    calculate,
     randomise,
     applyMaxWaste,
     applyPoolRate,

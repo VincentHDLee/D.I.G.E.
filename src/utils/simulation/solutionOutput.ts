@@ -16,6 +16,7 @@ import { type Fuel, resolveFuel } from "../constants";
 import { resolveMeanBranchInterval } from "../inputRate";
 
 export interface OscillatingSolutionInput {
+  autoPhaseReport?: SolutionResult["autoPhaseReport"];
   branches: Array<{
     denominator: number;
     phaseOffsetCells?: number;
@@ -333,6 +334,9 @@ export function buildSolutionOutput({
     avgPower: solution.avgPower,
     waste: solution.waste,
     variance: solution.variance,
+    ...(solution.autoPhaseReport && {
+      autoPhaseReport: solution.autoPhaseReport,
+    }),
     period: solution.period,
     minBattery: solution.minBattery,
     minBatteryPercent: solution.minBatteryPercent,

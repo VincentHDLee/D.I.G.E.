@@ -1,12 +1,73 @@
-# 开发与上游同步流程（fork → upstream-pr → PR）
+# D.I.G.E. 开发、验收与交付指南
 
 > 记录日期：2026-11-27｜2026-11-30 补充上游纯 Web 和 Docker 边界｜适用：本 fork 后续开发轮次｜状态：**现行有效**
 > 依据：2026-11-27 本地演练——从 `main`（`eb0fad0`）重新过滤 `docs/`，得到的提交与 `fork/upstream-pr` 完全相同（`7983227`），证明过滤结果可复现。
 > 纯流程文档，不单独递增四位版本（见 [VERSIONING.md](dev-history/VERSIONING.md) 第二节第 5 条）。
 
-> **本阶段先读**：[CURRENT_STATE.md](CURRENT_STATE.md)（当前实现、验证与真实待办）及 [architecture.md](architecture.md)（现行架构）。
+> [接手指南](README.md) · [产品验证基线](CURRENT_STATE.md) · [架构](architecture.md)
 > 本文件是远程交付阶段的流程约束，不是每次本地完成实现后的自动推送清单。普通本地 commit 不自动授权任何远程操作。选择具体发布、贡献和最小文件范围后，才按各自的明确授权推进。
 > 历史分支过滤、带租约强推等例子仅服务于当时批准的旧分支维护，不能当作重写公开历史的普遍许可，也不能替代 `fork/main` 的正常普通推送验证。
+
+## 本地运行与部署
+
+本机使用 Node.js 22 或更高版本和 pnpm 9.13.0。首次运行执行 `pnpm install --frozen-lockfile`。开发页选本机或 Docker 其中一个入口，已有开发容器可直接复用。
+
+### 开发容器
+
+```bash
+docker compose -f docker-compose.dev.yml up --build
+# http://localhost:3001  （宿主机 3001 → 容器 5173）
+# 局域网示例，替换为宿主机实际地址：http://192.168.1.100:3001
+```
+
+本机直接运行 `pnpm dev` 仍走 `http://localhost:3000`，与 Docker 端口是两个独立入口。Docker HMR 固定客户端端口 3001，主机名跟随当前页面，因此电脑用 `localhost`、手机用局域网 IP 都能连接到正确地址；无需额外调整 `server.hmr.host`。
+
+VS Code / Cursor：Reopen in Container（`.devcontainer/devcontainer.json`）。
+源码挂载 + 匿名卷 `/app/node_modules`，避免 Windows 与 Linux 依赖冲突。
+
+### Linux Web 生产镜像
+
+```bash
+docker compose build
+docker compose up -d
+# http://localhost:8080
+```
+
+或：
+
+```bash
+docker build -t dige:local .
+docker run --rm -p 8080:80 dige:local
+```
+
+- 多阶段：`node:22-alpine` + `pnpm@9.13.0` → `nginx:alpine`
+- SPA：`try_files`；SW/manifest：不缓存；哈希静态资源：长缓存
+
+### 分支边界与分享链接
+
+- 当前 fork 保留这些 Docker 配置，用于本地开发与 Linux Web 部署。
+- Docker 配置不作为面向上游的构建交付内容；`upstream-pr` 单独整理，不包含这类文件。
+- 本地页面或自定义部署打开的分享链接仍可回落到配置的站点域名，网页分享和 PWA 行为不依赖原生应用。
+
+### Cloudflare Pages
+
+| 项 | 值 |
+| --- | --- |
+| Framework preset | Vite |
+| Build command | `pnpm build` |
+| Output directory | `dist` |
+| Node / pnpm | `NODE_VERSION=22`、`PNPM_VERSION=9.13.0` |
+
+`public/_redirects`（SPA 回退）与 `public/_headers`（缓存策略）随构建进 `dist/`。
+
+## 本地验收
+
+从项目根目录执行。以 [CI 清单](../.github/workflows/ci.yml)为完整命令来源，测试数量和指纹见[产品验证基线](CURRENT_STATE.md)。
+
+1. 依次运行 `pnpm run i18n translate`、`pnpm run typecheck`、`pnpm run lint`。八语言翻译及公告操作见[项目约定](../CLAUDE.md)。
+2. 执行 CI 的 Self tests 和 TypeScript regression tests 两组命令。新增测试同步注册。求解快照异常先比较候选差异，燃料编码下标保持稳定，新燃料只追加到 FUELS 末尾。
+3. 运行 `pnpm build` 和 `pnpm exec tsx scripts/selftest-pwa-cache.mjs`。预缓存检查只覆盖构建资源，离线与升级另行验收。
+4. 移动或删除被导入的模块后实开开发页，排查旧路径造成的白屏，见[交接文档](handover.md)已知坑 11。用 `pnpm preview` 可预览构建产物。
 
 ## 一、远端与分支
 
@@ -35,11 +96,9 @@
 
 ### 2. 编码与本地验收（在 `main`）
 
-1. 按 `CLAUDE.md`：i18n 只用 `pnpm run i18n translate add …`，8 语言齐全；changelog 追加到当前小版本小节。
-2. 新断言 / 新自测脚本必须接入 `.github/workflows/ci.yml`。
-3. 本地跑一遍与 CI 相同的检查（typecheck / lint / 自测 / build，命令以 `ci.yml` 为准）以及 `pnpm run i18n translate`，全部通过才提交。
-4. 提交用 Conventional Commits（英文小写）。**代码改动和 `docs/` 改动尽量分开提交**：纯 docs 的提交会在过滤时被整条剔除，混合提交则只保留代码部分，但提交说明原样带到上游。
-5. **每完成一个功能 / 修复模块并通过对应检查，就立即同步现行开发文档，不等整轮结束。** 至少回写 [`handover.md`](handover.md) 的现行行为、待办和已知坑；行为或接口变化还要同步 [`architecture.md`](architecture.md)、[`pool-adjust-chain.md`](pool-adjust-chain.md) 等相关专章。任务书保存方案与验收证据，不能替代现行说明。这样后续模型或新话题可以直接从文档接手，不依赖当前会话上下文。
+1. 按本文「本地验收」完成检查。
+2. 提交用 Conventional Commits（英文小写）。**代码改动和 `docs/` 改动尽量分开提交**：纯 docs 的提交会在过滤时被整条剔除，混合提交则只保留代码部分，但提交说明原样带到上游。
+3. **每完成一个功能 / 修复模块并通过对应检查，就立即同步现行开发文档，不等整轮结束。** 至少回写 [`handover.md`](handover.md) 的现行行为、待办和已知坑；行为或接口变化还要同步 [`architecture.md`](architecture.md)、[`pool-adjust-chain.md`](pool-adjust-chain.md) 等相关专章。任务书保存方案与验收证据，不能替代现行说明。这样后续模型或新话题可以直接从文档接手，不依赖当前会话上下文。
 
 ### 3. 收口并推 fork `main`
 

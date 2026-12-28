@@ -160,9 +160,10 @@ export function calculateOscillatingPlans(
           fuel,
           isPrimary,
           isMixed: false,
-          branches: branchConfigs.map((branchConfig) => ({
+          branches: branchConfigs.map((branchConfig, index) => ({
             denominator: branchConfig.denominator,
-            phaseOffsetCells: branchConfig.phaseOffsetCells,
+            phaseOffsetCells:
+              result.phaseCells?.[index] ?? branchConfig.phaseOffsetCells,
             power: branchConfig.power,
             limiterSpeed: branchConfig.limiterSpeed,
             requiresLimiter: branchConfig.requiresLimiter,
@@ -180,6 +181,7 @@ export function calculateOscillatingPlans(
           })),
           branchCount: combo.length,
           totalSplitters,
+          autoPhaseReport: result.autoPhaseReport,
           period: result.period ?? 0,
           avgPower: result.avgPower ?? 0,
           waste: result.waste ?? 0,

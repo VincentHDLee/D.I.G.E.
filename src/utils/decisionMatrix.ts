@@ -12,9 +12,14 @@ import {
   MATRIX_COLS,
   MATRIX_ROWS,
 } from "../types/matrix";
+import { batteryMargin } from "./batteryMargin";
 import { buildCandidateSignature } from "./candidateSignature";
 
 const WASTE_TOLERANCE = 5;
+function marginRank(percent: number) {
+  const band = batteryMargin(percent)?.band;
+  return band === "normal" ? 0 : band === "yellow" ? 1 : band === "red" ? 2 : 3;
+}
 
 /** 仅用于稳定候选比较的 waste 档位，不修改真实求解、投料或仿真数值。 */
 function comparisonWasteBand(waste: number): number {
@@ -22,7 +27,7 @@ function comparisonWasteBand(waste: number): number {
 }
 
 /**
- * Stable ordering: fixed 5W waste bands → splitters → branchCount →
+ * Stable ordering: fixed 5W waste bands → margin band → splitters → branchCount →
  * secondary osc rate → variance → existing candidate signature.
  * The final tie-break does not depend on input order or the JS runtime.
  */
@@ -33,6 +38,9 @@ export function compareSolutions(
 ): number {
   const bandDiff = comparisonWasteBand(a.waste) - comparisonWasteBand(b.waste);
   if (bandDiff !== 0) return bandDiff;
+  const safety =
+    marginRank(a.minBatteryPercent) - marginRank(b.minBatteryPercent);
+  if (safety !== 0) return safety;
   if (a.totalSplitters !== b.totalSplitters) {
     return a.totalSplitters - b.totalSplitters;
   }
@@ -44,9 +52,10 @@ export function compareSolutions(
       a.fuelBOM?.find((f) => f.fuelId === secondaryId)?.oscRatePerMin ?? 0;
     const bSubRate =
       b.fuelBOM?.find((f) => f.fuelId === secondaryId)?.oscRatePerMin ?? 0;
-    if (Math.abs(aSubRate - bSubRate) > 1e-4) {
-      return aSubRate - bSubRate;
-    }
+    // 两两误差比较不具传递性，改用固定万分位档。
+    const rateDiff =
+      Math.round(aSubRate * 10000) - Math.round(bSubRate * 10000);
+    if (rateDiff !== 0) return rateDiff;
   }
   const varianceDiff = a.variance - b.variance;
   if (varianceDiff !== 0) return varianceDiff;

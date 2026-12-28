@@ -56,7 +56,7 @@ export interface BranchLimiterPlan {
   denominator: number;
   /**
    * 分支物品**平均**到达间隔（s）= 有效母带平均间隔 × localD。
-   * 用于平均功率 / BOM / oscillatingFuelPerSec / 损耗估算。
+   * 用于平均功率 / BOM / oscillatingFuelPerSec。
    * ⚠ 限速分支的实际间隔不均匀（成串 + 长空档），不能拿它 `t += branchInterval` 生成到达序列。
    */
   branchInterval: number;
@@ -72,8 +72,6 @@ export interface BranchLimiterPlan {
   hardwareCost: number;
   /** 设备容量占用（取货口/存货口/热能池/分流器，按游戏实体计） */
   deviceCost: number;
-  /** 每 30 分钟吞 1 个物品造成的相对损耗（0~1） */
-  lossFraction: number;
 }
 
 /**
@@ -265,11 +263,6 @@ export function buildBranchLimiterOptions(
       const hardwareCost = c.total + (requiresLimiter ? 1 : 0);
       const deviceCost =
         deviceCostOfDenominator(localD, requiresLimiter)?.total ?? hardwareCost;
-      // 每 30 分钟丢 1 个：相对损耗 = branchInterval / 1800（分支间隔越长损耗越大）
-      const lossFraction =
-        Number.isFinite(branchInterval) && branchInterval > 0
-          ? branchInterval / 1800
-          : 1;
 
       raw.push({
         limiterSpeed,
@@ -283,7 +276,6 @@ export function buildBranchLimiterOptions(
         splitterCount: { split2: c.twoWay, split3: c.threeWay, total: c.total },
         hardwareCost,
         deviceCost,
-        lossFraction,
         sortKey: power.toFixed(4),
       });
     }

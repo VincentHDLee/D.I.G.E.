@@ -4,14 +4,20 @@ import type { CalcParams, SolutionResult } from "../../types/calc";
 import type { DecisionMatrixGrid, MatrixSelection } from "../../types/matrix";
 import { MIN_BATTERY_CUTOFF } from "../../types/matrix";
 import type { PowerGridProfile } from "../../types/profile";
+import { batteryMargin, poolWasteThresholds } from "../../utils/batteryMargin";
 import { findSelectionForSolution } from "../../utils/decisionMatrix";
 import type { DiagnosisResult } from "../../utils/failureDiagnose";
-import { poolEstimatedFloorPercent } from "../../utils/poolBatteryPrecheck";
 import { buildPoolSegments } from "../../utils/poolChartSegments";
+import {
+  computePoolBatteryNeed,
+  POOL_SURPLUS_MARGIN_W,
+  poolEstimatedFloorPercent,
+} from "../../utils/poolPrecheckNeed";
 import PoolAdjustNotice from "../PoolAdjustNotice";
 import CollapsibleSection from "../ui/CollapsibleSection";
 import FloatingPanel from "../ui/FloatingPanel";
 import Icon from "../ui/Icon";
+import PhaseTrial from "./PhaseTrial";
 import SolutionDiagram from "./SolutionDiagram";
 import ChartSection from "./SolutionList/ChartSection";
 import FuelConsumptionTable from "./SolutionList/FuelConsumptionTable";
@@ -36,20 +42,18 @@ export interface SolutionListProfileProps {
 export interface SolutionListProps {
   solutions: SolutionResult[];
   selectedIndex: number;
+  isRefining?: boolean;
+  selectionExpired?: boolean;
   onSelectSolution: (index: number) => void;
   params: CalcParams;
   diagnosis?: DiagnosisResult | null;
   profile?: SolutionListProfileProps | null;
   matrix?: DecisionMatrixGrid | null;
-  /** 池的黄档告警：solution.waste 低于 warnWaste 时提示电池最低电量 */
-  poolBatteryWarn?: {
-    need: { remW: number; tOff: number };
-    warnWaste: number;
-  } | null;
   defaultSelection?: MatrixSelection | null;
   /** 调整提示条「套用到参数」：把放宽后的冗余上限写回参数 */
   onApplyMaxWaste?: (used: number) => void;
   /** 调整提示条「套用到参数」：把降低后的投料速率写回参数 */
+  showPhaseSettings?: boolean;
   onApplyPoolRate?: (toPerMin: number) => void;
 }
 
@@ -146,14 +150,16 @@ function StickyHud({
 export default function SolutionList({
   solutions,
   selectedIndex,
+  isRefining,
+  selectionExpired,
   onSelectSolution,
   params,
   diagnosis = null,
   profile = null,
   matrix = null,
-  poolBatteryWarn = null,
   defaultSelection = null,
   onApplyMaxWaste,
+  showPhaseSettings,
   onApplyPoolRate,
 }: SolutionListProps) {
   const { t, locale } = useI18n();
@@ -211,6 +217,20 @@ export default function SolutionList({
   const selectedSolution = hasSolutions ? solutions[selectedIndex] : undefined;
   const preferred = solutions[0] ?? null;
   const displayParams = selectedSolution?.effectiveParams ?? params;
+  const simulation = batteryMargin(selectedSolution?.minBatteryPercent ?? null);
+  const estimate = useMemo(() => {
+    if (!selectedSolution) return null;
+    const need = computePoolBatteryNeed(displayParams);
+    if (
+      !need ||
+      selectedSolution.waste >=
+        poolWasteThresholds(need, POOL_SURPLUS_MARGIN_W).warnWaste
+    )
+      return null;
+    return batteryMargin(
+      poolEstimatedFloorPercent(need, selectedSolution.waste),
+    );
+  }, [displayParams, selectedSolution]);
   const selection =
     (matrix && selectedSolution
       ? findSelectionForSolution(matrix, selectedSolution)
@@ -298,6 +318,12 @@ export default function SolutionList({
       className="flex-1 flex flex-col overflow-hidden notranslate"
       translate="no"
     >
+      {hasSolutions && (selectionExpired || isRefining) && (
+        <output className="shrink-0 px-3 py-1 text-xs text-endfield-yellow">
+          {selectionExpired && t("selectionExpired")}{" "}
+          {isRefining && t("solverRefining")}
+        </output>
+      )}
       <div
         ref={scrollRootRef}
         className="flex-1 overflow-auto scrollbar-gutter-stable"
@@ -382,22 +408,41 @@ export default function SolutionList({
               onApplyMaxWaste={onApplyMaxWaste}
               onApplyPoolRate={onApplyPoolRate}
             />
-            {selectedSolution &&
-            poolBatteryWarn &&
-            selectedSolution.waste < poolBatteryWarn.warnWaste ? (
-              <div className="px-2 sm:px-4 pt-2">
-                <output className="block border-l-2 border-endfield-yellow bg-endfield-yellow/10 px-2 py-1 text-[11px] leading-4 text-endfield-yellow">
-                  {t("poolBatteryThinMargin", {
-                    percent: (
-                      poolEstimatedFloorPercent(
-                        poolBatteryWarn.need,
-                        selectedSolution.waste,
-                      ) ?? 0
-                    ).toFixed(1),
-                  })}
+            {simulation && (
+              <div className="px-2 sm:px-4 pt-2 space-y-1 text-xs">
+                <output
+                  className={
+                    simulation.band === "red"
+                      ? "text-red-400"
+                      : simulation.band === "yellow"
+                        ? "text-endfield-yellow"
+                        : "text-endfield-text-light"
+                  }
+                >
+                  {t(
+                    selectedSolution?.period
+                      ? "batterySimMargin"
+                      : "batteryBaseMargin",
+                  )}{" "}
+                  · {simulation.kj.toFixed(1)} kJ (
+                  {simulation.percent.toFixed(1)}%)
                 </output>
+                {showPhaseSettings && selectedSolution.period > 0 && (
+                  <PhaseTrial
+                    solution={selectedSolution}
+                    params={displayParams}
+                  />
+                )}
+                {estimate && (
+                  <output className="block border-l-2 border-endfield-yellow bg-endfield-yellow/10 px-2 py-1 text-endfield-yellow">
+                    {t("poolBatteryThinMargin", {
+                      percent: estimate.percent.toFixed(1),
+                      kj: estimate.kj.toFixed(1),
+                    })}
+                  </output>
+                )}
               </div>
-            ) : null}
+            )}
             <div
               className={`${
                 collapsedSections.chart

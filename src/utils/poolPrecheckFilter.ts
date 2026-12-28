@@ -9,6 +9,7 @@
 
 import type { CalcParams, SolutionResult } from "../types/calc";
 import type { SudokuDecisionMatrix } from "../types/matrix";
+import { poolWasteThresholds } from "./batteryMargin";
 import { buildSudokuDecisionMatrix } from "./decisionMatrix";
 import {
   computePoolBatteryNeed,
@@ -18,15 +19,11 @@ import {
   type PoolBatteryNeed,
   type PoolSimShape,
 } from "./poolPrecheckNeed";
-import {
-  POOL_GUARD_USABLE_J,
-  POOL_WARN_USABLE_J,
-  USABLE_JOULES,
-} from "./ripple";
+import { USABLE_JOULES } from "./ripple";
 
 /** 预检报告：需求 + 剔除统计，直接给诊断弹窗 */
 export interface PoolPrecheckReport extends PoolBatteryNeed {
-  /** 实际剔除阈值 = wNeed + POOL_SURPLUS_MARGIN_W */
+  /** 硬线对应的最低富余功率，含预检裕量 */
   requiredWaste: number;
   /** 预检前候选解数量 */
   total: number;
@@ -79,12 +76,10 @@ export function filterByPoolBattery<T extends { waste: number } & PoolSimShape>(
         },
       };
     }
-    // 红档剔除线：可用电量 95000（电池只剩 5%，已贴在断电下限上）
-    const requiredWaste =
-      need.remW - POOL_WARN_USABLE_J / need.tOff + POOL_SURPLUS_MARGIN_W;
-    // 黄档告警线：可用电量 85000（电池最低 15%，安全）
-    const warnWaste =
-      need.remW - POOL_GUARD_USABLE_J / need.tOff + POOL_SURPLUS_MARGIN_W;
+    const { requiredWaste, warnWaste } = poolWasteThresholds(
+      need,
+      POOL_SURPLUS_MARGIN_W,
+    );
     const kept = simulated.filter(
       (s) => Number.isFinite(s.waste) && s.waste >= requiredWaste,
     );

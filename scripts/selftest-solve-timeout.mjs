@@ -179,11 +179,16 @@ console.log("  ✓ SOLVE_TIMEOUT_MS = 10000");
     "solver: uses SOLVE_TIMEOUT_MS",
   );
 
+  // 判定允许和别的条件并列：取消分支现在写成
+  // `if (workerRef.current !== worker || isSolveCancelledError(error))`，
+  // 早年那种只认 `if (isSolveCancelledError(error))` 的字符串查找会误报。
   const branch = (guard) => {
-    const start = app.indexOf(`if (${guard}(error))`);
-    assert.ok(start > 0, `solver: has ${guard} branch`);
-    const end = app.indexOf("return;", start);
-    return app.slice(start, end);
+    const pattern = new RegExp(`if \\([^)]*${guard}\\(error\\)[^)]*\\)`);
+    const match = pattern.exec(app);
+    assert.ok(match, `solver: has ${guard} branch`);
+    const end = app.indexOf("return;", match.index);
+    assert.ok(end > match.index, `solver: ${guard} branch returns early`);
+    return app.slice(match.index, end);
   };
   const timeoutBranch = branch("isSolveTimeoutError");
   assert.ok(

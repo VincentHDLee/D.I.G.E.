@@ -25,5 +25,10 @@ export function projectParamsForMode(
     oscPools: [],
     manualBaseLines: [],
     autoPlanBasePools: false,
+    autoPhase: false,
+    phaseOffsetBranch1: 0,
+    phaseOffsetBranch2: 0,
+    phaseOffsetBranch3: 0,
+    phaseOffsetBranch4: 0,
   };
 }

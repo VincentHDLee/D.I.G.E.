@@ -35,6 +35,31 @@ describe("projectParamsForMode：模式间输入隔离", () => {
     assert.equal(next.autoPlanBasePools, false);
   });
 
+  it("普通模式清零四路，回到高级后可恢复手动相位", () => {
+    const manual = {
+      ...base,
+      phaseOffsetBranch1: 4,
+      phaseOffsetBranch2: 7,
+      phaseOffsetBranch3: 11,
+      phaseOffsetBranch4: 16,
+    };
+    const automatic = { ...manual, autoPhase: true };
+    const cells = (p: CalcParams) => [
+      p.phaseOffsetBranch1,
+      p.phaseOffsetBranch2,
+      p.phaseOffsetBranch3,
+      p.phaseOffsetBranch4,
+    ];
+    for (const input of [manual, automatic]) {
+      const standard = projectParamsForMode(input, "oscillate");
+      assert.equal(standard.autoPhase, false);
+      assert.deepEqual(cells(standard), [0, 0, 0, 0]);
+      const advanced = projectParamsForMode(input, "custom");
+      assert.equal(advanced.autoPhase, input.autoPhase);
+      assert.deepEqual(cells(advanced), [4, 7, 11, 16]);
+    }
+  });
+
   it("剥离时不修改原参数", () => {
     const snapshot = JSON.stringify(base);
     projectParamsForMode(base, "oscillate");

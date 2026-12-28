@@ -66,6 +66,7 @@ export { buildBranchBlueprint };
 import { resolvePoolGateAllowed } from "./poolGatePolicy";
 import { normalizeFactoryRegion } from "./regionLimiter";
 
+import { optimizePhase } from "./simulation/optimizePhase";
 export type FactoryDesignerParams = CalcParams;
 
 export class FactoryDesigner {
@@ -365,6 +366,33 @@ export class FactoryDesigner {
     }>,
     fuel: Fuel,
   ): SimulateCycleResult {
+    if (this.designerParams.autoPhase === true && branchConfigs.length) {
+      const hasPool = this.poolBranches.length > 0;
+      return optimizePhase(
+        branchConfigs.length,
+        hasPool,
+        this.maxWaste,
+        (offsets, inspect) =>
+          this.simulator.simulateCycle(
+            { totalPower: baseConfig.totalPower + this.poolBandWatt },
+            [
+              ...branchConfigs.map((branch, i) => ({
+                ...branch,
+                phaseOffsetCells: offsets[i],
+              })),
+              ...this.poolBranches,
+            ],
+            fuel,
+            {
+              inspect,
+              maxPeriod:
+                hasPool || this.poolBandWatt
+                  ? MAX_POOL_SIMULATION_DURATION
+                  : undefined,
+            },
+          ),
+      );
+    }
     if (this.poolBranches.length === 0 && this.poolBandWatt === 0) {
       return this.simulator.simulateCycle(baseConfig, branchConfigs, fuel);
     }

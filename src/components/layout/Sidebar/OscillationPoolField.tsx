@@ -9,6 +9,7 @@ import {
   normalizeDeviceLimit,
   poolPowerForRate,
   singleBranchRange,
+  uniformPowerLimit,
 } from "../../../utils/oscBudget";
 import {
   computePoolBatteryNeed,
@@ -19,6 +20,7 @@ import {
   describePoolPreference,
   type PoolPreferenceFeedback,
 } from "../../../utils/poolPreference";
+import { POOL_WARN_USABLE_J } from "../../../utils/ripple";
 import type { SelectOption } from "../../ui/Select";
 import Select from "../../ui/Select";
 import Toggle from "../../ui/Toggle";
@@ -132,6 +134,22 @@ export default function OscillationPoolField({
   const rated = fuel
     ? poolPowerForRate(fuel, maxPerMin, { deviceLimit })
     : null;
+  // 与侧栏普通档位预览共用实际到料量，避免将多台合计误作单池。
+  const uniform =
+    fuel &&
+    rated?.feasible &&
+    rated.remainderLimiterPerMin === 30 &&
+    (rated.bands.generators === 0 ||
+      (rated.bands.generators === 1 && rated.remainderPerMin === 0)) &&
+    maxPerMin > 0
+      ? uniformPowerLimit(
+          fuel,
+          rated.bands.generators === 1
+            ? 60 / fuel.burnTime
+            : rated.remainderActualPerMin,
+          POOL_WARN_USABLE_J,
+        )
+      : null;
   const intentFeedback = describePoolPreference(
     params,
     solution,
@@ -513,6 +531,15 @@ export default function OscillationPoolField({
                         {fmt(rated.deviceCost)} / {deviceLimit}
                       </span>
                     </div>
+                    {uniform && (
+                      <p className="text-endfield-text-light">
+                        {t("oscPoolUniformLimit", {
+                          kj: POOL_WARN_USABLE_J / 1000,
+                          gap: fmt(uniform.offSec, 2),
+                          w: fmt(uniform.effectiveW, 2),
+                        })}
+                      </p>
+                    )}
                     {feed.residentCount > 0 ? (
                       <>
                         <p className="text-endfield-text/60">

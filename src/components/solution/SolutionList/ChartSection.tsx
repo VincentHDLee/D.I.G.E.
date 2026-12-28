@@ -9,6 +9,7 @@ import {
 import { CONSTANTS } from "../../../utils/constants";
 import Toggle from "../../ui/Toggle";
 import SolutionChart from "../SolutionChart";
+import { showsTimeWindowChoices } from "./chartWindowControls";
 
 export interface ChartSectionProps {
   solution: SolutionResult | undefined;
@@ -175,7 +176,7 @@ export default function ChartSection({
         </div>
       </div>
 
-      {
+      {showsTimeWindowChoices(displayMode) ? (
         <fieldset
           id="chart-window-choices"
           className="mb-2 flex flex-wrap gap-1 border-0 p-0"
@@ -202,7 +203,7 @@ export default function ChartSection({
             </button>
           ))}
         </fieldset>
-      }
+      ) : null}
 
       <SolutionChart
         poolSegments={poolSegments}

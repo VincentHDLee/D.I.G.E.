@@ -4,7 +4,7 @@ D.I.G.E.（Dijiang Integrated Generator Efficiency）是《明日方舟：终末
 
 公开应用版本与内部开发轮次分开：对外展示采用三位标记，内部开发任务可以保留四位编号。不要把内部轮次直接当作公开发布版本，应用公开版本以 `package.json` 的 `version` 为统一来源。
 
-upstream 发布中可确认的修复、与我方实现的差异，以及本地工作分支的验收状态，统一见[维护与上游交接](docs/handover.md)。渐进式出解只是本地后续模块之一。
+[接手指南](docs/README.md) · [维护与上游交接](docs/handover.md) · [验证基线](docs/CURRENT_STATE.md)
 
 - 在线地址：https://dige-2st.pages.dev（本项目部署，`src/config/site.ts` 的 `canonicalOrigin`）
 - 上游原站：https://dige.aunly.cn（上游 djkcyl/D.I.G.E.，口径可能与本项目不同）
@@ -70,50 +70,8 @@ pnpm dev
 ```
 
 - 本机 `pnpm dev`：`http://localhost:3000`（5173 常被 Windows 保留，故改用 3000）
-- Docker 开发（热重载）：`docker compose -f docker-compose.dev.yml up --build`，宿主 3001 → 容器 5173；局域网真机可访问 `http://192.168.1.100:3001`
-- 生产镜像：`docker compose up --build -d`，`http://localhost:8080`
-
-> 注意：`http://127.0.0.1:3000` 可能被本机其他服务占用，请用 `http://localhost:3000`。
-
-## 常用命令
-
-```bash
-pnpm dev            # 开发
-pnpm build          # 构建（产物 dist/）
-pnpm preview        # 预览构建产物
-pnpm exec tsx scripts/selftest-pwa-cache.mjs # 验证 build 后的真实 PWA 预缓存清单（不代替离线升级验收）
-pnpm typecheck      # TS 类型检查
-pnpm lint           # Biome 检查（双引号 + 80 列，CI 要求 0 错）
-pnpm i18n           # 检查 8 语言同步状态
-pnpm i18n translate add <key> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id ..
-pnpm i18n changelog create <version> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id ..
-pnpm i18n changelog rename <from> <to> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id .. # 规范公开小节版本并保留原条目
-pnpm i18n changelog append <version> --zh .. --en .. --ja .. --ko .. --ru .. --fr .. --de .. --id ..
-```
-
-## 自测
-
-```bash
-# 13 个脚本自测（均由 CI 执行，清单以 .github/workflows/ci.yml 为准）
-pnpm exec tsx scripts/selftest-grid-code.mjs          # 电网码往返 + 燃料编码下标稳定性
-pnpm exec tsx scripts/selftest-region-limiter.mjs     # 地区 × 燃料限速矩阵
-pnpm exec tsx scripts/selftest-i18n-grid-keys.mjs     # 电网码 / 公告 i18n key 完整性
-pnpm exec tsx scripts/selftest-osc-budget.mjs         # 设备预算与档位吸附
-pnpm exec tsx scripts/selftest-osc-scenarios.mjs      # 震荡池场景
-pnpm exec tsx scripts/selftest-matrix-7665.mjs        # 7665W 九宫格回归
-pnpm exec tsx scripts/selftest-stage-matrix.mjs       # 分阶段场景 + 独立电池仿真
-pnpm exec tsx scripts/selftest-gate-burst.mjs         # 准入口成串放行 + 池脉冲正反场景
-pnpm exec tsx scripts/selftest-power-integration.mjs  # 秒级燃烧段与功率积分
-pnpm exec tsx scripts/selftest-pool-precheck.mjs      # 池预检、富余阈值与诊断
-pnpm exec tsx scripts/selftest-solve-timeout.mjs      # worker 超时、取消与 App 接线
-pnpm exec tsx scripts/selftest-pool-adjust-chain.mjs  # 固定冗余档、升降档与投料边界
-pnpm exec tsx scripts/selftest-i18n-release.mjs      # 公告版本小节与重复保护
-
-# 以下是一部分 TypeScript 回归示例（当前 CI 共 21 个 .test.ts）
-pnpm exec tsx --test src/utils/poolFeedSplit.test.ts src/utils/poolAdjustChain.test.ts src/utils/poolChartSegments.test.ts src/utils/poolPulseRegression.test.ts src/utils/poolOverSupplyRegression.test.ts
-```
-
-`selftest-grid-code` 里有一条硬断言：**燃料在分享码里的下标顺序不允许重排**，新燃料只能追加到 `FUELS` 末尾（UI 顺序走 `FUEL_DISPLAY_ORDER`）。命名统一为 `selftest-*.mjs`，不要再加 `_` 前缀；**新增自测必须同时接入 CI**，覆盖说明见 [handover.md](docs/handover.md) 第六节；完整 21 个回归文件以 [CI 注册清单](.github/workflows/ci.yml)为准。
+- 容器开发使用宿主端口 3001，生产镜像使用 8080。启动命令、局域网访问与 Cloudflare Pages 配置见[开发与交付指南](docs/dev-workflow.md)。
+- 构建运行 `pnpm build`，预览运行 `pnpm preview`。完整检查见[本地验收](docs/dev-workflow.md#本地验收)和 [CI 清单](.github/workflows/ci.yml)。
 
 ## 项目结构
 
@@ -168,20 +126,7 @@ docs/                    # 仅本 fork 维护（不随 PR 提交上游）：架�
 - 自定义热能池的调整链只调第一个启用池、首个有解即停，不做多池联合调参；已知边界见 [pool-adjust-chain.md](https://github.com/VincentHDLee/D.I.G.E./blob/main/docs/pool-adjust-chain.md)。
 - 求解结果对「目标功率刚好卡在两台高功率机之间」的情况只能给硬顶解（例：单用高容武陵电池、目标 7300W 时只有 2×6400+200=13000W）。想精细就配低一档副燃料。
 
-## 多语言规范
-
-`zh` 是唯一 source of truth，任何新增/修改 key 必须一次补齐 8 种语言并用 CLI 写入，禁止手改 locale JSON。更新日志只往**当前大版本**小节追加，不新开小节。
-
-## 部署（Cloudflare Pages）
-
-| 项 | 值 |
-| --- | --- |
-| Framework preset | Vite |
-| Build command | `pnpm build` |
-| Output directory | `dist` |
-| Node / pnpm | `NODE_VERSION=22`、`PNPM_VERSION=9.13.0` |
-
-`public/_redirects`（SPA 回退）与 `public/_headers`（缓存策略）随构建进 `dist/`。
+开发时按[多语言规范](CLAUDE.md)使用 CLI 同步八种语言。
 
 ## 贡献
 

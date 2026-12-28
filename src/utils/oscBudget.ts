@@ -6,10 +6,6 @@
  * - 设备容量：游戏里每个实体设备占 1 格，分流器按类型占 3/5，出货口/存货口各 1；
  * - 投料速率：母带满速 30 个/分，分母 D 的支路拿到 30/D 个/分，单台热能池最多吃 60/燃烧时长 个/分。
  *
- * 边界口径（口径 B：可运行下限）：
- * 1. 设备容量上限（默认 48，整方案合计）限制分母不可能无限大；
- * 2. 历史上曾存在「每 30 分钟吞 1 个物品」的下线降速问题（官方已修复），
- *    这里保留 5% 损耗容忍仅作为保守下限，避免给出速率低到没有实践意义的支路。
  *
  * 游戏数值统一来自 `src/config/game.ts`。
  */
@@ -24,13 +20,6 @@ import { splitPoolFeedForFuel } from "./poolFeedSplit";
 const GATE_CYCLE_SLOTS = 5;
 
 export const BELT_ITEMS_PER_MINUTE = GAME_CONFIG.grid.portItemsPerMinute;
-
-/** 传送带吞物品 bug：每 30 分钟丢 1 个 */
-export const ITEM_LOSS_PER_WINDOW = 1;
-export const ITEM_LOSS_WINDOW_MINUTES = 30;
-
-/** 默认可接受损耗比例（超过就认为实战不可用） */
-export const DEFAULT_LOSS_TOLERANCE = 0.05;
 
 /** 设备容量占用（按游戏实体计；存货口是每支路 2 个，全二分器时可只 1 个） */
 export const DEVICE_COST = {
@@ -126,20 +115,6 @@ export function branchWatt(
   return (fuel.power * fuel.burnTime * rate) / 60;
 }
 
-/** 支路被吞物品的相对损耗（0~1）；分母越大越严重 */
-export function branchLossFraction(
-  fuel: Fuel,
-  denominator: number,
-  beltPerMinute: number = BELT_ITEMS_PER_MINUTE,
-): number {
-  const rate = Math.min(
-    branchItemsPerMinute(denominator, beltPerMinute),
-    fullSpeedPerMinute(fuel),
-  );
-  if (!(rate > 0)) return 1;
-  return ITEM_LOSS_PER_WINDOW / ITEM_LOSS_WINDOW_MINUTES / rate;
-}
-
 export interface DeviceCost {
   two: number;
   three: number;
@@ -226,34 +201,18 @@ export function maxDenominatorForDeviceLimit(deviceLimit: number): number {
   return best;
 }
 
-/** 损耗容忍下允许的最大分母（按 30/D 速率计） */
-export function maxDenominatorForLossTolerance(
-  tolerance: number,
-  lossPerWindow: number = ITEM_LOSS_PER_WINDOW,
-  windowMinutes: number = ITEM_LOSS_WINDOW_MINUTES,
-): number {
-  if (!(tolerance > 0)) return Infinity;
-  // 损失率 = (loss/window) / (30/D) = D * loss / (window * 30)
-  return (tolerance * windowMinutes * BELT_ITEMS_PER_MINUTE) / lossPerWindow;
-}
-
 export interface SingleBranchRange {
   fuelId: string;
   /** 单支最高：满速（常驻）功率 */
   maxWatt: number;
-  /** 单支最低：可运行下限功率 */
+  /** 设备可达的单支理论最低平均功率 */
   minWatt: number;
   /** 最低瓦数对应的分母（2^a·3^b） */
   minDenominator: number;
   /** 该分母的设备占用 */
   minDeviceCost: number;
-  /** 下限是被谁卡住的 */
-  limitedBy: "loss" | "device";
-  /** 最低瓦数下的损耗比例 */
-  minLossFraction: number;
-  /** 设备上限内理论最大分母（仅参考，可能被损耗卡住） */
+  /** 设备上限内最大合法分母 */
   deviceMaxDenominator: number;
-  lossTolerance: number;
   deviceLimit: number;
 }
 
@@ -261,38 +220,34 @@ export interface SingleBranchRange {
 const singleBranchRangeMemo = createBoundedMemo<string, SingleBranchRange>(512);
 
 /**
- * 单支震荡区间（口径 B）：
+ * 普通单支震荡区间：
  * - 上限 = 燃料额定功率（母带速率 ≥ 满速耗料）；
- * - 下限 = 设备容量与「每 30 分钟吞 1 个」损耗双约束下，可用的最大分母对应的功率。
+ * - 下限 = 设备预算内最大合法分母对应的平均功率。
  */
 export function singleBranchRange(
   fuel: Fuel,
   options: {
     deviceLimit?: number;
-    lossTolerance?: number;
     beltPerMinute?: number;
   } = {},
 ): SingleBranchRange {
   const deviceLimit = normalizeDeviceLimit(options.deviceLimit);
-  const lossTolerance = options.lossTolerance ?? DEFAULT_LOSS_TOLERANCE;
   const beltPerMinute = options.beltPerMinute ?? BELT_ITEMS_PER_MINUTE;
-  const memoKey = `${fuel.id}|${fuel.power}|${fuel.burnTime}|${deviceLimit}|${lossTolerance}|${beltPerMinute}`;
+  const memoKey = `${fuel.id}|${fuel.power}|${fuel.burnTime}|${deviceLimit}|${beltPerMinute}`;
   const remembered = singleBranchRangeMemo.get(memoKey);
   if (remembered) return remembered;
   return singleBranchRangeMemo.set(
     memoKey,
-    computeSingleBranchRange(fuel, deviceLimit, lossTolerance, beltPerMinute),
+    computeSingleBranchRange(fuel, deviceLimit, beltPerMinute),
   );
 }
 
 function computeSingleBranchRange(
   fuel: Fuel,
   deviceLimit: number,
-  lossTolerance: number,
   beltPerMinute: number,
 ): SingleBranchRange {
   const deviceMaxD = maxDenominatorForDeviceLimit(deviceLimit);
-  const lossMaxD = maxDenominatorForLossTolerance(lossTolerance);
 
   // 震荡的下边界：母带速率必须低于满速耗料（D 越大速率越低）
   const oscillationFloor = Math.max(
@@ -302,11 +257,10 @@ function computeSingleBranchRange(
     ) + 1,
   );
 
-  const hardMax = Math.min(deviceMaxD, Math.floor(lossMaxD));
   let bestD = 0;
   let bestCost = 0;
   // 只遍历合法分母（2^a·3^b），不再按整数逐个筛：32768 以内只有 84 个
-  for (const d of denominatorsUpTo(hardMax)) {
+  for (const d of denominatorsUpTo(deviceMaxD)) {
     if (d < oscillationFloor) continue;
     const cost = deviceCostOfDenominator(d);
     if (!cost || cost.total > deviceLimit) continue;
@@ -324,16 +278,10 @@ function computeSingleBranchRange(
       minWatt: fuel.power,
       minDenominator: 0,
       minDeviceCost: 0,
-      limitedBy: "device",
-      minLossFraction: 0,
       deviceMaxDenominator: deviceMaxD,
-      lossTolerance,
       deviceLimit,
     };
   }
-
-  const limitedBy: "loss" | "device" =
-    deviceMaxD <= Math.floor(lossMaxD) ? "device" : "loss";
 
   return {
     fuelId: fuel.id,
@@ -341,10 +289,7 @@ function computeSingleBranchRange(
     minWatt: branchWatt(fuel, bestD, beltPerMinute),
     minDenominator: bestD,
     minDeviceCost: bestCost,
-    limitedBy,
-    minLossFraction: branchLossFraction(fuel, bestD, beltPerMinute),
     deviceMaxDenominator: deviceMaxD,
-    lossTolerance,
     deviceLimit,
   };
 }
@@ -363,27 +308,48 @@ export function perMinuteToWatt(fuel: Fuel, perMinute: number): number {
   return (fuel.power * fuel.burnTime * perMinute) / 60;
 }
 
+/** 单池均匀到料的供电上限，仅供解释，成串或组合以时序仿真为准。 */
+export function uniformPowerLimit(
+  fuel: Fuel,
+  actualPerMin: number,
+  usableJ: number,
+) {
+  const full = fullSpeedPerMinute(fuel);
+  if (!(actualPerMin > 0) || !Number.isFinite(actualPerMin) || !(full > 0)) {
+    return { averageW: 0, offSec: 0, effectiveW: 0 };
+  }
+  if (actualPerMin >= full) {
+    return { averageW: fuel.power, offSec: 0, effectiveW: fuel.power };
+  }
+  const averageW = (actualPerMin * fuel.power * fuel.burnTime) / 60;
+  const offSec = Math.max(0, 60 / actualPerMin - fuel.burnTime);
+  const bufferJ = Number.isFinite(usableJ) ? Math.max(0, usableJ) : 0;
+  return {
+    averageW,
+    offSec,
+    effectiveW: offSec > 0 ? Math.min(averageW, bufferJ / offSec) : averageW,
+  };
+}
+
 export interface DenominatorMatch {
   denominator: number;
   /** 物品准入口档位；30 表示未使用准入口 */
   limiterPerMin: number;
   watt: number;
   deviceCost: number;
-  lossFraction: number;
   /** 与目标瓦数的偏差（W） */
   deltaWatt: number;
 }
 
 /**
  * 把期望瓦数吸附到最近的 2^a·3^b 档位（默认吸附更接近的一侧）。
- * 只在「设备上限 + 损耗容忍」允许的区间内选。
+ * 只在设备上限内选。
  */
 export function matchDenominator(
   fuel: Fuel,
   watt: number,
   options: {
     deviceLimit?: number;
-    lossTolerance?: number;
     beltPerMinute?: number;
     mode?: "nearest" | "down";
     /**
@@ -430,9 +396,6 @@ export function matchDenominator(
           limiterPerMin,
           watt: w,
           deviceCost: cost.total,
-          lossFraction: usesGate
-            ? 0
-            : branchLossFraction(fuel, d, beltPerMinute),
           deltaWatt: delta,
         };
       }
@@ -522,7 +485,6 @@ export function poolPowerForRate(
   maxPerMin: number,
   options: {
     deviceLimit?: number;
-    lossTolerance?: number;
     beltPerMinute?: number;
     /** 是否允许余量使用物品准入口（rate = limiterPerMin / D） */
     gateAllowed?: boolean;

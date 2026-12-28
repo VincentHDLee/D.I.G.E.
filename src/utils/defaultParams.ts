@@ -10,6 +10,7 @@ export const DEFAULT_PARAMS: CalcParams = {
   minBatteryPercent: 5,
   maxWaste: 1000,
   maxBranches: 4,
+  autoPhase: false,
   phaseOffsetBranch1: 0,
   phaseOffsetBranch2: 0,
   phaseOffsetBranch3: 0,

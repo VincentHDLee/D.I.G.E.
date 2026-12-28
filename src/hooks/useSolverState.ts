@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type { CalcParams, SolutionResult } from "../types/calc";
 import type { DecisionMatrixGrid, MatrixSelection } from "../types/matrix";
+import { buildCandidateSignature } from "../utils/candidateSignature";
 import type {
   PoolAdjustSummary,
   WorkerResponse,
@@ -24,10 +25,7 @@ import {
   type DiagnosisResult,
   diagnoseNoSolution,
 } from "../utils/failureDiagnose";
-import {
-  choosePreferredSolution,
-  hasPreferredPoolIntent,
-} from "../utils/poolPreference";
+import { choosePreferredSolution } from "../utils/poolPreference";
 import {
   createProgressiveRunClient,
   ProgressiveClientError,
@@ -41,6 +39,34 @@ import {
   SOLVE_TIMEOUT_MS,
   type SolveRun,
 } from "../utils/solveTimeout";
+
+/** 只在收到的候选中定位手选，避免沿用旧下标或已被替换的格子。 */
+export function resolveProgressiveSelection(
+  params: CalcParams,
+  view: Pick<
+    ProgressiveRunSnapshot,
+    "solutions" | "defaultSelection" | "matrix" | "selectedIndex"
+  >,
+  manual: string | null,
+) {
+  const { solutions, defaultSelection, matrix } = view;
+  if (manual !== null) {
+    const index = solutions.findIndex(
+      (solution) => buildCandidateSignature(solution) === manual,
+    );
+    if (index >= 0) return { index, expired: false };
+  }
+  const preferred = choosePreferredSolution(params, solutions);
+  const initial = defaultSelection
+    ? matrix[defaultSelection.row]?.[defaultSelection.col]
+    : null;
+  const fallback = preferred ?? (manual !== null ? initial : null);
+  const index = fallback ? solutions.indexOf(fallback) : view.selectedIndex;
+  return {
+    index: solutions[index] ? index : 0,
+    expired: manual !== null && solutions.length > 0,
+  };
+}
 
 export interface UseSolverStateOptions {
   params: CalcParams;
@@ -56,6 +82,8 @@ export interface SolverState {
   lastDiagnosis: DiagnosisResult | null;
   lastPoolAdjust: PoolAdjustSummary | null;
   isLoading: boolean;
+  isRefining: boolean;
+  selectionExpired: boolean;
   showError: boolean;
 
   setSolutions: (next: SolutionResult[]) => void;
@@ -92,7 +120,9 @@ export function useSolverState({
   const [showError, setShowError] = useState(false);
 
   const selectedIndexRef = useRef(0);
-  const autoPreferredRef = useRef(false);
+  const manualRef = useRef<string | null>(null);
+  const [selectionExpired, setSelectionExpired] = useState(false);
+  const [isRefining, setIsRefining] = useState(false);
   const workerRef = useRef<Worker | null>(null);
   const solveRunRef = useRef<SolveRun<unknown> | null>(null);
 
@@ -100,8 +130,40 @@ export function useSolverState({
   const onFirstResultRef = useRef(onFirstResult);
   onFirstResultRef.current = onFirstResult;
 
-  const selectSolution = useCallback((index: number) => {
-    autoPreferredRef.current = false;
+  const selectSolution = useCallback(
+    (index: number) => {
+      const solution = solutions[index];
+      if (!solution) return;
+      manualRef.current = buildCandidateSignature(solution);
+      setSelectionExpired(false);
+      selectedIndexRef.current = index;
+      setSelectedIndex(index);
+    },
+    [solutions],
+  );
+
+  const cancelCurrent = useCallback(() => {
+    const worker = workerRef.current;
+    workerRef.current = null;
+    solveRunRef.current?.cancel();
+    solveRunRef.current = null;
+    worker?.terminate();
+  }, []);
+
+  // 模式切换即使只还原缓存、不启动下一轮，也要撤销原模式的计算。
+  const restoreSolutions = useCallback(
+    (next: SolutionResult[]) => {
+      cancelCurrent();
+      manualRef.current = null;
+      setSelectionExpired(false);
+      setIsLoading(false);
+      setIsRefining(false);
+      setSolutions(next);
+    },
+    [cancelCurrent],
+  );
+
+  const restoreIndex = useCallback((index: number) => {
     selectedIndexRef.current = index;
     setSelectedIndex(index);
   }, []);
@@ -112,11 +174,11 @@ export function useSolverState({
       setShowError(false);
 
       const calcParams = overrideParams || params;
-      autoPreferredRef.current = hasPreferredPoolIntent(calcParams);
+      setSelectionExpired(false);
+      setIsRefining(false);
 
       // 先结束旧 promise（SolveCancelledError），再 terminate 旧 worker
-      solveRunRef.current?.cancel();
-      workerRef.current?.terminate();
+      cancelCurrent();
 
       const worker = new Worker(
         new URL("../utils/factoryDesigner.worker.ts", import.meta.url),
@@ -130,15 +192,17 @@ export function useSolverState({
         const client = createProgressiveRunClient();
         let hasShownFirst = false;
         const present = (view: ProgressiveRunSnapshot, isFirst: boolean) => {
-          const preferred = autoPreferredRef.current
-            ? choosePreferredSolution(calcParams, view.solutions)
-            : undefined;
-          const preferredIndex = preferred
-            ? view.solutions.indexOf(preferred)
-            : -1;
-          selectedIndexRef.current =
-            preferredIndex >= 0 ? preferredIndex : view.selectedIndex;
-          setSelectedIndex(selectedIndexRef.current);
+          const choice = resolveProgressiveSelection(
+            calcParams,
+            view,
+            manualRef.current,
+          );
+          if (choice.expired) {
+            setSelectionExpired(true);
+            manualRef.current = null;
+          }
+          selectedIndexRef.current = choice.index;
+          setSelectedIndex(choice.index);
           setSolutions(view.solutions);
           setMatrix(view.matrix);
           setDefaultSelection(view.defaultSelection);
@@ -168,6 +232,7 @@ export function useSolverState({
                 if (view && view.solutions.length > 0) {
                   const isFirst = !hasShownFirst;
                   hasShownFirst = true;
+                  setIsRefining(receipt.kind !== "complete");
                   present(view, isFirst);
                 }
                 // 只有完成/可恢复错误可以结清；first_result 不在这里 resolve。
@@ -222,6 +287,7 @@ export function useSolverState({
           setLastDiagnosis(diagnosis);
           setLastPoolAdjust(payload?.poolAdjust ?? null);
           setShowError(true);
+          manualRef.current = null;
           setSolutions([]);
           setMatrix(payload?.matrix ?? null);
           setDefaultSelection(payload?.defaultSelection ?? null);
@@ -236,7 +302,7 @@ export function useSolverState({
         }
         // 每批已接受数据已在 onmessage 中展示；不要为了 summary 再覆盖用户选择。
       } catch (error) {
-        if (isSolveCancelledError(error)) {
+        if (workerRef.current !== worker || isSolveCancelledError(error)) {
           // 被新一轮取代：状态由新一轮负责，这里什么都不动
           return;
         }
@@ -267,11 +333,13 @@ export function useSolverState({
         setLastPoolAdjust(null);
         setShowError(true);
         setSolutions([]);
+        manualRef.current = null;
         setMatrix(null);
         setDefaultSelection(null);
       } finally {
         worker.terminate();
         if (workerRef.current === worker) {
+          setIsRefining(false);
           workerRef.current = null;
         }
         if (workerRef.current === null && solveRunRef.current?.isSettled()) {
@@ -279,16 +347,11 @@ export function useSolverState({
         }
       }
     },
-    [params, t],
+    [cancelCurrent, params, t],
   );
 
   // 卸载：取消进行中的查询并停掉 worker，避免离开页面后还在写状态
-  useEffect(() => {
-    return () => {
-      solveRunRef.current?.cancel();
-      workerRef.current?.terminate();
-    };
-  }, []);
+  useEffect(() => cancelCurrent, [cancelCurrent]);
 
   return {
     solutions,
@@ -298,11 +361,13 @@ export function useSolverState({
     lastDiagnosis,
     lastPoolAdjust,
     isLoading,
+    isRefining,
+    selectionExpired,
     showError,
-    setSolutions,
+    setSolutions: restoreSolutions,
     setMatrix,
     setDefaultSelection,
-    setSelectedIndex,
+    setSelectedIndex: restoreIndex,
     setLastDiagnosis,
     setLastPoolAdjust,
     setShowError,

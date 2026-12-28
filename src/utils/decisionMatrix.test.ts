@@ -115,3 +115,29 @@ describe("候选比较顺序", () => {
     assert.equal(mixed.matrix[2]?.[2], null);
   });
 });
+it("安全分档仅在同一浪费档内优先于设备成本", () => {
+  const safe = { ...fixture("safe", 2, 8), minBatteryPercent: 15 };
+  const thin = { ...fixture("thin", 0, 1), minBatteryPercent: 5.6 };
+  assert.ok(compareSolutions(safe, thin) < 0);
+  assert.ok(compareSolutions({ ...safe, waste: 3 }, thin) > 0);
+  assert.ok(compareSolutions({ ...safe, minBatteryPercent: 14.9 }, thin) > 0);
+});
+it("副燃料耗量近邻与方差反序时仍可传递", () => {
+  const items = [0, 0.00008, 0.00016].map(
+    (rate, i) =>
+      ({
+        ...fixture(String(i), 1, 1),
+        variance: 3 - i,
+        fuelBOM: [{ fuelId: "secondary", oscRatePerMin: rate }],
+      }) as unknown as SolutionResult,
+  );
+  for (const a of items)
+    for (const b of items)
+      for (const c of items) {
+        if (
+          compareSolutions(a, b, "secondary") < 0 &&
+          compareSolutions(b, c, "secondary") < 0
+        )
+          assert.ok(compareSolutions(a, c, "secondary") < 0);
+      }
+});

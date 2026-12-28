@@ -57,9 +57,13 @@ jobs:
             src/components/ui/useDraggablePanel.test.ts \
             src/components/solution/SolutionList/SolutionSummary.test.tsx \
             src/components/solution/SolutionList/FuelConsumptionTable.test.tsx \
+            src/components/solution/SolutionList/ChartSection.test.tsx \
             src/components/solution/SudokuDecisionMatrix/DecisionMatrixDashboard.test.tsx \
             src/components/PoolAdjustNotice.test.tsx \
             src/components/ErrorFallback.test.tsx \
+            src/hooks/useCalculation.test.ts \
+            src/hooks/useSolverState.test.ts \
+            src/utils/batteryMargin.test.ts \
             src/utils/modePolicy.test.ts \
             src/utils/poolGatePolicy.test.ts \
             src/utils/shareRatio.test.ts \
@@ -88,7 +92,10 @@ jobs:
             src/utils/sharePreservation.test.ts \
             src/utils/shareParams.layout.test.ts \
             src/utils/poolDowngradeBudget.test.ts \
-            src/utils/share-state-preservation.test.ts
+            src/utils/share-state-preservation.test.ts \
+            src/utils/simulation/optimizePhase.test.ts \
+            src/utils/simulation/phaseDiagnostics.test.ts \
+            src/utils/simulation/searchSolutionPhase.test.ts
 
       - name: Build
         run: pnpm build

@@ -1,5 +1,15 @@
 # 架构与代码说明
 
+> P1-02 至 P1-04 · 4e3856b。普通固定全零，高级可开启自动，每候选最多 5 组，自动不覆盖手填。渐进选择专项 15/15，全项目 36 文件 281/281，类型、30 文件 Biome 与八语通过。统一测试目标 dige-dev 3001，回退分支 backup/task7-before-3001。
+
+> P1-02 · task7/p1-02-search · 4a866a4。步骤 5 已部署 dige7-search，127.0.0.1:17706 首页与五项资源逐字节一致。17701–17706 均 healthy、首页 200。有限搜索不保证全局最优。待浏览器手测采用与重算后选中项，下一项 P1-03 渐进结果保留选择。回退使用 17705。未发布。
+
+> P1-01 · task7/p1-01-ranking · 8b745a6。固定 5 W 档内先按仿真余量分档，副燃料按固定万分位比较。7665 默认由单路 14.8% 改双路 15%，多三个分流器。8375 第二行首格由 10.2% 改 15%，浪费 12.96→16.67 W。5800 不变。比较器 5 测、候选与推荐快照、类型、翻译、变动代码 Biome 和构建通过。17705 首页和五项资源一致，待手测。
+
+> P0-04 · task7/p0-04-phase · fe7316e。PhaseTrial 按生效参数重放当前方案，系统相位可试调，自定义池保持自身相位。启动检查原预热窗口，负数为理论缺口。稳态独立从满电重放末周期两次，净亏电不报稳定值。每路预填一颗仅为试算假设，默认冷启动不变。6 项专项测试、三组原快照、八语、类型、变动代码 Biome、构建通过。17704 首页及五项资源一致，待手测。
+
+> P0-01 · task7/p0-01-loss · d97fb6d。普通单支按设备预算取最低平均功率。预算 48 下武陵高容 D32768 为 3.90625 W。3000 W 向下取 D48，耗用 21。10 项单测、预算自测、类型、变动文件 Biome、翻译、构建及三组原快照通过。127.0.0.1:17701 首页及五项资源一致，待手测，未发布。
+
 面向接手维护的人：这个工具由哪几块拼起来、求解是怎么算的、哪些东西**不能动**。
 应用版本：`dige@1.12.2`（游戏 1.7 口径，用户明确指定）｜现行数据层修订：v1.12.1.6｜最早记录日期：2026-11-27｜本轮同步：**2026-12-05（模块合规化收口，游戏 1.7 口径开发到此为止）**。
 文档版本与应用包版本分开管理，见 [开发文档版本规则](dev-history/VERSIONING.md)。
@@ -16,7 +26,9 @@
 
 公告 `create / append / rename` 共用三位公开版本校验。`rename` 只规范版本键与对应完整语言标题，保留原条目和默认展开状态；[`selftest-i18n-release.mjs`](../scripts/selftest-i18n-release.mjs) 同步断言八语言小节和页头版本源。
 
-## 提案附录：N 种燃料比例供能的 MVC（尚未实现）
+## 历史附录：比例供能 MVC（已移除）
+
+该专题已[归档](archive/README.md)，本节仅供追溯。当前求解从下一节「一、整体数据流」开始。
 
 补充候选：[Route C（比例常驻基底 + 局部精调）](reviews/2026-12-02_mixed-fuel-ratio-review.md)。该路线允许使用整数比例常驻带（包括 0 组）承担已知基荷，再对余量分支或少量无回压模板进行局部求解，最终只做一次完整系统仿真。它是现有满速带与余量支路之上的组合策略，不是第三个燃料模型。
 
@@ -237,8 +249,7 @@ base = max(1200, params.maxWaste)
 - `factoryDesigner.worker.ts` 保持可选 `progressive=true` 的 `first_result / update_result / search_complete`；普通调用仍返回单次 `result`。App 已显式开启渐进请求，并在接收层 `progressiveRunClient.ts` 维护单轮消息状态、预算、同批引用和完成/取消的错误边界：首解即发可见，完成才结清，取消或错误不破坏现有有效结果。
 - App 以每个新 worker 作为一轮身份，途中所有事件先校验 worker 身份；实时 `selectedIndexRef` 保留用户格坐标。输入版本变更后，旧结果不能把新输入的 dirty 状态清除。后台扩展中首解即收起遮罩，但 `runWithSolveTimeout` 直到完整结束才 resolve，默认 10 秒超时与新一代 cancel/terminate 语义保持。
 - 初次调整链和渐进批次分别把实际采用的 `effectiveParams` 附给最终保留的方案，后续池图、蓝图、分享沿用该参数，不用旧输入冒充调整后的方案。`wasteRelax` 不改变池投料原值。
-- **比例供能走独立的一次性消息**（2026-12-04）：`{ type: "ratio", params, request }` → `ratio_result`，由 `src/utils/feedRatio/ratioPipeline.ts` 的 `solveRatioPipeline()` 执行「搜索 → 真投影验证前 8 条 → 放宽窗回退」。它不进渐进式判别联合（响应类型是独立的 `RatioWorkerResponse`），也不参与 `cancelRequested`；App 侧以请求 nonce 配对结果、换请求即 `terminate` 旧 Worker，旧结果一律丢弃。搜索与验证的代码因此只存在于 worker 产物中，主包不再包含。
-- 该管线的判据仍是求解器本身（`verifyPlans` 真投影 `solveCandidates → filterByPoolBattery`），不得换成公式近似或代理指标——历史上「绿色可精确复现、点开无解」全部源于这一点。
+- 比例供能的历史 Worker 链已移除，旧协议的兼容边界见[移除方案](dev-history/2026-12-04_移除比例供能模块_方案.md)。
 - 余量预算先扣满速带，`remaining > 0` 才搜索零头支路，并复核 `bands.cost + remainder.cost <= deviceLimit`。没有采用尚未获得游戏证据的跨分支总设备 48 扣减；复产回归包含 5965W 池蓄电数据及原来的 7665W 矩阵、1274 候选和 8 个格位解。
 - **分母枚举只走 `2^a·3^b` 表**（2026-12-04，`oscBudget.denominatorsUpTo`）：设备上限 48 对应分母上限 32768，其中合法分母只有 84 个；`matchDenominator` 与 `singleBranchRange` 不再按整数逐个筛。`singleBranchRange` 另按「燃料 + 设备参数」备忘，`boundedMemo.ts` 只用于纯函数且调用方不得修改返回值。
 
@@ -357,8 +368,9 @@ main.tsx
 
 ### 图表周期 / 时间窗口
 
-- `SolutionList/ChartSection.tsx` 持有当前会话的显示模式和时间窗口。六个时间窗口（10min / 30min / 2h / 12h / 1day / 7days）始终显示，点击档位直接选中并进入时间显示；周期/时间切换不再隐藏它们，保留上次窗口选择与键盘激活。只作用于当前视图，不写分享码，也不新增 localStorage，不发起新计算。
-- `SolutionChart.tsx` 先按原来方式获取四类日志并重采样，再调用 **纯函数** `src/utils/chartWindow.ts`（没有新依赖、不依赖 React / DOM）。周期档覆盖 **-0.5P → 1.5P**；时间档覆盖 **0 → W**。
+- `SolutionList/ChartSection.tsx` 持有当前会话的显示模式和时间窗口。六个时间窗口（10min / 30min / 2h / 12h / 1day / 7days）**只属于时间显示**：可见性由纯函数 `SolutionList/chartWindowControls.ts` 的 `showsTimeWindowChoices(mode)` 判定，周期档整张子表单不渲染，时间档整张出现。切到时间档时保留上次窗口选择与键盘激活。只作用于当前视图，不写分享码，也不新增 localStorage，不发起新计算。判定抽成纯函数是为了让 `react-dom/server` 的静态渲染测试能覆盖两条分支，不必给组件加假初始档位。
+- 2026-12-15 修正：`51de17f`（时间档位常显）把该处的条件表达式删成裸 `{ ... }`，周期档因此也渲染六档时间窗口。现按[v1.12.1.1 周期与时间图表方案](dev-history/2026-11-29_v1.12.1.1_周期与时间图表方案.md)的原定稿恢复条件渲染，并补 `ChartSection.test.tsx` 静态渲染回归断言。
+- `SolutionChart/index.tsx` 先按原来方式获取四类日志并重采样，再调用 **纯函数** `src/utils/chartWindow.ts`（没有新依赖、不依赖 React / DOM）。周期档覆盖 **-0.5P → 1.5P**；时间档覆盖 **0 → W**。
 - 转换后，真实秒数 = `timeOffsetSeconds + 点下标 × secondsPerPoint`。缩放 / 拖动仍按点下标工作，周期窗口的负时间仅用于刻度、tooltip 和池曲线取样。`poolWattAt` 使用正模 `((t % cycle) + cycle) % cycle`，不再受 JS 负余数符号影响。
 - 每个系列最多 **1000** 点，不把整个 7 天按周期实体复制。电量取桶内最低观察值，功率与池功率取离散样本均值，燃烧序列保留桶内有燃烧的信号。窗口是**稳态周期平铺 / 聚合近似**，不是逐时游戏回放；周期未知（P=0）与单点日志走保护回落，不虚构未知周期。
 - 精确值开关仍读 `logSecondsPerPoint` 等现有字段。模式、窗口或周期变化时复位缩放；切换主题 / 精确值时保持当前选择。蓝图导出仍画单周期，本次没有改导出或协议。
@@ -379,7 +391,7 @@ main.tsx
 ## 七、测试
 
 ```bash
-pnpm run i18n translate                                    # 8 语言、350 keys 同步
+pnpm run i18n translate                                    # 8 语言、354 keys 同步
 pnpm run typecheck && pnpm run lint
 pnpm exec tsx scripts/selftest-matrix-7665.mjs             # 九宫格硬顶回归
 pnpm exec tsx scripts/selftest-stage-matrix.mjs            # 9 组阶段 + 独立电池仿真
@@ -390,7 +402,7 @@ pnpm build
 pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存资源断言
 ```
 
-**当前口径（2026-12-05 模块合规化收口后）**：`.github/workflows/ci.yml` 注册 **35 个** `.test.ts` / `.test.tsx`（含 5 个组件渲染测试），另有 15 个 `scripts/selftest-*.mjs` 与 build 后执行的 `scripts/selftest-pwa-cache.mjs`。本机实测：TS 回归 **264/264、0 fail**；求解快照 `204:1e98qqs` / `582:137jgzp` / `1228:1nkwxpe`；性能守卫 204 候选约 170 ms；Biome **275 files**；i18n 八语言 **354 keys** 同步；生产构建与 PWA 资源断言通过。
+**当前口径（2026-12-15 图表档位与自测收口后）**：`.github/workflows/ci.yml` 注册 **42 个** `.test.ts` / `.test.tsx`（含 6 个组件渲染测试），并把 **16 个** `scripts/selftest-*.mjs` 全部纳入（15 个在构建前 + 构建后 `selftest-pwa-cache.mjs`）。本机实测：TS 回归 **301/301、0 fail**；求解快照 `204:1e98qqs` / `582:137jgzp` / `1228:1nkwxpe`；性能守卫 204 候选约 154 ms；Biome **287 files**；i18n 八语言 **373 keys** 同步；生产构建与 PWA 资源断言通过。
 
 上面命令块展示的是其中一部分代表性回归，不把它当作完整跑法；完整清单以 CI 与 `docs/dev-history/2026-12-05_模块合规化_任务书.md` 第三节为准。`selftest-pwa-cache.mjs` 是生产构建后的资源验收入口：检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标与全部燃料 WebP 是否各自存在，并确认它们落在生成的 `dist/sw.js` 预缓存清单内；它不证明离线安装、正式升级或分享行为。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的 `registration.update()` 注册链保持独立。
 
@@ -424,6 +436,17 @@ pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存�
    这是现行行为而非重复计算或随机。若日后要改，两条最小路径：首次展示后锁定格位，或首解只收遮罩、完成才上屏。
 8. 删掉或移动一个被 import 的文件后，长跑的 dev server 会整站白屏且不显示错误遮罩——Vite 的旧解析缓存
    仍指向已删路径，`typecheck` / Biome / 回归 / `build` 都照不出来。处置见 [handover 已知坑 11](handover.md)。
+9. **分流树固定「先三分、后二分」只是布线约定，不是物理约束**（2026-12-10 调查）：
+   - `splitPathOfDenominator()` 与 `buildBranchBlueprint(threeWay, twoWay)` 都按「三分在前、二分在后」排列；
+   - 但支路的定义是**每级取第 0 路**，拿到的物品序号恒为 `0, D, 2D…`（`D = ∏ways`），
+     乘积与顺序无关；仿真侧的 `splitProduct` / `branchGatePeriodSlots` / `branchMaxInterval`
+     全部只用乘积，**没有任何一处读级序**；设备成本只依赖 `(a, b)` 计数，而 2、3 是唯一质因子、分解唯一；
+   - 实测 D=72 的四种级序（`33222` / `22233` / `23232` / `32322`）在 n=5 与 n=2 下，
+     到达序列、周期、最大间隔**完全相同**；
+   - 定这个顺序的理由是**图好看**：三分器要同时用上、下两路汇流且需要 2 个存货口，靠输入侧放能让
+     回收集合带更短更整齐；二分器只有上路，放后面只需一行。
+   - 因此若为避让地形要改成先二分后三分，**只需改蓝图渲染，仿真无需改动**；
+     只有当引入「多支路共享一棵树」的拓扑时，级序才会真正影响各叶子的相位。
 
 ## 九、模块拆分记录（2026-12-05）
 
@@ -442,3 +465,9 @@ pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存�
 至此**游戏 1.7 口径的开发到此为止**（2026-12-05 用户确认）。后续只做缺陷修复与其它语言用户提的 issue；
 新功能与结构再调整另开会话重新立项。已知未做：完整 PWA 生命周期（`v1.12.3 待办`）、
 ZIP 导出里写死英文的 `Branch N`、电网码人读头与内置存档预设名仍是中文。
+
+步骤 2 · searchSolutionPhase 调用 inspectSolutionPhase，要求产品成功且启动和稳态均通过。双路 24/24、10000 W 专项通过，33 组中 (9,0) 稳态余量 16.6→67.8 kJ，(9,9) 冷启动失败不推荐。
+
+步骤 4 · App 在非脏且空闲时提供 applyPhases，经 SolutionList 到 PhaseTrial。只覆盖被选方案各路，calculate 统一记录新输入、投影模式再调用 runCalculation。类型通过，点击行为待手测。
+
+P1-04 7665 W 自动候选总数 266，复核全部系统支路方案储电最低值与两阶段准入，62 个零相位失败。失败与预算测试通过，类型重查通过。P1-03 新计算、切缓存、卸载清理旧 worker，异常校验归属。
