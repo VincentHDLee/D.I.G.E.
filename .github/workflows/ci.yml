@@ -58,6 +58,7 @@ jobs:
             src/components/solution/SolutionList/SolutionSummary.test.tsx \
             src/components/solution/SolutionList/FuelConsumptionTable.test.tsx \
             src/components/solution/SolutionList/ChartSection.test.tsx \
+            src/components/solution/BinaryStabilizer/BinaryStabilizer.test.tsx \
             src/components/solution/SudokuDecisionMatrix/DecisionMatrixDashboard.test.tsx \
             src/components/PoolAdjustNotice.test.tsx \
             src/components/ErrorFallback.test.tsx \
@@ -65,6 +66,8 @@ jobs:
             src/hooks/useSolverState.test.ts \
             src/utils/batteryMargin.test.ts \
             src/utils/modePolicy.test.ts \
+            src/utils/uniformBinaryPower.test.ts \
+            src/utils/uniformBinaryBlueprint.test.ts \
             src/utils/poolGatePolicy.test.ts \
             src/utils/shareRatio.test.ts \
             src/utils/oscBudget.test.ts \

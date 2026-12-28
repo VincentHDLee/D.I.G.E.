@@ -14,6 +14,9 @@ const BLUEPRINT_IMG: Record<string, string> = {
   conveyor_bridge: "/svg/bg_logistic_log_connector.png",
   splitter: "/svg/bg_logistic_log_splitter.png",
   converger: "/svg/bg_logistic_log_converger.png",
+  /** 二进制示意复刻用的两种额外弯带朝向（同一张 corner 图旋转/镜像） */
+  belt_corner_top_right: "/svg/icon_belt_corner_1.png",
+  belt_corner_bottom_right: "/svg/icon_belt_corner_1.png",
 };
 
 function getImgRotation(part: Record<string, unknown> | null): number {
@@ -77,13 +80,20 @@ function getImgRotation(part: Record<string, unknown> | null): number {
         default:
           return 0;
       }
+    case "belt_corner_top_right":
+      return 0;
+    case "belt_corner_bottom_right":
+      return 180;
     default:
       return 0;
   }
 }
 
 function getImgMirror(part: Record<string, unknown> | null): boolean {
-  return part?.partId === "right_turn_belt";
+  return (
+    part?.partId === "right_turn_belt" ||
+    part?.partId === "belt_corner_bottom_right"
+  );
 }
 
 function getPartClasses(p: Record<string, unknown> | null): string {

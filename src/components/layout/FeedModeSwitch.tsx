@@ -24,6 +24,11 @@ const MODES: Array<{ value: FeedMode; labelKey: string; descKey: string }> = [
     labelKey: "feedModeCustom",
     descKey: "feedModeCustomDesc",
   },
+  {
+    value: "binary",
+    labelKey: "feedModeBinary",
+    descKey: "feedModeBinaryDesc",
+  },
 ];
 
 export interface FeedModeSwitchProps {

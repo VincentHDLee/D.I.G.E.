@@ -59,3 +59,32 @@ it("常规、随机及外部参数计算统一投影，输入快照保留四路"
     }
   }
 });
+
+it("二进制稳流模式不调用求解器，也不记录求解输入快照", () => {
+  const params = { ...DEFAULT_PARAMS };
+  const snapshots: CalcParams[] = [];
+  const calls: CalcParams[] = [];
+  let actions!: CalculationState;
+  function Harness() {
+    actions = useCalculation({
+      params,
+      feedMode: "binary",
+      setParams: () => {},
+      recordCalcInput: (p) => snapshots.push(p),
+      autoCalculatePendingRef: { current: false },
+      solver: {
+        runCalculation: async (p) => {
+          assert.ok(p);
+          calls.push(p);
+        },
+      },
+    });
+    return null;
+  }
+  renderToStaticMarkup(createElement(Harness));
+  actions.runNow();
+  actions.randomise();
+  actions.calculate({ ...params, targetPower: 5600 });
+  assert.equal(calls.length, 0);
+  assert.equal(snapshots.length, 0);
+});

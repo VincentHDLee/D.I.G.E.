@@ -15,6 +15,7 @@ import DirtyOverlay from "./components/overlays/DirtyOverlay";
 import LoadingOverlay from "./components/overlays/LoadingOverlay";
 import ShareStatusToast from "./components/overlays/ShareStatusToast";
 import UpdateToast from "./components/overlays/UpdateToast";
+import BinaryStabilizer from "./components/solution/BinaryStabilizer";
 import SolutionList from "./components/solution/SolutionList";
 import { useCalculation } from "./hooks/useCalculation";
 import { useFeedModeState } from "./hooks/useFeedModeState";
@@ -263,34 +264,38 @@ function AppContent({
           onMouseLeave={() => setShowDirtyOverlay(false)}
         >
           <main className="mx-auto w-full max-w-[1800px] h-full flex flex-col min-w-0 bg-endfield-black/92 backdrop-blur-[1px] relative overflow-hidden">
-            <SolutionList
-              solutions={solutions}
-              selectedIndex={selectedIndex}
-              isRefining={solver.isRefining}
-              selectionExpired={solver.selectionExpired}
-              onSelectSolution={solver.selectSolution}
-              params={params}
-              diagnosis={lastDiagnosis}
-              onApplyMaxWaste={applyMaxWaste}
-              showPhaseSettings={feedMode === "custom" && !paramsDirty}
-              onApplyPoolRate={applyPoolRate}
-              matrix={matrix}
-              defaultSelection={defaultSelection}
-              profile={{
-                profiles: profileState.profiles,
-                activeProfileId: profileState.activeProfileId,
-                isUrlSession,
-                onSelectProfile: selectProfile,
-                onSaveAs: openSaveAsModal,
-                onRename: openRenameModal,
-                onDelete: deleteProfile,
-                onSaveUrlSessionToLocal: saveUrlSessionToLocal,
-                onImportCode: openImportModal,
-              }}
-            />
+            {feedMode === "binary" ? (
+              <BinaryStabilizer params={params} />
+            ) : (
+              <SolutionList
+                solutions={solutions}
+                selectedIndex={selectedIndex}
+                isRefining={solver.isRefining}
+                selectionExpired={solver.selectionExpired}
+                onSelectSolution={solver.selectSolution}
+                params={params}
+                diagnosis={lastDiagnosis}
+                onApplyMaxWaste={applyMaxWaste}
+                showPhaseSettings={feedMode === "custom" && !paramsDirty}
+                onApplyPoolRate={applyPoolRate}
+                matrix={matrix}
+                defaultSelection={defaultSelection}
+                profile={{
+                  profiles: profileState.profiles,
+                  activeProfileId: profileState.activeProfileId,
+                  isUrlSession,
+                  onSelectProfile: selectProfile,
+                  onSaveAs: openSaveAsModal,
+                  onRename: openRenameModal,
+                  onDelete: deleteProfile,
+                  onSaveUrlSessionToLocal: saveUrlSessionToLocal,
+                  onImportCode: openImportModal,
+                }}
+              />
+            )}
 
             {/* 搜索已搬到 Worker，主线程只负责收发 */}
-            <LoadingOverlay isLoading={isLoading} />
+            <LoadingOverlay isLoading={isLoading && feedMode !== "binary"} />
           </main>
 
           <DirtyOverlay

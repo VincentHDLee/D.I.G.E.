@@ -329,6 +329,7 @@ main.tsx
      ├─ solution/
      │   ├─ SudokuDecisionMatrix/ 3×3 九宫格 + 仪表盘 + 移动端弹层
      │   ├─ SolutionList/         方案选择 / 摘要 / 存档工具条 / 燃料 BOM / ChartSection
+     │   ├─ BinaryStabilizer/     二进制稳流页：纯函数参数 + 流程图（不接求解器）
      │   ├─ SolutionChart/        周期 / 时间窗口图表（电量 / 功率 / 池功率 / 燃烧状态）
      │   │   ├─ chartSource      日志重采样　├─ chartDatasets / chartOptions  Chart.js 数据与配置
      │   │   └─ useChartViewport 缩放拖动与可视窗口　└─ chartSetup  注册与画布底色
@@ -366,6 +367,14 @@ main.tsx
 - 所有 catch 分支统一走 `src/utils/reportError.ts` 的 `reportError(scope, error, context?)` / `reportWarning(...)`：控制台留痕 + 由宿主注入的上报函数（Sentry）写进 `extra`。
 - 上报只带**可序列化短字段**（作用范围、组件栈前 400 字），不写用户参数全文。
 
+### 五之三、二进制稳流页（2026-12-28）
+
+- `FeedMode` 现在是 `oscillate | custom | binary`；顶栏 `FeedModeSwitch` 的第三个标签为「二进制稳流」，与震荡发电、高级震荡同级。模式值只存在 `dige_feed_mode_v1` 本地存储，不进分享码。
+- 纯函数 `src/utils/uniformBinaryPower.ts::evaluateUniformBinary(input)`：输入目标功率、主燃料、输入源、燃料覆盖值与可选基地功率，返回计划或不可用原因（`invalid-target` / `below-core-power` / `no-residual` / `not-five-step` / `out-of-range` / `unsupported-fuel` / `unsupported-input-source`）。只接受标准武陵中容/高容 + 仓库 0.5 个/秒；中容 k=12、高容 k=13，`x=(目标−200)/5`，平均 `200+5x`；给出 `msbBits`、低位在左的 `lsbBits`、省略低位 0 的 `effectiveLsbBits`、`poolCount=ceil(目标/单池功率)`、原文最低值 `sourceMinPower`、按本项目 5% 硬线反推的 `projectMinPower` 与两者较严的 `minSafePower`。
+- `src/components/solution/BinaryStabilizer/index.tsx` 渲染摘要、警告、不可用原因与「方案流程图」；`BinaryFlowDiagram.tsx` 沿用 `SolutionDiagram/SimpleBranch` 的横向节点样式与配色并使用共享 `CollapsibleSection` / `Icon`。流程图区新增「简化流程 / 蓝图示意」切换：`BinaryBlueprintDiagram.tsx` + 纯函数 `src/utils/uniformBinaryBlueprint.ts` 按文档示例复刻两段二维格阵——上部 24/25 阻塞限流器（6×10：conveyor_bridge、splitter/converger、上下回路与 3×3 箱子 overlay），下部省略低位 0 后的有效位串均匀二进制本体（从第一个 1 起；同值连续位分组、组间空 1 列；0 位上分流/下汇流、1 位上汇流/下分流，竖带 0 向下/1 向上；0→1 上回路+下行直带，1→0 下回路+上行直带；左 3 格输入带、右 3 格输出/废弃带并标注「输出」「废弃」，输入带标为「来自 24/25 限流器」；两段之间标注「24/25 限流器输出（24/25）→ 均匀二进制输入」；位组标签 0 上/1 下）；图块用 `BlueprintCell`（新增两个弯带 partId `belt_corner_top_right` / `belt_corner_bottom_right`）。不含 1/3 分流与热能池布局，页面注明不是可照抄完整蓝图；不引用 `buildBranchBlueprint` / `BlueprintBranch` / `FactoryDesigner`，与震荡算法解耦。不参与 PNG/JSON/ZIP 导出。底部另有静态补充图解：1/3 分流与热池相位对齐（8×8 格阵、2 个 2×2 热能池 overlay）、4n 卡 1s 替代结构（3×7 格阵），以及半速输入 + 4n 卡 1s 实例的文字说明；这些不参与计算，半速输入模式仍未实现。`BinaryStabilizer` 右侧内容区根节点以 `[zoom:1.25]` 将字体、卡片与蓝图整体放大 25%，左侧参数栏与顶栏不受影响。
+- `App.tsx` 在 `feedMode === "binary"` 时渲染该页面代替 `SolutionList`；`useCalculation` 在 binary 下不调用 `runCalculation`、不记录求解输入快照，自动补算 effect 也跳过。`FactoryDesigner`、`PowerCycleSimulator`、`shareParams` 与其它求解快照未改。
+- 测试：`src/utils/uniformBinaryPower.test.ts` 10 项、`src/utils/uniformBinaryBlueprint.test.ts` 9 项、`src/components/solution/BinaryStabilizer/BinaryStabilizer.test.tsx` 5 项（含 `BinaryBlueprintDiagram` 渲染断言）；`useCalculation.test.ts` 增 binary 不入求解断言；`feedModeDecision.test.ts` 增 `resolveInitialFeedMode("binary")`。相关测试均已挂 CI。
+
 ### 图表周期 / 时间窗口
 
 - `SolutionList/ChartSection.tsx` 持有当前会话的显示模式和时间窗口。六个时间窗口（10min / 30min / 2h / 12h / 1day / 7days）**只属于时间显示**：可见性由纯函数 `SolutionList/chartWindowControls.ts` 的 `showsTimeWindowChoices(mode)` 判定，周期档整张子表单不渲染，时间档整张出现。切到时间档时保留上次窗口选择与键盘激活。只作用于当前视图，不写分享码，也不新增 localStorage，不发起新计算。判定抽成纯函数是为了让 `react-dom/server` 的静态渲染测试能覆盖两条分支，不必给组件加假初始档位。
@@ -402,7 +411,7 @@ pnpm build
 pnpm exec tsx scripts/selftest-pwa-cache.mjs # 构建完成后的 PWA 预缓存资源断言
 ```
 
-**当前口径（2026-12-15 图表档位与自测收口后）**：`.github/workflows/ci.yml` 注册 **42 个** `.test.ts` / `.test.tsx`（含 6 个组件渲染测试），并把 **16 个** `scripts/selftest-*.mjs` 全部纳入（15 个在构建前 + 构建后 `selftest-pwa-cache.mjs`）。本机实测：TS 回归 **301/301、0 fail**；求解快照 `204:1e98qqs` / `582:137jgzp` / `1228:1nkwxpe`；性能守卫 204 候选约 154 ms；Biome **287 files**；i18n 八语言 **373 keys** 同步；生产构建与 PWA 资源断言通过。
+**当前口径（2026-12-28 蓝图示意追加后）**：`.github/workflows/ci.yml` 注册 **45 个** `.test.ts` / `.test.tsx`（含 7 个组件渲染测试），并把 **16 个** `scripts/selftest-*.mjs` 全部纳入（15 个在构建前 + 构建后 `selftest-pwa-cache.mjs`）。本机实测：TS 回归 **327/327、0 fail（62 suites）**；求解快照 `204:1e98qqs` / `582:137jgzp` / `1228:1nkwxpe`；性能守卫 204 候选约 154 ms；Biome **293 files**；i18n 八语言 **426 keys** 同步；生产构建（入口 `index-DBIvmlN7.js`）与 PWA 资源断言通过。
 
 上面命令块展示的是其中一部分代表性回归，不把它当作完整跑法；完整清单以 CI 与 `docs/dev-history/2026-12-05_模块合规化_任务书.md` 第三节为准。`selftest-pwa-cache.mjs` 是生产构建后的资源验收入口：检查 HTML 引用的实际入口 JS、真实计算 Worker、manifest 图标与全部燃料 WebP 是否各自存在，并确认它们落在生成的 `dist/sw.js` 预缓存清单内；它不证明离线安装、正式升级或分享行为。`src/main.tsx` 的 `initPWA()` 与 `src/pwa.ts` 的 `registration.update()` 注册链保持独立。
 

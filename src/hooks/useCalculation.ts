@@ -59,11 +59,13 @@ export function useCalculation({
 
   const calculate = useCallback(
     (input: CalcParams) => {
+      // 二进制稳流是纯函数页面：不进入 worker、不记录求解输入快照
+      if (feedMode === "binary") return;
       // 快照在**发起**时记录，即使后面没算到方案 / 超时 / 取消，也算「已按这组输入算过」。
       recordCalcInput(input);
       void solver.runCalculation(projectParamsForMode(input));
     },
-    [projectParamsForMode, recordCalcInput, solver.runCalculation],
+    [feedMode, projectParamsForMode, recordCalcInput, solver.runCalculation],
   );
   const runNow = useCallback(() => calculate(params), [calculate, params]);
   const randomise = useCallback(() => {
@@ -115,8 +117,9 @@ export function useCalculation({
   useEffect(() => {
     if (!autoCalculatePendingRef.current) return;
     autoCalculatePendingRef.current = false;
+    if (feedMode === "binary") return;
     runNow();
-  }, [runNow, autoCalculatePendingRef]);
+  }, [runNow, feedMode, autoCalculatePendingRef]);
 
   return {
     runNow,

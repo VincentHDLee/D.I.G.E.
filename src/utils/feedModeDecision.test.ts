@@ -60,6 +60,10 @@ describe("resolveInitialFeedMode：本地存储里的旧值", () => {
     assert.equal(resolveInitialFeedMode("custom"), "custom");
   });
 
+  it("binary 还原为二进制稳流", () => {
+    assert.equal(resolveInitialFeedMode("binary"), "binary");
+  });
+
   it("比例模式已移除，回落到震荡发电", () => {
     assert.equal(resolveInitialFeedMode("ratio"), "oscillate");
   });

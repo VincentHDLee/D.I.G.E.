@@ -38,7 +38,8 @@ export function decideModeSwitch(
  * 否则会拿到一个不存在的模式。
  */
 export function resolveInitialFeedMode(saved: string | null): FeedMode {
-  return saved === "custom" ? "custom" : "oscillate";
+  if (saved === "custom" || saved === "binary") return saved;
+  return "oscillate";
 }
 
 /** 本次自动保存该做什么 */
