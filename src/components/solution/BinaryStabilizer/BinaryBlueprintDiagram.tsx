@@ -2,8 +2,8 @@
  * 二进制稳流·蓝图示意（一句话定位：**按文档示例复刻 24/25 阻塞限流器与
  * 均匀二进制本体的二维摆放**）。
  *
- * 仅示意：图块来自本站 `/svg`；页面还在底部给出 1/3 相位对齐、4n 卡 1s 与
- * 半速输入的文字/图示补充，但不改计算器口径；
+ * 仅示意：图块来自本站 `/svg`；页面还在底部给出 1/3 与 0 位的文字说明、
+ * 4n 卡 1s 的补充图解与半速输入的文字说明，但不改计算器口径；
  * 不调用或修改震荡算法的 `SolutionDiagram` / `buildBranchBlueprint` / `FactoryDesigner`。
  */
 
@@ -14,7 +14,6 @@ import {
   buildBinaryBlueprintGrid,
   buildFourNCardBlueprintGrid,
   buildLimiter245BlueprintGrid,
-  buildThirdSplitBlueprintGrid,
 } from "../../../utils/uniformBinaryBlueprint";
 import type { UniformBinaryPlan } from "../../../utils/uniformBinaryPower";
 import BlueprintCell from "../SolutionDiagram/BlueprintCell";
@@ -100,42 +99,26 @@ function BlueprintGrid({
                 </div>
               )),
             )}
-            {grid.overlays.map((overlay, index) => {
-              const isPool = overlay.kind === "thermal_pool";
-              return (
-                <div
-                  key={`overlay-${index}-${overlay.kind}-${overlay.row}-${overlay.col}`}
-                  style={{
-                    gridRow: `${overlay.row + 1} / span ${overlay.rowSpan}`,
-                    gridColumn: `${overlay.col + 1} / span ${overlay.colSpan}`,
-                  }}
-                  className={
-                    isPool
-                      ? "relative z-10 flex flex-col items-center justify-center gap-0.5 border border-endfield-yellow/60 bg-endfield-yellow/10 p-1 text-[10px] text-endfield-yellow"
-                      : "relative z-10 flex flex-col items-center justify-center gap-1 border border-endfield-gray-light bg-endfield-gray p-1 text-[10px] text-endfield-text-light"
-                  }
-                >
-                  {isPool ? (
-                    <>
-                      <span className="text-lg font-bold leading-none">T</span>
-                      <span className="leading-tight">{t("binaryPools")}</span>
-                    </>
-                  ) : (
-                    <>
-                      <img
-                        src={`/fuels/${fuelId}.webp`}
-                        alt=""
-                        className="h-8 w-8 object-contain"
-                        draggable={false}
-                      />
-                      <span className="leading-tight">
-                        {t("binaryBlueprintStorageBox")}
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
+            {grid.overlays.map((overlay, index) => (
+              <div
+                key={`overlay-${index}-${overlay.kind}-${overlay.row}-${overlay.col}`}
+                style={{
+                  gridRow: `${overlay.row + 1} / span ${overlay.rowSpan}`,
+                  gridColumn: `${overlay.col + 1} / span ${overlay.colSpan}`,
+                }}
+                className="relative z-10 flex flex-col items-center justify-center gap-1 border border-endfield-gray-light bg-endfield-gray p-1 text-[10px] text-endfield-text-light"
+              >
+                <img
+                  src={`/fuels/${fuelId}.webp`}
+                  alt=""
+                  className="h-8 w-8 object-contain"
+                  draggable={false}
+                />
+                <span className="leading-tight">
+                  {t("binaryBlueprintStorageBox")}
+                </span>
+              </div>
+            ))}
           </div>
         </section>
         <LabelRow items={bottomLabels} style={gridStyle} />
@@ -150,7 +133,6 @@ export default function BinaryBlueprintDiagram({
   const { t } = useI18n();
   const binaryGrid = useMemo(() => buildBinaryBlueprintGrid(plan), [plan]);
   const limiterGrid = useMemo(() => buildLimiter245BlueprintGrid(), []);
-  const thirdSplitGrid = useMemo(() => buildThirdSplitBlueprintGrid(), []);
   const fourNCardGrid = useMemo(() => buildFourNCardBlueprintGrid(), []);
 
   const outputStartCol = binaryGrid.columns - 3;
@@ -227,8 +209,7 @@ export default function BinaryBlueprintDiagram({
           <div className="mb-1 text-[11px] font-bold text-endfield-text-light uppercase tracking-widest">
             {t("binaryAuxThirdTitle")}
           </div>
-          <BlueprintGrid grid={thirdSplitGrid} fuelId={plan.fuelId} />
-          <p className="mt-1 text-[11px] text-endfield-text/60 leading-relaxed">
+          <p className="text-[11px] text-endfield-text/60 leading-relaxed">
             {t("binaryAuxThirdNote")}
           </p>
         </div>

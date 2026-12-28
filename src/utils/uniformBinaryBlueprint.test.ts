@@ -10,7 +10,6 @@ import {
   buildBinaryBlueprintGrid,
   buildFourNCardBlueprintGrid,
   buildLimiter245BlueprintGrid,
-  buildThirdSplitBlueprintGrid,
 } from "./uniformBinaryBlueprint";
 import {
   evaluateUniformBinary,
@@ -157,30 +156,6 @@ describe("buildLimiter245BlueprintGrid：24/25 阻塞限流器", () => {
       assert.equal(partId(at(5, col)), "belt");
       assert.equal(face(at(5, col)), "RIGHT");
     }
-  });
-});
-
-describe("buildThirdSplitBlueprintGrid：1/3 与热池相位对齐局部", () => {
-  const grid = buildThirdSplitBlueprintGrid();
-  const at = (row: number, col: number): Cell => grid.cells[row][col];
-
-  it("8×8 格阵、两个 2×2 热能池 overlay 与 111 组", () => {
-    assert.equal(grid.rows, 8);
-    assert.equal(grid.columns, 8);
-    assert.deepEqual(grid.overlays, [
-      { row: 0, col: 3, rowSpan: 2, colSpan: 2, kind: "thermal_pool" },
-      { row: 0, col: 6, rowSpan: 2, colSpan: 2, kind: "thermal_pool" },
-    ]);
-    for (const col of [1, 2, 3]) {
-      assert.equal(partId(at(2, col)), "converger");
-      assert.equal(face(at(3, col)), "UP");
-      assert.equal(partId(at(4, col)), "splitter");
-    }
-    assert.equal(partId(at(2, 5)), "splitter");
-    assert.equal(partId(at(4, 5)), "converger");
-    assert.equal(face(at(4, 5)), "DOWN");
-    assert.equal(partId(at(4, 0)), "belt");
-    assert.equal(face(at(4, 0)), "LEFT");
   });
 });
 

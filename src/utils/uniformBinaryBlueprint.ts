@@ -31,7 +31,7 @@ export interface BinaryBlueprintOverlay {
   col: number;
   rowSpan: number;
   colSpan: number;
-  kind: "storage_box" | "thermal_pool";
+  kind: "storage_box";
 }
 
 export interface BinaryBlueprintGrid {
@@ -249,63 +249,6 @@ export function buildLimiter245BlueprintGrid(): BinaryBlueprintGrid {
         colSpan: 3,
         kind: "storage_box",
       },
-    ],
-  };
-}
-
-/**
- * 1/3 分流与热池相位对齐图示：按文档的 111 组 + 1/3 + 2 个热能池局部复刻。
- * 8×8 格阵；两个热能池为 2×2 overlay（行 0..1，列 3..4 与 6..7）。
- */
-export function buildThirdSplitBlueprintGrid(): BinaryBlueprintGrid {
-  const rows = 8;
-  const columns = 8;
-  const cells: (Record<string, unknown> | null)[][] = Array.from(
-    { length: rows },
-    () => Array<Record<string, unknown> | null>(columns).fill(null),
-  );
-  const set = (row: number, col: number, value: Record<string, unknown>) => {
-    cells[row][col] = value;
-  };
-
-  // 左侧 111 组：上 converger、下 splitter，竖带向上
-  for (let col = 1; col <= 3; col += 1) {
-    set(2, col, converger());
-    set(3, col, belt("UP"));
-    set(4, col, splitter());
-  }
-  // 右侧 1/3 与回流节点
-  set(1, 5, splitter("UP"));
-  set(2, 5, splitter());
-  set(4, 5, converger("DOWN"));
-
-  // 顶行连接与右侧回路
-  set(2, 4, belt("LEFT"));
-  set(2, 6, part("left_turn_belt", "UP"));
-  set(3, 5, belt("DOWN"));
-  set(3, 6, belt("DOWN"));
-  // 输入、下方回路与废弃长带
-  set(4, 0, belt("LEFT"));
-  set(4, 4, part("belt_corner_bottom_right"));
-  set(4, 6, part("right_turn_belt", "DOWN"));
-  set(5, 3, belt("DOWN"));
-  set(5, 4, belt("UP"));
-  set(5, 5, belt("DOWN"));
-  set(6, 3, part("belt_corner_top_right"));
-  set(6, 4, part("right_turn_belt", "DOWN"));
-  set(6, 5, belt("DOWN"));
-  set(7, 5, belt("DOWN"));
-
-  return {
-    columns,
-    rows,
-    cells,
-    groups: [],
-    hasTopLoop: false,
-    hasBottomLoop: false,
-    overlays: [
-      { row: 0, col: 3, rowSpan: 2, colSpan: 2, kind: "thermal_pool" },
-      { row: 0, col: 6, rowSpan: 2, colSpan: 2, kind: "thermal_pool" },
     ],
   };
 }

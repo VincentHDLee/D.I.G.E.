@@ -124,12 +124,21 @@ describe("BinaryBlueprintDiagram：蓝图示意拼图", () => {
       "24/25 限流器标题旁应有先关箱再填电池的红字说明",
     );
     assert.ok(
-      html.includes("1/3 分流与相位对齐"),
-      "应说明最高位为 1 时接 1/3 的相位对齐",
+      html.includes("1/3 与 0 位的区别"),
+      "应保留 1/3 与 0 位的文字说明",
     );
     assert.ok(
-      html.includes("若最右侧（最高位）为 1"),
-      "1/3 相位说明应提及最高位为 1 的条件",
+      html.includes("如果二进制最右侧（最高位）为 1"),
+      "1/3 相位说明应提及最右侧（最高位）为 1 的条件",
+    );
+    assert.ok(
+      html.includes("看起来像 0 位模块"),
+      "应说明 1/3 的局部摆放看起来像 0 位模块",
+    );
+    assert.ok(html.includes("传送带距离保持为 6"), "1/3 相位说明应写明距离 6");
+    assert.ok(
+      html.includes("111 只是示例"),
+      "应说明原图左侧的 111 没有特殊含义",
     );
     assert.ok(html.includes("4n 卡 1s 替代 24/25"), "应画出 4n 卡 1s 替代结构");
     assert.ok(
