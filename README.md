@@ -30,6 +30,12 @@ D.I.G.E.（Dijiang Integrated Generator Efficiency）是《明日方舟：终末
 
 - **物品准入口限流是成串放行，不是均匀拉长间隔**：设到 `6n` 个/分钟时，以 5 个传送带格位（10s）为周期，**连续放行 n 个、再空 5−n 个**（6/分 = `■□□□□`，12/分 = `■■□□□`，以此类推）。平均速率仍是 6n/分，但下游热能池会看到「成串 + 长空档」，仿真必须按格位序列推演。详见 [architecture.md](https://github.com/VincentHDLee/D.I.G.E./blob/main/docs/architecture.md)「三之一」。
 
+## 均匀二进制稳流
+
+选择仓库满带和标准中容或高容武陵电池。输入**含基地 200 W** 的目标总功率，按 5 W 步进计算。以中容 5600 W 为例，电池承担 5400 W，低位在左的布线串为 `000111000010`，省略开头的零后为 `111000010`。
+
+即使平均发电量正好等于负载，两个点火时刻之间也可能耗尽储电。页面按完整稳态周期给出不同初相下的最低剩余电量，以及无需排队点火时所需的热能池数。负值表示储能缺口。5% 是工具预留的余量。模型假设各路等时且下游畅通，冷启动和堵带需要在游戏内另行验证。详见[周期算法与验证方法](docs/architecture.md#五之三二进制稳流页)。
+
 ## 自定义震荡池、蓝图与基地差异
 
 自定义震荡热能池面向不同玩家的蓝图和产线配比，而不是假定每个基地拥有相同的中、高容武陵电池产出、设备容量和最优档位。不同玩家有不同的供电结构、储能节奏和配方占用：本项目允许按自己的蓝图配置投料上限、燃料、启停和锁定偏好，再连同其它基础参数进行分享。停用但保留投料的配置是用户有意继续编辑时应保留的草稿，不应被静默删除、替换燃料或重设投料；无法证明无损传输的配置则应明确失败，而不是悄悄换成 `ore` 或其他参数。
@@ -104,7 +110,7 @@ src/
     *.test.ts            # TS 回归（tsx --test，CI 执行）
 scripts/
   i18n.ts                # 统一 i18n CLI（translate / prune / changelog）
-  selftest-*.mjs         # 12 个脚本自测（CI 执行）
+  selftest-*.mjs         # 脚本自测（CI 执行）
   lib/batterySim.mjs     # 自测共用的独立电池仿真
 docs/                    # 仅本 fork 维护（不随 PR 提交上游）：架构、电网码、容器与 Linux Web 部署、池调整链语义、维护交接
   dev-history/           # 开发任务书 / 验收 / 待议清单（四位文档版本，见 VERSIONING.md）
@@ -115,7 +121,7 @@ docs/                    # 仅本 fork 维护（不随 PR 提交上游）：架�
 ```text
 侧栏参数 → App → factoryDesigner.worker
   → solveWithPoolAdjustChain()   （初次求解；池预检剔光后按 2000 → 3000 冗余 → 降投料 → 升投料有限重试）
-    → FactoryDesigner.solveCandidates()   （Track A 自动常驻 / Track B 纯震荡，签名去重）
+    → FactoryDesigner.solveCandidates()   （自动常驻与手动轨合并去重，高级模式关闭自动时只走手动轨）
     → 池电池预检 + buildSudokuDecisionMatrix()  （Pareto → 3×3 格）
   → 九宫格 + 方案详情 + 蓝图
 ```

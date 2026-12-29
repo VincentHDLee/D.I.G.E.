@@ -56,9 +56,9 @@ CalcParams（侧栏 / 分享码 / 存档）
   ↓  Web Worker: factoryDesigner.worker.ts
 solveWithPoolAdjustChain()（初次与预检剔光后的有限重试）
   ↓  FactoryDesigner.solveCandidates()
-  │    ├─ Track A：autoPlanBasePools = true   （常驻自动补齐）
+  │    ├─ Track A：常驻自动补齐（高级模式显式关闭时跳过）
   │    ├─ Track B：autoPlanBasePools = false  （纯震荡 / 手动常驻）
-  │    └─ 两条轨道合并 → _buildOutputSignature 去重
+  │    └─ 合并候选 → _buildOutputSignature 去重
   ↓  filterByPoolBattery()：完整候选上做池电池预检
   ↓  buildSudokuDecisionMatrix() → 3×3 格 + defaultSelection
   ↓  { solutions, matrix, defaultSelection }
@@ -275,6 +275,8 @@ base = max(1200, params.maxWaste)
 `shareOverrides`（主副燃料覆盖值展开）各自独立。依赖单向，未重新成环。
 **改协议字段只改 `shareFieldTables`，且只往末尾追加。**
 
+分享码在草稿附录之后按顺序追加自动相位（1 bit）、各池禁用准入口（4 × 1 bit）和发电方式（2 bit，0 未指定、1 震荡、2 高级、3 二进制）。旧码缺位按零处理。新分享链接、电网码和导出二维码携带当前模式生效的参数。导入时优先采用分享中的模式，未指定模式的旧码按高级参数和本地偏好判定。导入动作不覆盖本地发电方式偏好。
+
 `phaseOffsetBranch4`、`inputRateLimitPerMin`、`excludeItemGateLimiter`、`autoPlanBasePools`、`multiFuelMode`、`factoryRegion` 是末尾追加的可选字段。`WIDE_CONFIG_FIELDS`、独立的 `poolNPreferUse`、`poolNLockFeedRate` 以及后续的草稿状态附录，同样遵守只追加位置、缺失则按原有语义回落。这是兼容旧链接的手段，但**不意味着所有新字段共享同一默认含义或完整原始数据保真合同**。未表达新意图时不追加草稿附录。
 
 本地归一化保留可判定的数字字符串对应值，但不自行取整 / 夹幅现存有限数值，不因存储读写删除零台数草稿。同型更高根版本号原样保留其它扩展键；无效根 JSON 或完全不可判定的结构仍采用现有默认兜底，不宣称完整未来版本恢复能力。`preferUse` 不升级为锁定；设备原值与求解预算归一化仍是分离的两层。协议未携带的原始行 / 池 ID 及未知字段无法由分享码恢复，不能将本地保留误写成分享无损。详见[本轮任务书](dev-history/2026-12-01_v1.12.1.4_存档导入归一化与迁移方案.md)。
@@ -348,9 +350,9 @@ main.tsx
 
 | hook | 管什么 | 依赖 |
 | --- | --- | --- |
-| `useSolverState` | 方案 / 决策盘 / 选中项 / 诊断 / 池调整摘要 / 加载与错误标志；worker 生命周期、8 秒超时、渐进首解 | 只读 `params` |
+| `useSolverState` | 方案、决策盘、选中项、诊断、池调整摘要、加载与错误标志。调整链默认预算 8 秒，Worker 外层超时 10 秒。收到首解或明确无解后才记录对应输入 | 只读 `params` |
 | `useFeedModeState` | 发电方式与持久化、每模式结果快照、输入快照与「参数已修改」 | 上者 + `params` |
-| `useProfiles` | 存档持久化、300ms 自动保存、切换 / 新建 / 重命名 / 删除 / 导入 | `params` + 激活回调 |
+| `useProfiles` | 本地存档编辑后 300ms 自动保存，换档或离开页面前立即保存待写入的修改。URL 会话需显式保存 | `params` + 激活回调 |
 | `useShareFlow` | 分享码生成、弹窗、复制 / 系统分享、状态提示 | 只读参数与当前方案 |
 | `useCalculation` | 唯一计算入口；模式切换与参数变更两条自动触发 | 上者若干 |
 
@@ -367,13 +369,26 @@ main.tsx
 - 所有 catch 分支统一走 `src/utils/reportError.ts` 的 `reportError(scope, error, context?)` / `reportWarning(...)`：控制台留痕 + 由宿主注入的上报函数（Sentry）写进 `extra`。
 - 上报只带**可序列化短字段**（作用范围、组件栈前 400 字），不写用户参数全文。
 
-### 五之三、二进制稳流页（2026-12-28）
+### 五之三、二进制稳流页
 
-- `FeedMode` 现在是 `oscillate | custom | binary`；顶栏 `FeedModeSwitch` 的第三个标签为「二进制稳流」，与震荡发电、高级震荡同级。模式值只存在 `dige_feed_mode_v1` 本地存储，不进分享码。
-- 纯函数 `src/utils/uniformBinaryPower.ts::evaluateUniformBinary(input)`：输入目标功率、主燃料、输入源、燃料覆盖值与可选基地功率，返回计划或不可用原因（`invalid-target` / `below-core-power` / `no-residual` / `not-five-step` / `out-of-range` / `unsupported-fuel` / `unsupported-input-source`）。只接受标准武陵中容/高容 + 仓库 0.5 个/秒；中容 k=12、高容 k=13，`x=(目标−200)/5`，平均 `200+5x`；给出 `msbBits`、低位在左的 `lsbBits`、省略低位 0 的 `effectiveLsbBits`、`poolCount=ceil(目标/单池功率)`、原文最低值 `sourceMinPower`、按本项目 5% 硬线反推的 `projectMinPower` 与两者较严的 `minSafePower`。
-- `src/components/solution/BinaryStabilizer/index.tsx` 渲染摘要、警告、不可用原因与「方案流程图」；`BinaryFlowDiagram.tsx` 沿用 `SolutionDiagram/SimpleBranch` 的横向节点样式与配色并使用共享 `CollapsibleSection` / `Icon`。流程图区新增「简化流程 / 蓝图示意」切换：`BinaryBlueprintDiagram.tsx` + 纯函数 `src/utils/uniformBinaryBlueprint.ts` 按文档示例复刻两段二维格阵——上部 24/25 阻塞限流器（6×10：conveyor_bridge、splitter/converger、上下回路与 3×3 箱子 overlay），下部省略低位 0 后的有效位串均匀二进制本体（从第一个 1 起；同值连续位分组、组间空 1 列；0 位上分流/下汇流、1 位上汇流/下分流，竖带 0 向下/1 向上；0→1 上回路+下行直带，1→0 下回路+上行直带；左 3 格输入带、右 3 格输出/废弃带并标注「输出」「废弃」，输入带标为「来自 24/25 限流器」；两段之间标注「24/25 限流器输出（24/25）→ 均匀二进制输入」；位组标签 0 上/1 下）；图块用 `BlueprintCell`（新增两个弯带 partId `belt_corner_top_right` / `belt_corner_bottom_right`）。不含 1/3 分流与热能池布局，页面注明不是可照抄完整蓝图；不引用 `buildBranchBlueprint` / `BlueprintBranch` / `FactoryDesigner`，与震荡算法解耦。不参与 PNG/JSON/ZIP 导出。底部另有静态补充内容：1/3 与 0 位的相位说明文字（原局部图已移除）、4n 卡 1s 替代结构（3×7 格阵），以及半速输入 + 4n 卡 1s 实例的文字说明；这些不参与计算，半速输入模式仍未实现。`BinaryStabilizer` 右侧内容区根节点以 `[zoom:1.25]` 将字体、卡片与蓝图整体放大 25%，左侧参数栏与顶栏不受影响。
-- `App.tsx` 在 `feedMode === "binary"` 时渲染该页面代替 `SolutionList`；`useCalculation` 在 binary 下不调用 `runCalculation`、不记录求解输入快照，自动补算 effect 也跳过。`FactoryDesigner`、`PowerCycleSimulator`、`shareParams` 与其它求解快照未改。
-- 测试：`src/utils/uniformBinaryPower.test.ts` 10 项、`src/utils/uniformBinaryBlueprint.test.ts` 8 项、`src/components/solution/BinaryStabilizer/BinaryStabilizer.test.tsx` 5 项（含 `BinaryBlueprintDiagram` 渲染断言）；`useCalculation.test.ts` 增 binary 不入求解断言；`feedModeDecision.test.ts` 增 `resolveInitialFeedMode("binary")`。相关测试均已挂 CI。
+`App.tsx` 在 `binary` 模式下渲染 `BinaryStabilizer`，直接调用 `evaluateUniformBinary`，不启动震荡求解 Worker。数据取本项目 [1.7.2 燃料表](../src/config/akedata.generated.json) 与 [游戏配置](../src/config/game.ts)。仓库满带每 2 秒一件，中容、高容武陵电池分别为 3200 W、6400 W，均燃烧 40 秒。基地自带 200 W，储电容量按 100000 J 计。
+
+#### 功率与位串
+
+- 按 [@c 的均匀二进制发电构造](https://kokobird28144.github.io/endfield-skydoc/zh/applications-of-some-theories)（Endfield Skydoc，CC BY-SA 4.0），目标总功率减去基地出力得到电池负载 `P`。仅接受 `x = P / 5` 为整数且 `1 ≤ x < 2^k`，中容取 k = 12，高容取 k = 13。换用其他输入源、燃料或改动对应的功率与燃烧时长后，此构造不适用。
+- 有效分流比例为 `24/25 × (x/2^k) × 1/3`。从低位到高位布线，可略去最低的连续零位。简图和格阵共用同一计算结果。格阵展示限流器及二进制段，末端 1/3 分流和池阵需要另行布置。4n 卡 1s 与半速示例仅供阅读，不纳入这里的周期。
+- 界面均值按周期内实际消耗的电池总能量除以周期时长，再加基地出力。示例中容 5600 W 对应 x = 1080、有效位串 `111000010`，峰值同时点火需 2 台。
+
+#### 稳态校验
+
+1. `uniformBinaryCycle.ts` 以 25 格连续放行 24 件、空一格为输入。每件给累加器加 x，将二进制进位和每三次取一次合并为模数 `D = 3 × 2^k`，溢出一次点火一颗电池。
+2. 约去 `h = gcd(D, x)` 后，步长 `x/h` 与模数 `m = D/h` 互质。每 25 格状态平移 `24 × x/h`，因此有 `g = gcd(24, m)` 条不同的初相轨道。每条只需检查一个代表，周期为 `25 × m/g` 格。走完 20 格预热后再积分一整周期，保留跨界燃烧。
+3. 每格积分 `2 × (同时燃烧数 × 单池功率 − P)`，记录能量最大值与最小值之差。假定周期最高点满电，最低剩余量为 100000 J 减去极差。不同初相给出一段范围。负值表示储能缺口，低于 5000 J 时另提示项目的 5% 预留线。按所有初相最大同时燃烧数配置热能池，才能在该模型中避免等待。
+4. [储电极差推导](https://kokobird28144.github.io/endfield-skydoc/zh/calculating-the-range-of-stored-energy) 的单池公式要求燃烧不重叠。串联时序偏差小于两个满带格位，折合小于 4 秒。按 `P ≥ (单颗能量 − 95000 J) / (40 s − 4 s)` 向上取整到 5 W，含基地的保守参考值为 1120 W 和 4675 W。原文的 770 W 与 4540 W 参照[示例模拟的电池负载口径](https://gist.github.com/jnk1698ReSetTime1/0c7f61d8143619a9af3ea6bc1ab2aa8a?permalink_comment_id=6054573#gistcomment-6054573) 单独保留。两种参考值都不能判断有重叠燃烧的高功率方案。
+
+例如中容 1000 W 的稳态最低储电为 2400 至 4000 J。高容 41155 W 的最差初相需 117330 J，缺口为 17330 J。各路等时、限流后无阻塞、燃料到达即点火是模型前提。冷启动、不同带长、回流阻塞和物流优先级需要在游戏内验证。
+
+运行 `pnpm exec tsx scripts/selftest-uniform-binary.mjs`，脚本从格阵反算分流比，再从第 n 次点火反推对应的输入格位，按点火和熄火事件独立积分。覆盖中容 4095 个和高容 8191 个可构造目标、共 229276 条初相轨道，并检查 0 至 65535 W 范围内其余整数输入会被拒绝。
 
 ### 图表周期 / 时间窗口
 
