@@ -11,9 +11,11 @@
  */
 
 import { GAME_CONFIG } from "../config/game";
+import type { OscPoolConfig } from "../types/calc";
 import { createBoundedMemo } from "./boundedMemo";
 import type { Fuel } from "./constants";
 import { splitPoolFeedForFuel } from "./poolFeedSplit";
+import { type PoolGateContext, resolvePoolGateAllowed } from "./poolGatePolicy";
 
 /** 母带满速：仓库/封装机模型里震荡枚举使用的基准（个/分钟） */
 /** 准入口周期槽位：一档 = 6 个/分，5 档 = 30 个/分 */
@@ -529,7 +531,8 @@ export function poolPowerForRate(
       gateAllowed: options.gateAllowed ?? false,
     });
     if (matched) {
-      const cost = deviceCostOfDenominator(matched.denominator)?.total ?? 0;
+      // 选档时已按真实分流树算过费用，不能在这里漏掉准入口。
+      const cost = matched.deviceCost;
       if (cost <= remainingDeviceLimit) {
         remainderWatt = matched.watt;
         // 有档位时：有效分母 = 本地分母 × 5 / k，与系统分支口径一致
@@ -566,4 +569,19 @@ export function poolPowerForRate(
     deviceCost,
     maxPerMin: limit,
   };
+}
+
+/** 同一条池配置在侧栏、求解、预检和图表中使用同一档位。 */
+export function rateConfiguredPool(
+  fuel: Fuel,
+  pool: OscPoolConfig,
+  context: PoolGateContext,
+): PoolRatePower {
+  const gateAllowed = resolvePoolGateAllowed(pool, context);
+  const rate = Number(pool.maxPerMin);
+  return poolPowerForRate(fuel, Number.isFinite(rate) && rate > 0 ? rate : 0, {
+    deviceLimit: pool.deviceLimit,
+    gateAllowed,
+    exactRate: gateAllowed,
+  });
 }

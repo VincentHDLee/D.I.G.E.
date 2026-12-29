@@ -31,9 +31,10 @@ import {
 import {
   DEFAULT_DEVICE_LIMIT,
   normalizeDeviceLimit,
-  poolPowerForRate,
+  rateConfiguredPool,
 } from "./oscBudget";
 import { splitPoolFeed } from "./poolFeedSplit";
+import { buildPoolSegment, type PoolSegment } from "./poolTiming";
 import {
   MAX_POOL_SIMULATION_DURATION,
   normalizePhaseOffsetCells,
@@ -109,17 +110,11 @@ export class FactoryDesigner {
   poolPower: number;
   /** 自定义震荡热能池占用的设备容量 */
   poolDeviceCost: number;
+  private hasInfeasibleLockedPool = false;
   /** 扣掉池占用后，留给系统震荡分支的设备预算 */
   deviceBudget: number;
   /** 自定义震荡热能池的分段功率（供曲线还原方波） */
-  poolSegments: Array<{
-    /** 满速带恒定功率 */
-    constant: number;
-    /** 余量分支燃烧时的瞬时功率（燃料额定功率） */
-    pulseWatt: number;
-    cycle: number;
-    onDuration: number;
-  }>;
+  poolSegments: PoolSegment[];
   /** 自定义震荡热能池：按燃料汇总（满速带 / 余量震荡），供燃料 BOM 计算 */
   poolFuelStats: Map<
     string,
@@ -250,43 +245,27 @@ export class FactoryDesigner {
         params.fuelOverrides,
       );
       if (!feed.active) continue;
-      const perMin = feed.ratePerMin;
       const deviceLimit = normalizeDeviceLimit(poolCfg.deviceLimit);
-      // 池限速器暂未在调用点启用：开启后候选数量变化会触发
-      // pool-precheck 回归守卫（removed 1 → 8），需连同该守卫一起重新基线化。
-      // 选档与精确速率能力已在 oscBudget 层实现并测试。
-      const gateAllowed = this.gateAllowedForPool(poolCfg);
-      const requestedPerMin = gateAllowed
-        ? Number(poolCfg.maxPerMin) || perMin
-        : perMin;
-      const rated = poolPowerForRate(poolFuel, requestedPerMin, {
-        gateAllowed,
-        exactRate: gateAllowed,
-        // deviceLimit=0/非法 → 按默认 48；其余限制在 1..48（第 7 步）
-        deviceLimit,
-      });
+      const rated = rateConfiguredPool(poolFuel, poolCfg, this);
       this.poolFeedSplit.push({
         index: poolIndex,
         id: String(poolCfg.id ?? poolIndex),
         fuelId: poolFuel.id,
-        requestedPerMin: feed.ratePerMin,
+        requestedPerMin: rated.maxPerMin,
         fullSpeedPerMin: feed.fullSpeedPerMin,
-        residentCount: feed.residentCount,
-        remainderPerMin: feed.remainderPerMin,
+        residentCount: rated.bands.generators,
+        remainderPerMin: rated.remainderPerMin,
         deviceCost: rated.deviceCost,
         deviceLimit,
       });
-      if (!rated.feasible) continue;
+      if (!rated.feasible) {
+        // 未锁定池允许跳过；锁定池不能被其他供电分支替代。
+        if (poolCfg.lockFeedRate === true) this.hasInfeasibleLockedPool = true;
+        continue;
+      }
       this.poolPower += rated.watt;
       this.poolDeviceCost += rated.deviceCost;
-      const cycle =
-        rated.remainderDenominator != null ? 2 * rated.remainderDenominator : 0;
-      this.poolSegments.push({
-        constant: rated.bands.watt,
-        pulseWatt: poolFuel.power,
-        cycle,
-        onDuration: cycle > 0 ? Math.min(poolFuel.burnTime, cycle) : 0,
-      });
+      this.poolSegments.push(buildPoolSegment(poolFuel, rated));
       const stat = this.poolFuelStats.get(poolFuel.id) ?? {
         bandCount: 0,
         bandWatt: 0,
@@ -749,7 +728,8 @@ export class FactoryDesigner {
    */
   solveCandidates(): SolutionResult[] {
     const direct = this._solveCandidatesCore();
-    if (direct.length > 0 || !this.poolsUseGate) return direct;
+    if (direct.length > 0 || !this.poolsUseGate || this.hasInfeasibleLockedPool)
+      return direct;
     const forcedParams: FactoryDesignerParams = {
       ...this.designerParams,
       oscPools: (this.designerParams.oscPools ?? []).map((pool) => ({
@@ -757,16 +737,25 @@ export class FactoryDesigner {
         allowGate: false,
       })),
     };
-    return new FactoryDesigner(forcedParams)._solveCandidatesCore();
+    const fallback = new FactoryDesigner(forcedParams)._solveCandidatesCore();
+    // 回退改变了实际分母和周期，后续预检与展示都必须使用这套参数。
+    for (const solution of fallback) solution.effectiveParams = forcedParams;
+    return fallback;
   }
 
   _solveCandidatesCore(): SolutionResult[] {
+    if (this.hasInfeasibleLockedPool) return [];
     const savedAuto = this.autoPlanBasePools;
-    this.autoPlanBasePools = true;
-    const trackA = this.runOscillationPipelines();
-    this.autoPlanBasePools = false;
-    const trackB = this.runOscillationPipelines();
-    this.autoPlanBasePools = savedAuto;
+    const runTrack = (allowAuto: boolean) => {
+      this.autoPlanBasePools = allowAuto;
+      try {
+        return this.runOscillationPipelines();
+      } finally {
+        this.autoPlanBasePools = savedAuto;
+      }
+    };
+    const trackA = savedAuto === false ? [] : runTrack(true);
+    const trackB = runTrack(false);
 
     const merged: SolutionResult[] = [];
     const seenSignatures = new Set<string>();
@@ -783,24 +772,17 @@ export class FactoryDesigner {
       }
     }
 
-    // 池功率已随仿真进入 powerLog / batteryLog；
-    // 这里只把池功率加回方案均值（用于展示与 waste 对照），并单独给出池曲线。
-    if (this.poolPower > 0) {
-      const poolAt = (seconds: number): number =>
-        this.poolSegments.reduce((sum, seg) => {
-          const on =
-            seg.cycle > 0 && seconds % seg.cycle < seg.onDuration
-              ? seg.pulseWatt
-              : 0;
-          return sum + seg.constant + on;
-        }, 0);
-
+    // 仿真按「系统支路、池余量支路」排列。直接读取同一采样点的燃烧时长，
+    // 保留准入口成串到达、排队、跨周期和长周期抽样的真实时序。
+    if (this.poolBandWatt > 0 || this.poolBranches.length > 0) {
       for (const sol of merged) {
-        if (Array.isArray(sol.powerLog) && !Array.isArray(sol.poolPowerLog)) {
-          // powerLog 每点对应 logSecondsPerPoint 秒（period ≥ 2000 时 > 1），poolAt 的参数是秒。
-          const step = sol.logSecondsPerPoint ?? 1;
-          sol.poolPowerLog = sol.powerLog.map((_, i) => poolAt(i * step));
-        }
+        sol.poolPowerLog = sol.powerLog.map((_, i) => {
+          let watts = this.poolBandWatt;
+          for (const [j, branch] of this.poolBranches.entries()) {
+            watts += branch.power * sol.burnStateLog[sol.branchCount + j][i];
+          }
+          return watts;
+        });
       }
     }
 

@@ -21,8 +21,8 @@
 
 import type { CalcParams } from "../types/calc";
 import { CONSTANTS, resolveFuel } from "./constants";
-import { normalizeDeviceLimit, poolPowerForRate } from "./oscBudget";
-import { resolvePoolGateAllowed } from "./poolGatePolicy";
+import { rateConfiguredPool } from "./oscBudget";
+import { buildPoolSegment, longestPoolOffTime } from "./poolTiming";
 import { USABLE_JOULES } from "./ripple";
 
 /** 剔除阈值在 W_need 之上再留的裕量（W）：吸收电池初始相位与仿真取整误差 */
@@ -60,17 +60,9 @@ export function computePoolBatteryNeed(
       if (!fuel) continue;
       const perMin = Number(cfg.maxPerMin) || 0;
       if (!(perMin > 0)) continue;
-      const gateAllowed = resolvePoolGateAllowed(cfg, params);
-      const rated = poolPowerForRate(fuel, perMin, {
-        deviceLimit: normalizeDeviceLimit(cfg.deviceLimit),
-        gateAllowed,
-        exactRate: gateAllowed,
-      });
-      const d = rated.remainderDenominator;
-      if (d == null || !(d > 0) || !(rated.remainderWatt > 0)) continue;
-      // 与 FactoryDesigner.poolSegments 同口径：cycle = 2·D，onDuration = min(burnTime, cycle)
-      const cycle = 2 * d;
-      const off = cycle - Math.min(fuel.burnTime, cycle);
+      const rated = rateConfiguredPool(fuel, cfg, params);
+      if (!rated.feasible || !(rated.remainderWatt > 0)) continue;
+      const off = longestPoolOffTime(buildPoolSegment(fuel, rated));
       if (!(off > 0)) continue;
       remW += rated.remainderWatt;
       tOff = Math.max(tOff, off);
@@ -95,7 +87,7 @@ export function poolSurplusHintWatt(
 }
 
 /**
- * 每个会进仿真的池零头支路的进料周期（s）= 2·D。
+ * 每个会进仿真的池零头支路的进料周期（s），包括成串限流的完整序列。
  * 口径与 FactoryDesigner.poolBranches 一致：remainderDenominator > 0 且 remainderWatt > 0。
  */
 export function computePoolFeedCycles(params: CalcParams): number[] {
@@ -108,15 +100,9 @@ export function computePoolFeedCycles(params: CalcParams): number[] {
       if (!fuel) continue;
       const perMin = Number(cfg.maxPerMin) || 0;
       if (!(perMin > 0)) continue;
-      const gateAllowed = resolvePoolGateAllowed(cfg, params);
-      const rated = poolPowerForRate(fuel, perMin, {
-        deviceLimit: normalizeDeviceLimit(cfg.deviceLimit),
-        gateAllowed,
-        exactRate: gateAllowed,
-      });
-      const d = rated.remainderDenominator;
-      if (d == null || !(d > 0) || !(rated.remainderWatt > 0)) continue;
-      cycles.push(2 * d);
+      const rated = rateConfiguredPool(fuel, cfg, params);
+      if (!rated.feasible || !(rated.remainderWatt > 0)) continue;
+      cycles.push(buildPoolSegment(fuel, rated).cycle);
     }
     return cycles;
   } catch {

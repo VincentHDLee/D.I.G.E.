@@ -409,7 +409,7 @@ export function solveWithPoolAdjustChain(
       }
     }
     const result = build(kept, out?.secondaryId);
-    for (const solution of result.solutions) solution.effectiveParams = p;
+    for (const solution of result.solutions) solution.effectiveParams ??= p;
     const entry: PoolAdjustAttempt = {
       index: trace.length + 1,
       kind,

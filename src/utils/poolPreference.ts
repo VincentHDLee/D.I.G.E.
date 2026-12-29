@@ -6,7 +6,7 @@
 import type { CalcParams, OscPoolConfig, SolutionResult } from "../types/calc";
 import { resolveFuel } from "./constants";
 import { compareSolutions } from "./decisionMatrix";
-import { buildPoolSegments } from "./poolChartSegments";
+import { rateConfiguredPool } from "./oscBudget";
 import { toFeedTenths } from "./poolFeedSplit";
 
 export interface PoolPreferenceFeedback {
@@ -117,12 +117,15 @@ export function describePoolPreference(
     actualParams && Array.isArray(actualParams.oscPools)
       ? actualPool(actualParams, preferred, requested)
       : null;
-  const segments = buildPoolSegments(actualParams);
   const fuel = resolveFuel(
     requested.fuelId,
     actualParams?.fuelOverrides ?? originalParams.fuelOverrides,
   );
-  const mean = actual ? segments[preferred]?.averageWatt : undefined;
+  const rated =
+    actual && actualParams && fuel
+      ? rateConfiguredPool(fuel, actual, actualParams)
+      : undefined;
+  const mean = rated?.feasible ? rated.watt : undefined;
   const requestedRate = Number.isFinite(requested.maxPerMin)
     ? (requested.maxPerMin ?? 0)
     : 0;

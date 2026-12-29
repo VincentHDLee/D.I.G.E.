@@ -69,8 +69,14 @@ export default function PoolDiagramSection({
               {row.remainderDenominator != null ? (
                 <span>
                   {row.remainderActualPerMin.toFixed(2)}
-                  {t("itemPerMin")} · 1/{row.remainderDenominator} ·{" "}
-                  {row.remainderWatt.toFixed(0)}w
+                  {t("itemPerMin")} ·{" "}
+                  {row.branch?.requiresLimiter === true && (
+                    <>
+                      {t("gateShort")} {String(row.branch.limiterSpeed)}/
+                      {t("itemPerMin")} ·{" "}
+                    </>
+                  )}
+                  1/{row.remainderDenominator} · {row.remainderWatt.toFixed(0)}w
                 </span>
               ) : null}
             </span>

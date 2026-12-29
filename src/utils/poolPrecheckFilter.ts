@@ -46,17 +46,25 @@ export interface PoolPrecheckReport extends PoolBatteryNeed {
  * - waste 不足以让电池撑过池熄火的解。
  * fail-open：出错时原样返回、report 为 null。
  */
-export function filterByPoolBattery<T extends { waste: number } & PoolSimShape>(
+export function filterByPoolBattery<
+  T extends { waste: number; effectiveParams?: CalcParams } & PoolSimShape,
+>(
   params: CalcParams,
   candidates: T[],
 ): { kept: T[]; report: PoolPrecheckReport | null } {
   try {
-    const cycles = computePoolFeedCycles(params);
+    // 每批候选来自同一轮求解，整批回退到禁用准入口时改用实际投料路径。
+    const actual = candidates[0]?.effectiveParams;
+    const applied =
+      actual && candidates.every((s) => s.effectiveParams === actual)
+        ? actual
+        : params;
+    const cycles = computePoolFeedCycles(applied);
     const simulated = candidates.filter((s) =>
       isPoolBranchSimulated(s, cycles),
     );
     const unsimulated = candidates.length - simulated.length;
-    const need = computePoolBatteryNeed(params);
+    const need = computePoolBatteryNeed(applied);
     if (!need || !(need.wNeed > 0)) {
       if (unsimulated === 0) return { kept: candidates, report: null };
       const usableEnergy = USABLE_JOULES;

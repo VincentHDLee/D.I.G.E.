@@ -11,10 +11,10 @@ import type { CalcParams, OscPoolConfig } from "../../../types/calc";
 import { resolveFuel } from "../../../utils/constants";
 import { buildBranchBlueprint } from "../../../utils/FactoryDesigner";
 import {
-  branchDeviceCount,
   deviceCostOfDenominator,
-  poolPowerForRate,
+  rateConfiguredPool,
 } from "../../../utils/oscBudget";
+import type { PoolGateContext } from "../../../utils/poolGatePolicy";
 import type { DiagramTranslate } from "./diagramTypes";
 
 /** 单条支路的画图数据（与 `OscillatingBranch` 同形，但只保留图表要用的字段） */
@@ -55,7 +55,7 @@ export interface PoolDiagramRow {
   branch: PoolDiagramBranch | null;
 }
 
-export interface BuildPoolDiagramRowsOptions {
+export interface BuildPoolDiagramRowsOptions extends PoolGateContext {
   /** 用户配置的池（关闭或空槽会被跳过） */
   oscPools?: OscPoolConfig[];
   /** 自定义燃料覆盖，与求解器同源 */
@@ -73,6 +73,8 @@ export interface BuildPoolDiagramRowsOptions {
 export function buildPoolDiagramRows({
   oscPools,
   fuelOverrides,
+  factoryRegion,
+  excludeItemGateLimiter,
   excludeBelt,
   t,
 }: BuildPoolDiagramRowsOptions): PoolDiagramRow[] {
@@ -83,13 +85,15 @@ export function buildPoolDiagramRows({
     const fuel = resolveFuel(pool.fuelId, fuelOverrides);
     const perMin = Number(pool.maxPerMin) || 0;
     if (!fuel || !(perMin > 0)) continue;
-    const rated = poolPowerForRate(fuel, perMin, {
-      deviceLimit: pool.deviceLimit,
+    const rated = rateConfiguredPool(fuel, pool, {
+      factoryRegion,
+      excludeItemGateLimiter,
     });
+    if (!rated.feasible) continue;
+    const requiresLimiter = rated.remainderLimiterPerMin !== 30;
+    const localD = rated.remainderLocalDenominator;
     const cost =
-      rated.remainderDenominator != null
-        ? deviceCostOfDenominator(rated.remainderDenominator)
-        : null;
+      localD != null ? deviceCostOfDenominator(localD, requiresLimiter) : null;
     const split2 = cost?.two ?? 0;
     const split3 = cost?.three ?? 0;
     const bandPerMinute = 60 / Math.max(fuel.burnTime, 1e-9);
@@ -97,7 +101,8 @@ export function buildPoolDiagramRows({
       id: pool.id,
       watt: rated.watt,
       perMinute:
-        (rated.bands.generators * 60) / fuel.burnTime + rated.remainderPerMin,
+        (rated.bands.generators * 60) / fuel.burnTime +
+        rated.remainderActualPerMin,
       fullBands: rated.bands.generators,
       bandsSummary:
         rated.bands.generators > 0
@@ -116,7 +121,7 @@ export function buildPoolDiagramRows({
       remainderActualPerMin: rated.remainderActualPerMin,
       remainderWatt: rated.remainderWatt,
       remainderDeviceCost: rated.remainderDeviceCost,
-      remainderDenominator: rated.remainderDenominator,
+      remainderDenominator: localD,
       bands: rated.bands.generators,
       bandBranch:
         rated.bands.generators === 1
@@ -133,16 +138,21 @@ export function buildPoolDiagramRows({
       deviceCost: rated.deviceCost,
       fuelId: fuel.id,
       branch:
-        rated.remainderDenominator != null
+        rated.remainderDenominator != null && localD != null
           ? {
               denominator: rated.remainderDenominator,
+              localDenominator: localD,
+              requiresLimiter,
+              limiterSpeed: requiresLimiter
+                ? rated.remainderLimiterPerMin
+                : null,
+              branchInterval: 60 / rated.remainderActualPerMin,
               power: rated.remainderWatt,
               fuelId: fuel.id,
               phaseOffsetCells: 0,
               splitterCount: { split2, split3, total: split2 + split3 },
               blueprint: buildBranchBlueprint(split3, split2, excludeBelt),
-              // 显示实际投料（满速带 + 零头 30/D），向下取档后恒 ≤ 申请量
-              description: `${(rated.bands.generators * bandPerMinute + rated.remainderActualPerMin).toFixed(2)}${t("itemPerMin")} · ${t("diagramDevices")} ${branchDeviceCount(split2, split3, 0, false)}`,
+              description: `${rated.remainderActualPerMin.toFixed(2)}${t("itemPerMin")} · ${t("diagramDevices")} ${rated.remainderDeviceCost}`,
             }
           : null,
     });

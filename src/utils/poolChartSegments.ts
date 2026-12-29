@@ -8,27 +8,26 @@
  */
 import type { CalcParams } from "../types/calc";
 import { resolveFuel } from "./constants";
-import { normalizeDeviceLimit, poolPowerForRate } from "./oscBudget";
+import { rateConfiguredPool } from "./oscBudget";
 import { splitPoolFeed } from "./poolFeedSplit";
+import { buildPoolSegment, type PoolSegment } from "./poolTiming";
 
-export interface PoolSegment {
-  /** 满速带恒定功率（W） */
-  constant: number;
-  /** 余量支路燃烧时的瞬时功率（燃料额定功率，W）：亮灯段高度 */
-  pulseWatt: number;
-  /** 震荡周期（秒）= 2·D；0 = 没有震荡支路 */
-  cycle: number;
-  /** 每个周期内的燃烧时长（秒）= min(burnTime, cycle) */
-  onDuration: number;
-  /** 该池平均功率（W）= poolPowerForRate().watt（满速带 + 余量均值）：标题/摘要用 */
-  averageWatt: number;
-}
+export type { PoolSegment } from "./poolTiming";
 
 export type PoolSegments = PoolSegment[];
 
 /** 由参数里的 oscPools 生成分段（与仿真同口径；含 fuelOverrides、设备上限规范化） */
 export function buildPoolSegments(
-  params: Pick<CalcParams, "oscPools" | "fuelOverrides"> | null | undefined,
+  params:
+    | Pick<
+        CalcParams,
+        | "oscPools"
+        | "fuelOverrides"
+        | "factoryRegion"
+        | "excludeItemGateLimiter"
+      >
+    | null
+    | undefined,
 ): PoolSegments {
   const out: PoolSegments = [];
   for (const pool of params?.oscPools ?? []) {
@@ -42,18 +41,8 @@ export function buildPoolSegments(
       params?.fuelOverrides,
     );
     if (!feed.active) continue;
-    const rated = poolPowerForRate(fuel, feed.ratePerMin, {
-      deviceLimit: normalizeDeviceLimit(pool.deviceLimit),
-    });
-    const cycle =
-      rated.remainderDenominator != null ? 2 * rated.remainderDenominator : 0;
-    out.push({
-      constant: rated.bands.watt,
-      pulseWatt: fuel.power,
-      cycle,
-      onDuration: cycle > 0 ? Math.min(fuel.burnTime, cycle) : 0,
-      averageWatt: rated.watt,
-    });
+    const rated = rateConfiguredPool(fuel, pool, params ?? {});
+    if (rated.feasible) out.push(buildPoolSegment(fuel, rated));
   }
   return out;
 }
@@ -67,8 +56,13 @@ export function poolWattAt(
   return segments.reduce((sum, seg) => {
     const position =
       seg.cycle > 0 ? ((seconds % seg.cycle) + seg.cycle) % seg.cycle : 0;
-    const on = position < seg.onDuration ? seg.pulseWatt : 0;
-    return sum + seg.constant + on;
+    const lit = seg.burnStarts
+      ? seg.burnStarts.some(
+          (start) =>
+            (position - start + seg.cycle) % seg.cycle < seg.onDuration,
+        )
+      : position < seg.onDuration;
+    return sum + seg.constant + (lit ? seg.pulseWatt : 0);
   }, 0);
 }
 

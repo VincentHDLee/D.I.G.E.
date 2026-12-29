@@ -24,7 +24,8 @@ export function projectParamsForMode(
     ...source,
     oscPools: [],
     manualBaseLines: [],
-    autoPlanBasePools: false,
+    // 普通模式始终允许双轨；只有高级模式下用户显式关闭才禁止自动常驻。
+    autoPlanBasePools: true,
     autoPhase: false,
     phaseOffsetBranch1: 0,
     phaseOffsetBranch2: 0,

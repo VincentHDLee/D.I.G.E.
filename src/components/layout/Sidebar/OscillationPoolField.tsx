@@ -7,7 +7,7 @@ import { FUEL_OPTIONS_DISPLAY, resolveFuel } from "../../../utils/constants";
 import {
   DEFAULT_DEVICE_LIMIT,
   normalizeDeviceLimit,
-  poolPowerForRate,
+  rateConfiguredPool,
   singleBranchRange,
   uniformPowerLimit,
 } from "../../../utils/oscBudget";
@@ -131,9 +131,8 @@ export default function OscillationPoolField({
     params.fuelOverrides,
   );
   const range = fuel ? singleBranchRange(fuel, { deviceLimit }) : null;
-  const rated = fuel
-    ? poolPowerForRate(fuel, maxPerMin, { deviceLimit })
-    : null;
+  const rated =
+    fuel && active ? rateConfiguredPool(fuel, active, params) : null;
   // 与侧栏普通档位预览共用实际到料量，避免将多台合计误作单池。
   const uniform =
     fuel &&
@@ -170,7 +169,9 @@ export default function OscillationPoolField({
     );
     return (
       basePerMin +
-      (rated ? rated.bands.generators * fullSpeed + rated.remainderPerMin : 0)
+      (rated?.feasible
+        ? rated.bands.generators * fullSpeed + rated.remainderActualPerMin
+        : 0)
     );
   })();
 
@@ -540,17 +541,17 @@ export default function OscillationPoolField({
                         })}
                       </p>
                     )}
-                    {feed.residentCount > 0 ? (
+                    {rated.bands.generators > 0 ? (
                       <>
                         <p className="text-endfield-text/60">
                           {t(
-                            feed.needsOscillation
+                            rated.remainderPerMin > 0
                               ? "oscPoolFeedSplit"
                               : "oscPoolFeedBandOnly",
                             {
-                              count: feed.residentCount,
+                              count: rated.bands.generators,
                               rate: fmt(feed.fullSpeedPerMin, 2),
-                              remainder: fmt(feed.remainderPerMin, 2),
+                              remainder: fmt(rated.remainderPerMin, 2),
                             },
                           )}
                         </p>

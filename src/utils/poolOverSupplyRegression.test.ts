@@ -47,6 +47,9 @@ describe("方案 B：池满速带超出目标的纯常驻解", () => {
     const [sol] = solutions;
     assert.ok(Math.abs(sol.waste - 2600) < 1, `waste=${sol.waste}`);
     assert.ok(Math.abs(sol.avgPower - 6600) < 1, `avg=${sol.avgPower}`);
+    assert.deepEqual(sol.powerLog, [6600, 6600]);
+    assert.deepEqual(sol.precisePowerLog, sol.powerLog);
+    assert.deepEqual(sol.poolPowerLog, [6400, 6400]);
     assert.ok(sol.minBatteryPercent > 50, `minB%=${sol.minBatteryPercent}`);
     assert.ok(sol.poolOverSupply, "必须挂 poolOverSupply");
     assert.ok(Math.abs(sol.poolOverSupply.overPercent - 65) < 0.5);

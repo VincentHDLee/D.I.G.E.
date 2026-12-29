@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CalcParams } from "../types/calc";
 import { DEFAULT_PARAMS } from "./defaultParams";
+import { FactoryDesigner } from "./FactoryDesigner";
 import { projectParamsForMode } from "./modePolicy";
 
 const base: CalcParams = {
@@ -32,7 +33,7 @@ describe("projectParamsForMode：模式间输入隔离", () => {
     const next = projectParamsForMode(base, "oscillate");
     assert.deepEqual(next.oscPools, []);
     assert.deepEqual(next.manualBaseLines, []);
-    assert.equal(next.autoPlanBasePools, false);
+    assert.equal(next.autoPlanBasePools, true);
   });
 
   it("普通模式清零四路，回到高级后可恢复手动相位", () => {
@@ -64,5 +65,42 @@ describe("projectParamsForMode：模式间输入隔离", () => {
     const snapshot = JSON.stringify(base);
     projectParamsForMode(base, "oscillate");
     assert.equal(JSON.stringify(base), snapshot);
+  });
+  it("高级模式关闭补齐时只允许手动常驻，普通模式仍保留双轨", () => {
+    const params = {
+      ...DEFAULT_PARAMS,
+      targetPower: 9800,
+      primaryFuelId: "wulingHigh",
+      secondaryFuelId: "none",
+      autoPlanBasePools: false,
+      manualBaseLines: [{ id: "mid", fuelId: "wulingMid", count: 1 }],
+    };
+    const off = new FactoryDesigner(
+      projectParamsForMode(params, "custom"),
+    ).solveCandidates();
+    assert.ok(off.length);
+    assert.ok(
+      off.every(
+        (s) =>
+          s.baseDetails?.autoBaseCount === 0 &&
+          s.baseConfig.totalPower === 3400,
+      ),
+    );
+    const on = new FactoryDesigner({
+      ...params,
+      autoPlanBasePools: true,
+    }).solveCandidates();
+    assert.ok(
+      on.some(
+        (s) =>
+          s.baseDetails?.autoBaseCount === 1 &&
+          s.baseConfig.totalPower === 9800,
+      ),
+    );
+    const ordinary = new FactoryDesigner(
+      projectParamsForMode(params, "oscillate"),
+    ).solveCandidates();
+    assert.ok(ordinary.some((s) => s.baseConfig.totalPower === 6600));
+    assert.ok(ordinary.some((s) => s.baseConfig.totalPower === 200));
   });
 });

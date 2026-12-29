@@ -4,7 +4,7 @@
 import type { CalcParams } from "../types/calc";
 import { SEARCH_MAX_WASTE } from "../types/matrix";
 import { CONSTANTS, resolveFuel } from "./constants";
-import { normalizeDeviceLimit, poolPowerForRate } from "./oscBudget";
+import { rateConfiguredPool } from "./oscBudget";
 import {
   computePoolBatteryNeed,
   type PoolPrecheckReport,
@@ -101,9 +101,8 @@ function poolRatedWatt(params: CalcParams): number {
     if (!fuel) continue;
     const feed = splitPoolFeed(cfg.fuelId, cfg.maxPerMin, params.fuelOverrides);
     if (!feed.active) continue;
-    sum += poolPowerForRate(fuel, feed.ratePerMin, {
-      deviceLimit: normalizeDeviceLimit(cfg.deviceLimit),
-    }).watt;
+    const rated = rateConfiguredPool(fuel, cfg, params);
+    if (rated.feasible) sum += rated.watt;
   }
   return sum;
 }
@@ -149,9 +148,7 @@ export function diagnoseNoSolution(
       continue;
     const fuel = resolveFuel(pool.fuelId, params.fuelOverrides);
     if (!fuel) continue;
-    const plan = poolPowerForRate(fuel, pool.maxPerMin, {
-      deviceLimit: pool.deviceLimit,
-    });
+    const plan = rateConfiguredPool(fuel, pool, params);
     if (!plan.feasible) {
       return { primaryHint: t("oscPoolInvalidBudget"), secondaryHints: [] };
     }

@@ -3,6 +3,7 @@ import test from "node:test";
 import type { CalcParams, SolutionResult } from "../types/calc";
 import { DEFAULT_PARAMS } from "./defaultParams";
 import { FactoryDesigner } from "./FactoryDesigner";
+import { diagnoseNoSolution } from "./failureDiagnose";
 import {
   poolDownMinTenths,
   poolUpMaxTenths,
@@ -57,6 +58,27 @@ function poolVariant(base: SolutionResult, params: CalcParams): SolutionResult {
   };
   return { ...base, effectiveParams: actual };
 }
+
+test("回退到不限速后按真实 48s 周期预检，保留原投料及冗余窗口", () => {
+  const params = {
+    ...request(true, 1.4),
+    targetPower: 4500,
+    factoryRegion: "wuling" as const,
+    primaryFuelId: "wulingHigh",
+  };
+  const chain = solve(params);
+  const sol = chain.result.solutions[0];
+  assert.equal(chain.trace.length, 1);
+  assert.equal(sol.period, 48);
+  assert.ok(Math.abs(sol.avgPower - (200 + (6400 * 40) / 48)) < 1e-6);
+  assert.equal(sol.effectiveParams?.oscPools?.[0].allowGate, false);
+  assert.equal(sol.effectiveParams?.oscPools?.[0].maxPerMin, 1.4);
+  assert.equal(params.oscPools?.[0].allowGate, undefined);
+  assert.equal(
+    describePoolPreference(params, sol)?.poolAverageW,
+    (6400 * 40) / 48,
+  );
+});
 
 test("有效自定义池默认参与保留意图，不再需要旧偏好开关", () => {
   const base = solve(request()).result;
@@ -115,6 +137,53 @@ test("锁定只能匹配原投料，不能用更高档解冒充锁定成功", ()
     describePoolPreference(request(true), variant)?.kind,
     "no_match",
   );
+});
+
+test("锁定池的常驻带或余量分支超出设备预算时停止求解并提示调整预算", () => {
+  for (const limits of [
+    { maxPerMin: 1.5, deviceLimit: 1 },
+    { maxPerMin: 1.4, deviceLimit: 5 },
+  ]) {
+    const params: CalcParams = {
+      ...DEFAULT_PARAMS,
+      targetPower: 7665,
+      oscPools: [
+        {
+          id: "locked",
+          enabled: true,
+          fuelId: "wulingMid",
+          lockFeedRate: true,
+          ...limits,
+        },
+      ],
+    };
+    const chain = solve(params);
+    assert.equal(chain.trace[0].candidatesBefore, 0);
+    assert.equal(chain.triggered, false);
+    assert.equal(chain.result.solutions.length, 0);
+    assert.equal(
+      diagnoseNoSolution(params, (key) => key, chain.report).primaryHint,
+      "oscPoolInvalidBudget",
+    );
+  }
+});
+
+test("未锁定或停用的超预算池允许回退，预算刚好够用的锁定池参与仿真", () => {
+  const params = { ...DEFAULT_PARAMS, targetPower: 7665 };
+  const pool = {
+    id: "pool_1",
+    enabled: true,
+    fuelId: "wulingMid",
+    lockFeedRate: true,
+    maxPerMin: 1.5,
+    deviceLimit: 1,
+  };
+  for (const change of [{ lockFeedRate: false }, { enabled: false }]) {
+    const chain = solve({ ...params, oscPools: [{ ...pool, ...change }] });
+    assert.ok(chain.result.solutions.length > 0);
+  }
+  const valid = solve({ ...params, oscPools: [{ ...pool, deviceLimit: 2 }] });
+  assert.equal(valid.result.solutions[0].poolPowerLog?.[0], 3200);
 });
 
 test("锁定的有限计划只保留原投料档位，不新增维度或独立预算", () => {

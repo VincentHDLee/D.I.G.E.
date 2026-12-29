@@ -415,7 +415,8 @@ export class PowerCycleSimulator {
           const overlap = Math.min(burnEnd, i + 1) - Math.max(burnStart, i);
           if (overlap <= 0) continue;
           powerTimeline[i] += branchFuel.power * overlap;
-          branchBurnTimeline[branchIndex][i] = 1;
+          // 保存本秒内实际燃烧时长（0..1），分项曲线与总功率共用重叠积分。
+          branchBurnTimeline[branchIndex][i] += overlap;
         }
       }
     }

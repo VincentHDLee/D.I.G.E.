@@ -60,6 +60,8 @@ export function applyPoolSimulation(
   if (host.poolBranches.length === 0) {
     // 只有满速带：恒定供给，直接并入均值，并按真实均值复查浪费上限
     out.avgPower += host.poolBandWatt;
+    out.powerLog = out.powerLog.map((w) => w + host.poolBandWatt);
+    out.precisePowerLog = out.precisePowerLog.map((w) => w + host.poolBandWatt);
     out.waste = out.avgPower - host.originalTargetPower;
     if (out.waste > wasteCap + 0.5) {
       // 方案 B：池满速带本身（未钳制的 rated 功率）就 ≥ 目标 + 冗余上限时，

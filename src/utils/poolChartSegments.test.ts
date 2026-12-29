@@ -41,6 +41,7 @@ describe("resolveLogSecondsPerPoint：5760 s 周期 / 12 s 每点", () => {
 
 describe("buildPoolSegments：1/64 高容武陵（6400 W、40 s、周期 128 s）", () => {
   const segs = buildPoolSegments({
+    factoryRegion: "valley",
     oscPools: [
       {
         id: "p1",
@@ -106,6 +107,7 @@ describe("buildPoolSegments：1/64 高容武陵（6400 W、40 s、周期 128 s�
 
   it("负时间仍按周期正确取样，不全部熄火", () => {
     const segs = buildPoolSegments({
+      factoryRegion: "valley",
       oscPools: [
         {
           id: "p1",

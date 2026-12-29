@@ -10,9 +10,102 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildPoolDiagramRows } from "../components/solution/SolutionDiagram/poolDiagramRows";
 import type { CalcParams, SolutionResult } from "../types/calc";
 import { DEFAULT_PARAMS } from "./defaultParams";
 import { FactoryDesigner } from "./FactoryDesigner";
+import {
+  buildPoolSegments,
+  poolAverageWatt,
+  poolWattAt,
+} from "./poolChartSegments";
+import {
+  computePoolBatteryNeed,
+  computePoolFeedCycles,
+} from "./poolPrecheckNeed";
+import { describePoolPreference } from "./poolPreference";
+
+describe("1177W 高容谷地池：准入口 12/分再九分，交替间隔 42s / 48s", () => {
+  const pool = {
+    id: "p1",
+    fuelId: "valleyHigh",
+    enabled: true,
+    deviceLimit: 48,
+    maxPerMin: 1.4,
+  };
+  const params: CalcParams = {
+    ...DEFAULT_PARAMS,
+    targetPower: 1177,
+    secondaryFuelId: "none",
+    oscPools: [pool],
+  };
+  const [solution] = new FactoryDesigner(params).solve().solutions;
+  const expectedPool = (t: number) =>
+    t < 40 || (t >= 42 && t < 82) ? 1100 : 0;
+  const expectedMean = (1100 * 80) / 90;
+
+  it("功率分项逐秒加总一致，池曲线使用仿真的到达相位", () => {
+    assert.equal(solution.branchCount, 0);
+    assert.equal(solution.period, 90);
+    assert.ok(Math.abs(solution.avgPower - 200 - expectedMean) < 1e-6);
+    for (let t = 0; t < 90; t++) {
+      assert.equal(solution.powerLog[t], 200 + expectedPool(t));
+      assert.equal(solution.poolPowerLog?.[t], expectedPool(t), `t=${t}`);
+    }
+  });
+  it("图表预览、报告与仿真共用准入口选档和完整周期", () => {
+    const segs = buildPoolSegments(params);
+    assert.ok(Math.abs(poolAverageWatt(segs) - expectedMean) < 1e-6);
+    assert.deepEqual(computePoolFeedCycles(params), [90]);
+    assert.equal(computePoolBatteryNeed(params)?.tOff, 8);
+    for (let t = 0; t < 90; t++)
+      assert.equal(poolWattAt(segs, t), expectedPool(t), `t=${t}`);
+    assert.equal(poolWattAt(segs, -48), 1100);
+    assert.equal(poolWattAt(segs, 132), 1100);
+  });
+  it("流程图按本地分母搭建，并计算准入口占用", () => {
+    const [row] = buildPoolDiagramRows({
+      ...params,
+      excludeBelt: true,
+      t: (key) => key,
+    });
+    assert.equal(row.branch?.limiterSpeed, 12);
+    assert.equal(row.branch?.localDenominator, 9);
+    assert.deepEqual(row.branch?.splitterCount, {
+      split2: 0,
+      split3: 2,
+      total: 2,
+    });
+    assert.equal(row.deviceCost, 15);
+    assert.equal(solution.poolFeedSplit?.[0].deviceCost, 15);
+    assert.ok(Math.abs(row.watt - expectedMean) < 1e-6);
+  });
+  it("前方停用池不会导致当前池的平均功率串位", () => {
+    const p = {
+      ...params,
+      oscPools: [{ ...pool, id: "off", enabled: false }, pool],
+    };
+    const preference = describePoolPreference(
+      p,
+      { ...solution, effectiveParams: p },
+      1,
+    );
+    assert.ok(preference?.poolAverageW);
+    assert.ok(Math.abs(preference.poolAverageW - expectedMean) < 1e-6);
+  });
+  it("全局或单池排除准入口时恢复 1/24 均匀分流", () => {
+    for (const p of [
+      { ...params, excludeItemGateLimiter: true },
+      { ...params, oscPools: [{ ...pool, allowGate: false }] },
+    ]) {
+      const segs = buildPoolSegments(p);
+      assert.equal(segs[0].cycle, 48);
+      assert.equal(poolWattAt(segs, 42), 0);
+      assert.deepEqual(computePoolFeedCycles(p), [48]);
+      assert.ok(Math.abs(poolAverageWatt(segs) - (1100 * 40) / 48) < 1e-6);
+    }
+  });
+});
 
 const TARGET = 5965;
 const CAPACITY = 100000;
