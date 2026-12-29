@@ -72,7 +72,11 @@ export default function Sidebar({
       markTargetPowerTouched();
       setParams((prev) => ({
         ...prev,
-        [key]: clampNumber(value, 0, PARAM_LIMITS.MAX_TARGET_POWER),
+        [key]: clampNumber(
+          feedMode === "binary" ? value : Math.trunc(Number(value)),
+          0,
+          PARAM_LIMITS.MAX_TARGET_POWER,
+        ),
       }));
       return;
     }

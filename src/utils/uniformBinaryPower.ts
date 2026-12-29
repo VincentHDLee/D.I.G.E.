@@ -3,12 +3,16 @@
  * 24/25 阻塞限流 + 均匀二进制 + 1/3 分流的 x、位串与下限**）。
  *
  * 口径来源：Endfield Skydoc《均匀二进制发电的应用实例》（@c，CC BY-SA 4.0）。
- * 只算参数，不改求解器、不模拟阻塞/回流、不生成游戏蓝图。
+ * 计算配比并复核理想投料周期，不模拟阻塞/回流，不生成游戏蓝图。
  */
 
 import type { CalcParams } from "../types/calc";
 import { MIN_BATTERY_CUTOFF } from "../types/matrix";
 import { CONSTANTS, FUELS, INPUT_SOURCES, resolveFuel } from "./constants";
+import {
+  measureUniformBinaryCycle,
+  type UniformBinaryCycle,
+} from "./uniformBinaryCycle";
 
 const SUPPORTED_FUELS: Readonly<
   Record<string, { bits: number; sourceMinPower: number }>
@@ -17,8 +21,8 @@ const SUPPORTED_FUELS: Readonly<
   wulingHigh: { bits: 13, sourceMinPower: 4540 },
 };
 
-/** 原文极差上界假设：M_dev < 2 s（《蓄电量极差计算》） */
-const M_DEV_BOUND_SECONDS = 2;
+/** 24/25 和二进制串联的时间偏差极差小于两个满带格位。 */
+const M_DEV_BOUND_SECONDS = 2 * CONSTANTS.BELT_INTERVAL;
 
 /** 原文构造的功率步长：24/25 × 1/3 × 1/2^k 作用于满带功率后恒为 5 W */
 const POWER_STEP_W = 5;
@@ -74,13 +78,18 @@ export interface UniformBinaryPlan {
   /** 去掉低位连续 0 后的可省略布线串（低位在左） */
   effectiveLsbBits: string;
   omittedLowZeros: number;
-  /** 按 ceil(目标功率 ÷ 单池功率) 推算的热能池台数 */
+  /** 不含基地发电的热能池平均功率 */
+  netPower: number;
+  cycle: UniformBinaryCycle;
+  /** 至少一种初相在稳态下无法留足项目的储电余量。 */
+  belowBatteryReserve: boolean;
+  /** 无排队点火所需的峰值并发台数 */
   poolCount: number;
   /** 原文标称最低功率 */
   sourceMinPower: number;
-  /** 按本项目 5% 硬线与极差上界反推的最低功率 */
+  /** 单池无重叠时，按 5% 余量与极差上界反推的保守总功率 */
   projectMinPower: number;
-  /** sourceMinPower 与 projectMinPower 的较严值 */
+  /** 低功率参考线，仅作提示；实际储电按完整周期单独判断。 */
   minSafePower: number;
   belowMinSafePower: boolean;
   limiterNumerator: 24;
@@ -113,10 +122,17 @@ export function evaluateUniformBinary(
     ...extra,
   });
 
-  if (!Number.isFinite(targetPower)) {
+  if (
+    !Number.isFinite(targetPower) ||
+    !Number.isSafeInteger(basePower) ||
+    basePower < 0 ||
+    !Number.isSafeInteger(basePower + POWER_STEP_W * (2 ** 13 - 1))
+  ) {
     return unavailable("invalid-target");
   }
 
+  if (!Object.hasOwn(SUPPORTED_FUELS, fuelId))
+    return unavailable("unsupported-fuel");
   const profile = SUPPORTED_FUELS[fuelId];
   const baseFuel = FUELS[fuelId];
   const effectiveFuel = resolveFuel(fuelId, input.fuelOverrides);
@@ -132,8 +148,10 @@ export function evaluateUniformBinary(
   }
 
   const inputSourceId = input.inputSourceId ?? "warehouse";
-  const inputSource = INPUT_SOURCES[inputSourceId] ?? INPUT_SOURCES.warehouse;
-  if (Math.abs(inputSource.speed - CONSTANTS.BELT_SPEED) > 1e-9) {
+  if (
+    inputSourceId !== "warehouse" ||
+    INPUT_SOURCES.warehouse.speed !== CONSTANTS.BELT_SPEED
+  ) {
     return unavailable("unsupported-input-source");
   }
 
@@ -152,17 +170,16 @@ export function evaluateUniformBinary(
   if (targetPower < basePower) {
     return unavailable("below-core-power", { bits });
   }
-  if (Math.abs(targetPower - basePower) < 1e-9) {
+  if (targetPower === basePower) {
     return unavailable("no-residual", { bits });
   }
-  if (targetPower > maxTargetPower + 1e-9) {
+  if (targetPower > maxTargetPower) {
     return unavailable("out-of-range", { bits, maxTargetPower });
   }
 
   const residual = targetPower - basePower;
   const rawX = residual / POWER_STEP_W;
-  const roundedX = Math.round(rawX);
-  if (Math.abs(rawX - roundedX) > 1e-9) {
+  if (!Number.isSafeInteger(rawX) || rawX < 1) {
     const floorX = Math.floor(rawX);
     const ceilX = Math.ceil(rawX);
     const nearestTargets: number[] = [];
@@ -175,8 +192,11 @@ export function evaluateUniformBinary(
     return unavailable("not-five-step", { bits, nearestTargets });
   }
 
-  const x = roundedX;
-  const averagePower = basePower + POWER_STEP_W * x;
+  const x = rawX;
+  const cycle = measureUniformBinaryCycle(x, bits, effectiveFuel);
+  const cellEnergy = effectiveFuel.power * effectiveFuel.burnTime;
+  const netPower = (cycle.cellsPerPeriod * cellEnergy) / cycle.periodSeconds;
+  const averagePower = basePower + netPower;
   const msbBits = x.toString(2).padStart(bits, "0");
   const lsbBits = [...msbBits].reverse().join("");
   let omittedLowZeros = 0;
@@ -188,18 +208,20 @@ export function evaluateUniformBinary(
   }
   const effectiveLsbBits = lsbBits.slice(omittedLowZeros);
 
-  const poolCount = Math.max(1, Math.ceil(targetPower / effectiveFuel.power));
-  const cellEnergy = effectiveFuel.power * effectiveFuel.burnTime;
+  const poolCount = cycle.peakBurning;
   const usableEnergy =
     CONSTANTS.BATTERY_CAPACITY * (1 - MIN_BATTERY_CUTOFF / 100);
-  const projectMinPower = Math.max(
-    0,
-    Math.ceil(
-      (cellEnergy - usableEnergy) /
-        ((effectiveFuel.burnTime - M_DEV_BOUND_SECONDS) * POWER_STEP_W),
-    ) * POWER_STEP_W,
-  );
-  const minSafePower = Math.max(projectMinPower, sourceMinPower);
+  const projectMinPower =
+    basePower +
+    Math.max(
+      0,
+      Math.ceil(
+        (cellEnergy - usableEnergy) /
+          ((effectiveFuel.burnTime - M_DEV_BOUND_SECONDS) * POWER_STEP_W),
+      ) * POWER_STEP_W,
+    );
+  // 外部仿真以电池承担的负载为输入。旧标称仅保留作参考，不能替代周期校验。
+  const minSafePower = Math.max(projectMinPower, basePower + sourceMinPower);
 
   return {
     status: "ok",
@@ -211,6 +233,9 @@ export function evaluateUniformBinary(
     x,
     maxX,
     averagePower,
+    netPower,
+    cycle,
+    belowBatteryReserve: cycle.worstSwingJ > usableEnergy,
     msbBits,
     lsbBits,
     effectiveLsbBits,

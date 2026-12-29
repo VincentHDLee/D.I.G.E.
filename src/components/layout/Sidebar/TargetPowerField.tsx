@@ -43,7 +43,7 @@ export default function TargetPowerField({
             min="0"
             max={PARAM_LIMITS.MAX_TARGET_POWER}
             value={value}
-            onChange={(e) => onChange(parseInt(e.target.value, 10) || 0)}
+            onChange={(e) => onChange(e.currentTarget.valueAsNumber || 0)}
             onKeyDown={(e) => e.key === "Enter" && onCalculate?.()}
             className="flex-1 bg-endfield-gray border border-endfield-gray-light px-3 py-2 text-sm text-endfield-text-light focus:border-endfield-yellow focus:outline-none"
             aria-describedby="target-power-desc"

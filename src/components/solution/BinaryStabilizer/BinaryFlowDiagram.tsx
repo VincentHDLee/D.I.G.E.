@@ -103,7 +103,7 @@ export default function BinaryFlowDiagram({
           <FlowNode
             tone="gen"
             label={t("binaryDiagramPools", { count: plan.poolCount })}
-            detail={`${fuelPower} W`}
+            detail={`${plan.poolCount} × ${fuelPower} W`}
           />
         </div>
       </div>

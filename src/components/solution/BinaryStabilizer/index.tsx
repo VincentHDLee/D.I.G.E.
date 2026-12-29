@@ -35,6 +35,14 @@ const VIEW_BUTTON_ACTIVE =
 const VIEW_BUTTON_INACTIVE =
   "border-endfield-gray-light text-endfield-text/70 hover:border-endfield-yellow/60";
 
+function reserveRange(bestSwingJ: number, worstSwingJ: number) {
+  const remaining = (swing: number) =>
+    (CONSTANTS.BATTERY_CAPACITY - swing) / 1000;
+  return bestSwingJ === worstSwingJ
+    ? String(remaining(worstSwingJ))
+    : `${remaining(worstSwingJ)} – ${remaining(bestSwingJ)}`;
+}
+
 function Metric({
   label,
   children,
@@ -190,14 +198,35 @@ export default function BinaryStabilizer({ params }: BinaryStabilizerProps) {
               <div className="mt-4 border-t border-endfield-gray-light/70 pt-3 space-y-1 text-[11px] sm:text-xs text-endfield-text/70">
                 <div>
                   <code className="font-mono text-endfield-text-light">
-                    200 + 5 × {result.x} = {result.averagePower} W
+                    {result.basePower} + 5 × {result.x} = {result.averagePower}{" "}
+                    W
                   </code>
                 </div>
                 <div>
                   <code className="font-mono text-endfield-text-light">
-                    24/25 × 1/3 × {result.x} / 2^{result.bits}
+                    {result.fullBeltPower} × 24/25 × {result.x}/2^{result.bits}{" "}
+                    × 1/3 = {result.netPower} W
                   </code>
                 </div>
+              </div>
+
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <Metric label={t("binaryNet")}>
+                  {result.netPower} W
+                  <span className="block text-xs font-normal text-endfield-text/70">
+                    {t("binaryCycles", {
+                      period: result.cycle.periodSeconds,
+                      cells: result.cycle.cellsPerPeriod,
+                    })}
+                  </span>
+                </Metric>
+                <Metric label={t("binarySteadyRange")}>
+                  {reserveRange(
+                    result.cycle.bestSwingJ,
+                    result.cycle.worstSwingJ,
+                  )}{" "}
+                  kJ
+                </Metric>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -245,20 +274,22 @@ export default function BinaryStabilizer({ params }: BinaryStabilizerProps) {
               </p>
             </section>
 
-            {result.belowMinSafePower ? (
+            {result.belowBatteryReserve ? (
               <section
                 role="alert"
-                className="border-l-2 border-endfield-yellow bg-endfield-yellow/10 px-3 py-3 sm:px-4 sm:py-4"
+                className={`border-l-2 px-3 py-3 text-sm sm:px-4 sm:py-4 ${result.cycle.worstSwingJ >= CONSTANTS.BATTERY_CAPACITY ? "border-red-400 bg-red-400/10 text-red-400" : "border-endfield-yellow bg-endfield-yellow/10 text-endfield-yellow"}`}
               >
-                <p className="text-sm text-endfield-yellow leading-relaxed">
-                  {t("binaryBelowMinSafe", {
-                    min: result.minSafePower,
-                    source: result.sourceMinPower,
-                    project: result.projectMinPower,
-                  })}
-                </p>
+                {result.cycle.worstSwingJ >= CONSTANTS.BATTERY_CAPACITY
+                  ? t("binaryDry")
+                  : t("binaryLowReserve")}
               </section>
             ) : null}
+
+            {result.belowMinSafePower && (
+              <p className="text-xs text-endfield-text/80">
+                {t("binaryBelowMinSafe", { min: result.minSafePower })}
+              </p>
+            )}
 
             <section className="border border-endfield-gray-light bg-endfield-gray/30 p-3 sm:p-4">
               <CollapsibleSection

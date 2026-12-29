@@ -11,7 +11,7 @@
  * - 24/25 阻塞限流器：按文档图的 6×10 格阵复刻（含 conveyor_bridge、四路
  *   converger、底部双 splitter 与 3×3 箱子）；箱子用 overlay 表示；
  * - 只读 `UniformBinaryPlan`，不引用/修改 `FactoryDesigner`、`buildBranchBlueprint`
- *   或震荡求解逻辑；图块全部复用 BlueprintCell 已有 partId（另加两种弯带 id）。
+ *   或震荡求解逻辑。弯带按入口边和出口边命名。
  */
 
 import type { UniformBinaryPlan } from "./uniformBinaryPower";
@@ -140,7 +140,7 @@ export function buildBinaryBlueprintGrid(
       hasTopLoop = true;
       set(TOP_LOOP_ROW, leftCol, part("belt_corner_bottom_right"));
       set(TOP_LOOP_ROW, gapCol, belt("LEFT"));
-      set(TOP_LOOP_ROW, rightCol, part("left_turn_belt", "UP"));
+      set(TOP_LOOP_ROW, rightCol, part("belt_corner_left_bottom"));
       set(TOP_LOOP_SIDE_ROW, leftCol, belt("UP"));
       set(TOP_LOOP_SIDE_ROW, rightCol, belt("DOWN"));
       set(BOTTOM_ROW, gapCol, belt("LEFT"));
@@ -148,7 +148,7 @@ export function buildBinaryBlueprintGrid(
       hasBottomLoop = true;
       set(BOTTOM_LOOP_ROW, leftCol, part("belt_corner_top_right"));
       set(BOTTOM_LOOP_ROW, gapCol, belt("LEFT"));
-      set(BOTTOM_LOOP_ROW, rightCol, part("right_turn_belt", "DOWN"));
+      set(BOTTOM_LOOP_ROW, rightCol, part("belt_corner_left_top"));
       set(BOTTOM_LOOP_SIDE_ROW, leftCol, belt("DOWN"));
       set(BOTTOM_LOOP_SIDE_ROW, rightCol, belt("UP"));
       set(TOP_ROW, gapCol, belt("LEFT"));
@@ -207,7 +207,7 @@ export function buildLimiter245BlueprintGrid(): BinaryBlueprintGrid {
   set(5, 3, splitter("LEFT"));
 
   // 上方回路
-  set(0, 1, part("belt_corner_bottom_right"));
+  set(0, 1, part("belt_corner_right_bottom"));
   for (let col = 2; col <= 7; col += 1) set(0, col, belt("RIGHT"));
   set(0, 8, part("left_turn_belt", "UP"));
 
@@ -215,22 +215,22 @@ export function buildLimiter245BlueprintGrid(): BinaryBlueprintGrid {
   set(1, 0, belt("LEFT"));
   set(1, 3, belt("LEFT"));
   set(1, 4, belt("LEFT"));
-  // 上方回路右侧下行（接右侧 splitter）
+  // 右侧分流器上行回流至左侧桥
   set(1, 8, belt("UP"));
   // 8/25 弯带（从上方 splitter 向下汇入）
   set(2, 1, belt("DOWN"));
   set(2, 2, part("belt_corner_top_right"));
   set(2, 3, belt("LEFT"));
-  set(2, 4, part("left_turn_belt", "UP"));
+  set(2, 4, part("belt_corner_left_bottom"));
   // 右侧输出
   set(2, 9, belt("LEFT"));
   // 两侧的竖向 / 下方回路
-  set(3, 8, part("left_turn_belt", "UP"));
+  set(3, 8, belt("DOWN"));
   set(4, 1, belt("UP"));
   set(4, 2, belt("UP"));
   set(4, 3, belt("UP"));
   set(4, 8, belt("DOWN"));
-  set(5, 1, part("belt_corner_top_right"));
+  set(5, 1, part("belt_corner_right_top"));
   for (let col = 4; col <= 7; col += 1) set(5, col, belt("RIGHT"));
   set(5, 8, part("right_turn_belt", "DOWN"));
 

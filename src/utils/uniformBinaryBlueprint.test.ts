@@ -76,14 +76,14 @@ describe("buildBinaryBlueprintGrid：文档 5600 W 省略低位 0 后示例", ()
     // 1→0（col 5→7）：下回路
     assert.equal(partId(at(6, 5)), "belt_corner_top_right");
     assert.equal(partId(at(6, 6)), "belt");
-    assert.equal(partId(at(6, 7)), "right_turn_belt");
+    assert.equal(partId(at(6, 7)), "belt_corner_left_top");
     assert.equal(face(at(5, 5)), "DOWN");
     assert.equal(face(at(5, 7)), "UP");
     assert.equal(partId(at(2, 6)), "belt");
     // 0→1（col 10→12）：上回路
     assert.equal(partId(at(0, 10)), "belt_corner_bottom_right");
     assert.equal(partId(at(0, 11)), "belt");
-    assert.equal(partId(at(0, 12)), "left_turn_belt");
+    assert.equal(partId(at(0, 12)), "belt_corner_left_bottom");
     assert.equal(face(at(1, 10)), "UP");
     assert.equal(face(at(1, 12)), "DOWN");
     assert.equal(partId(at(4, 11)), "belt");
@@ -135,11 +135,13 @@ describe("buildLimiter245BlueprintGrid：24/25 阻塞限流器", () => {
     assert.equal(partId(at(5, 2)), "splitter");
     assert.equal(partId(at(5, 3)), "splitter");
     assert.equal(face(at(5, 2)), "LEFT");
-    assert.equal(partId(at(0, 1)), "belt_corner_bottom_right");
+    assert.equal(partId(at(0, 1)), "belt_corner_right_bottom");
     assert.equal(partId(at(0, 8)), "left_turn_belt");
     assert.equal(partId(at(2, 2)), "belt_corner_top_right");
-    assert.equal(partId(at(2, 4)), "left_turn_belt");
-    assert.equal(partId(at(5, 1)), "belt_corner_top_right");
+    assert.equal(partId(at(2, 4)), "belt_corner_left_bottom");
+    assert.equal(partId(at(3, 8)), "belt");
+    assert.equal(face(at(3, 8)), "DOWN");
+    assert.equal(partId(at(5, 1)), "belt_corner_right_top");
     assert.equal(partId(at(5, 8)), "right_turn_belt");
   });
 

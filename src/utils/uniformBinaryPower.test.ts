@@ -46,15 +46,17 @@ describe("evaluateUniformBinary：原文例子与位串", () => {
     assert.equal(plan.effectiveLsbBits, "1010111100");
   });
 
-  it("高容 4540 W：x=868，等于原文最低标称，不触发保守下限警告", () => {
+  it("高容 4540 W 总负载不能直接与原文参考值比较", () => {
     const plan = ok(
       evaluateUniformBinary({ targetPower: 4540, fuelId: "wulingHigh" }),
     );
     assert.equal(plan.x, 868);
     assert.equal(plan.sourceMinPower, 4540);
-    assert.equal(plan.projectMinPower, 4240);
-    assert.equal(plan.minSafePower, 4540);
-    assert.equal(plan.belowMinSafePower, false);
+    assert.equal(plan.projectMinPower, 4675);
+    assert.equal(plan.belowMinSafePower, true);
+    assert.equal(plan.netPower, 4340);
+    assert.equal(plan.cycle.worstSwingJ, 98760);
+    assert.equal(plan.belowBatteryReserve, true);
   });
 
   it("中容 770 W：等于原文标称，但低于本项目 5% 硬线推算，标出警告", () => {
@@ -63,9 +65,72 @@ describe("evaluateUniformBinary：原文例子与位串", () => {
     );
     assert.equal(plan.x, 114);
     assert.equal(plan.sourceMinPower, 770);
-    assert.equal(plan.projectMinPower, 870);
-    assert.equal(plan.minSafePower, 870);
+    assert.equal(plan.projectMinPower, 1120);
+    assert.equal(plan.minSafePower, 1120);
     assert.equal(plan.belowMinSafePower, true);
+  });
+});
+
+describe("二进制储能口径与并发点火", () => {
+  it("1000 W 总负载对应 800 W 净负载，最理想相位仍会跌破 5%", () => {
+    const p = ok(
+      evaluateUniformBinary({ targetPower: 1000, fuelId: "wulingMid" }),
+    );
+    assert.equal(p.netPower, 800);
+    assert.equal(p.cycle.bestSwingJ, 96000);
+    assert.equal(p.cycle.worstSwingJ, 97600);
+    assert.equal(p.belowBatteryReserve, true);
+    const shifted = ok(
+      evaluateUniformBinary({
+        targetPower: 1300,
+        basePower: 500,
+        fuelId: "wulingMid",
+      }),
+    );
+    assert.equal(shifted.projectMinPower, 1420);
+    assert.deepEqual(shifted.cycle, p.cycle);
+  });
+  it("实际多池峰值取决于点火间距；最高位也可能缺电", () => {
+    const plan = (targetPower: number, fuelId = "wulingMid") =>
+      ok(evaluateUniformBinary({ targetPower, fuelId }));
+    assert.equal(plan(3250).poolCount, 1);
+    assert.equal(plan(3400).poolCount, 2);
+    assert.equal(plan(5600).cycle.worstSwingJ, 29200);
+    const high = plan(41155, "wulingHigh");
+    assert.equal(high.cycle.worstSwingJ, 117330);
+    assert.equal(high.belowBatteryReserve, true);
+    assert.equal(high.belowMinSafePower, false);
+  });
+  it("分开标注保守估算与逐档校验", () => {
+    const p = ok(
+      evaluateUniformBinary({ targetPower: 1115, fuelId: "wulingMid" }),
+    );
+    assert.equal(p.belowMinSafePower, true);
+    assert.equal(p.belowBatteryReserve, false);
+    assert.equal(
+      ok(evaluateUniformBinary({ targetPower: 1120, fuelId: "wulingMid" }))
+        .belowMinSafePower,
+      false,
+    );
+  });
+  it("不接收坏输入源、原型属性、非有限基准、伪 5 W 档位", () => {
+    for (const override of [
+      { inputSourceId: "broken" },
+      { fuelId: "constructor" },
+      { basePower: NaN },
+      { basePower: -1 },
+      { targetPower: 200.000000002 },
+      { targetPower: 5600.000000001 },
+    ]) {
+      assert.equal(
+        evaluateUniformBinary({
+          targetPower: 5600,
+          fuelId: "wulingMid",
+          ...override,
+        }).status,
+        "unavailable",
+      );
+    }
   });
 });
 

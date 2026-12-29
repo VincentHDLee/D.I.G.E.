@@ -40,16 +40,16 @@ describe("BinaryStabilizer：均匀二进制稳流页面", () => {
     assert.ok(html.includes("000111000010"), "应显示低位在左的位串");
     assert.ok(html.includes("111000010"), "应显示省略低位 0 后的布线串");
     assert.ok(html.includes("24/25"), "应显示 24/25 阻塞限流器");
+    assert.ok(html.includes("未使用的电池应回仓"), "说明应提醒回仓");
     assert.ok(
-      html.includes("必须先关闭储存箱，再填满同种电池"),
-      "说明应提醒先关闭储存箱再填满同种电池",
-    );
-    assert.ok(
-      html.includes("一定要先关闭箱子，再手动填满电池"),
+      html.includes("先关闭储存箱的传输功能，再手动填满同种电池"),
       "流程图应显示先关箱再填电池的红字说明",
     );
     assert.ok(html.includes("均匀二进制"), "流程图应出现均匀二进制节点");
     assert.ok(html.includes("热能池"), "流程图应出现热能池节点");
+    assert.ok(html.includes("5400 W"));
+    assert.ok(html.includes("70.8 – 71.6 kJ"));
+    assert.ok(!html.includes('role="alert"'));
     assert.ok(html.includes("方案流程图"), "应复用方案流程图的折叠区块标题");
   });
 
@@ -57,8 +57,20 @@ describe("BinaryStabilizer：均匀二进制稳流页面", () => {
     const html = render(params({ targetPower: 770 }));
 
     assert.ok(html.includes("114"), "x=114");
-    assert.ok(html.includes("870"), "应显示本项目推算的最低功率");
-    assert.ok(html.includes("低于保守下限"), "应给出黄色警告");
+    assert.ok(html.includes("1120"), "含主核心的保守低负载参考值");
+    assert.ok(html.includes("储电可能耗尽"));
+  });
+
+  it("区分工具的 5% 余量与储电耗尽，覆盖高负载多池", () => {
+    const low = render(params({ targetPower: 1000 }));
+    assert.ok(low.includes("2.4 – 4 kJ"));
+    assert.ok(low.includes("低于本工具预留的 5%"));
+    assert.ok(!low.includes("储电可能耗尽"));
+    const high = render(
+      params({ targetPower: 41155, primaryFuelId: "wulingHigh" }),
+    );
+    assert.ok(high.includes("-17.33 kJ"));
+    assert.ok(high.includes("储电可能耗尽"));
   });
 
   it("不支持的燃料：给出原因而不显示位串", () => {
@@ -107,7 +119,7 @@ describe("BinaryBlueprintDiagram：蓝图示意拼图", () => {
     assert.ok(html.includes("111"), "应显示位组标签 111");
     assert.ok(html.includes("0000"), "应显示位组标签 0000");
     assert.ok(html.includes("输出"), "应标出输出带");
-    assert.ok(html.includes("废弃"), "应标出废弃带");
+    assert.ok(html.includes("回仓"), "应标出回仓带");
     assert.ok(
       html.includes("来自 24/25 限流器"),
       "均匀二进制输入应标为来自 24/25 限流器，而不是满带输入",
@@ -120,7 +132,7 @@ describe("BinaryBlueprintDiagram：蓝图示意拼图", () => {
     assert.ok(html.includes("24/25"), "应画出 24/25 阻塞限流器");
     assert.ok(html.includes("箱子"), "应画 24/25 的箱子");
     assert.ok(
-      html.includes("一定要先关闭箱子，再手动填满电池"),
+      html.includes("先关闭储存箱的传输功能，再手动填满同种电池"),
       "24/25 限流器标题旁应有先关箱再填电池的红字说明",
     );
     assert.ok(
