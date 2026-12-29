@@ -5,6 +5,7 @@
  * 守卫是 `shareParams.layout.test.ts` 的极值往返 + `share-state-preservation.test.ts` 的金样本。
  */
 
+import type { FeedMode } from "../../types/feedMode";
 import {
   DEFAULT_INPUT_SOURCE_ID,
   FUEL_OPTIONS,
@@ -435,6 +436,14 @@ const DRAFT_STATE_FIELDS = [
   ),
 ];
 
+// 固定协议值，与界面展示顺序无关。0 表示旧码未指定发电方式。
+const SHARED_FEED_MODES: readonly (FeedMode | null)[] = [
+  null,
+  "oscillate",
+  "custom",
+  "binary",
+];
+
 export const LAYOUT_FIELDS = [
   ...[...SHARE_FIELDS].sort((a, b) => a.index - b.index),
   ...WIDE_CONFIG_FIELDS,
@@ -461,4 +470,29 @@ export const LAYOUT_FIELDS = [
     }),
   ),
   ...DRAFT_STATE_FIELDS,
+  // 高级模式自动相位。旧码的高位补零，关闭或缺省时编码串保持不变。
+  createBooleanField({ key: "autoPhase", bits: 1, optional: true }),
+  // 只记录池级强制关闭。旧码仍按地区与全局策略决定能否使用准入口。
+  ...Array.from({ length: POOL_SLOTS }, (_, i) =>
+    createBooleanField({
+      key: `pool${i + 1}DisableGate`,
+      bits: 1,
+      optional: true,
+    }),
+  ),
+  {
+    index: 0,
+    key: "sharedFeedMode",
+    bits: 2,
+    mask: bitMaskFromBits(2),
+    maxEncodedValue: maxValueFromBits(2),
+    optional: true,
+    missingRawValue: 0,
+    encode: (value) => {
+      if (value == null) return 0;
+      const index = SHARED_FEED_MODES.indexOf(value as FeedMode);
+      return index < 0 ? null : index;
+    },
+    decode: (value) => SHARED_FEED_MODES[value] ?? null,
+  } satisfies ShareField,
 ];

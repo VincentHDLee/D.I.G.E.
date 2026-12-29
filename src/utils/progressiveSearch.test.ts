@@ -147,6 +147,36 @@ describe("首轮先行与受控扩展", () => {
     assert.deepEqual(events, []);
   });
 
+  it("首轮预检剔光后调整链超时，返回 deadline 而非确定无解", async () => {
+    let now = 0;
+    const result = await runProgressiveSearch(
+      poolParams(),
+      {
+        start: (p, deadline) =>
+          solveWithPoolAdjustChain(
+            p,
+            {
+              now: () => now,
+              solve: () => {
+                now = deadline + 1;
+                return { candidates: [seed] };
+              },
+              precheck: () => ({ kept: [], report: null }),
+            },
+            { deadline },
+          ),
+        solveVariant: () => assert.fail("超时后不应再扩展"),
+        precheck,
+        now: () => now,
+      },
+      () => assert.fail("未找到首解不能发送结果"),
+    );
+    assert.equal(result.budget.reason, "deadline");
+    assert.equal(result.reason, "deadline");
+    assert.equal(result.hasFirstResult, false);
+    assert.equal(result.attemptsUsed, 1);
+  });
+
   it("到达截止时间时保留首个有效解，不能再发起扩展", async () => {
     let now = 1000;
     let extended = 0;

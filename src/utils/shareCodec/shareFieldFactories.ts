@@ -137,12 +137,14 @@ export const createBooleanField = ({
     missingRawValue,
     encode: (value) => {
       if (value === true) return 1;
-      if (value === false) return 2;
+      // 单比特开关以 0 表示关闭，既有双比特字段继续区分缺失和 false。
+      if (value === false) return bits === 1 ? 0 : 2;
       if (optional && (value === undefined || value === null))
         return missingRawValue;
       return null;
     },
     decode: (value) => {
+      if (bits === 1) return value === 1;
       if (optional && value === missingRawValue) return null;
       if (value === 1) return true;
       if (value === 2) return false;

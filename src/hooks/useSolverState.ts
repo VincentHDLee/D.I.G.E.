@@ -2,7 +2,7 @@
  * 求解器状态（一句话定位：**把"算一次方案"用到的全部状态与副作用收进一个 hook**）。
  *
  * 为什么单独拆：这六份结果状态（方案、决策盘、默认选择、选中项、诊断、池调整摘要）
- * 加上 worker 生命周期、8 秒超时、渐进式首解，是 App 里最重的一块；
+ * 加上 worker 生命周期、超时与渐进式首解，是 App 里最重的一块；
  * 模式缓存与存档都要读它，所以它必须先于这两者独立出来。
  *
  * 行为口径（与拆分前逐字一致）：
@@ -25,6 +25,7 @@ import {
   type DiagnosisResult,
   diagnoseNoSolution,
 } from "../utils/failureDiagnose";
+import { POOL_ADJUST_BUDGET_MS } from "../utils/poolAdjustLimits";
 import { choosePreferredSolution } from "../utils/poolPreference";
 import {
   createProgressiveRunClient,
@@ -96,8 +97,11 @@ export interface SolverState {
 
   /** 用户点选某个方案：同时把"自动优先"关掉，避免后续结果又跳回推荐项 */
   selectSolution: (index: number) => void;
-  /** 跑一次求解；`overrideParams` 用于"改参数后立刻按新参数算" */
-  runCalculation: (overrideParams?: CalcParams | null) => Promise<void>;
+  /** 首解或确定无解时才提交输入，保留旧解的超时和取消不触发。 */
+  runCalculation: (
+    overrideParams?: CalcParams | null,
+    onAccepted?: () => void,
+  ) => Promise<void>;
 }
 
 export function useSolverState({
@@ -169,7 +173,10 @@ export function useSolverState({
   }, []);
 
   const runCalculation = useCallback(
-    async (overrideParams: CalcParams | null = null) => {
+    async (
+      overrideParams: CalcParams | null = null,
+      onAccepted?: () => void,
+    ) => {
       setIsLoading(true);
       setShowError(false);
 
@@ -180,12 +187,20 @@ export function useSolverState({
       // 先结束旧 promise（SolveCancelledError），再 terminate 旧 worker
       cancelCurrent();
 
-      const worker = new Worker(
-        new URL("../utils/factoryDesigner.worker.ts", import.meta.url),
-        {
-          type: "module",
-        },
-      );
+      let worker: Worker;
+      try {
+        worker = new Worker(
+          new URL("../utils/factoryDesigner.worker.ts", import.meta.url),
+          { type: "module" },
+        );
+      } catch (error) {
+        reportError("worker-start", error);
+        setIsLoading(false);
+        setLastDiagnosis(null);
+        setLastPoolAdjust(null);
+        setShowError(true);
+        return;
+      }
       workerRef.current = worker;
 
       try {
@@ -210,8 +225,7 @@ export function useSolverState({
             setLastDiagnosis(null);
             setLastPoolAdjust(view.poolAdjust ?? null);
             setShowError(false);
-            // 脏状态不在这里清：它在**发起**计算时由输入快照决定，
-            // 这样 0 解 / 超时 / 取消也不会留下假脏提示。
+            onAccepted?.();
             onFirstResultRef.current?.();
           }
           // 首批数据先可见，不能让加载遮罩挡住它；总 promise 和计时器尚未结束。
@@ -266,11 +280,17 @@ export function useSolverState({
           // 已取消不是"没有找到解"；保留用户已有的有效数据。
           return;
         }
-        if (payload?.reason === "deadline" && payload.solutions.length === 0) {
+        // 旧 worker 的首轮超时只在 poolAdjust.outcome 中标记。
+        if (
+          payload?.solutions.length === 0 &&
+          (payload.reason === "deadline" ||
+            payload.poolAdjust?.outcome === "timeout")
+        ) {
+          setLastPoolAdjust(payload.poolAdjust ?? null);
           setLastDiagnosis({
             title: t("solveTimeoutTitle"),
             primaryHint: t("diagSolveTimeout", {
-              seconds: Math.round(SOLVE_TIMEOUT_MS / 1000),
+              seconds: Math.round(POOL_ADJUST_BUDGET_MS / 1000),
             }),
             secondaryHints: [],
           });
@@ -287,6 +307,7 @@ export function useSolverState({
           setLastDiagnosis(diagnosis);
           setLastPoolAdjust(payload?.poolAdjust ?? null);
           setShowError(true);
+          onAccepted?.();
           manualRef.current = null;
           setSolutions([]);
           setMatrix(payload?.matrix ?? null);

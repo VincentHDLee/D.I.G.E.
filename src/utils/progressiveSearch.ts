@@ -186,7 +186,8 @@ export async function runProgressiveSearch(
   usedAttempts = base.trace.length;
 
   if (state.solutions.length === 0) {
-    reason = "no_solution";
+    // 首轮预检后，调整链可能尚未试完就到了截止时间。
+    reason = base.timedOut ? "deadline" : "no_solution";
     return finish();
   }
   hasFirstResult = true;
@@ -246,7 +247,7 @@ export async function runProgressiveSearch(
       );
       if (matrix.solutions.length > 0) {
         for (const solution of matrix.solutions) {
-          solution.effectiveParams = variant.params;
+          solution.effectiveParams ??= variant.params;
         }
         const changes = difference(state, matrix);
         if (changes.length > 0) {

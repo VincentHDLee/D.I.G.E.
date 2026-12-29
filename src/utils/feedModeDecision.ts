@@ -42,6 +42,23 @@ export function resolveInitialFeedMode(saved: string | null): FeedMode {
   return "oscillate";
 }
 
+/** 旧分享码不携带发电方式。只在有高级设置会被普通模式清空时切换。 */
+export function shareNeedsCustomMode(params: CalcParams): boolean {
+  return (
+    params.autoPhase === true ||
+    [
+      params.phaseOffsetBranch1,
+      params.phaseOffsetBranch2,
+      params.phaseOffsetBranch3,
+      params.phaseOffsetBranch4,
+    ].some((offset) => (offset ?? 0) !== 0) ||
+    !!params.manualBaseLines?.some((line) => line.count > 0) ||
+    !!params.oscPools?.some(
+      (pool) => pool.enabled !== false && pool.fuelId && pool.fuelId !== "none",
+    )
+  );
+}
+
 /** 本次自动保存该做什么 */
 export type AutosaveAction =
   /** URL 会话：整体不写存档 */

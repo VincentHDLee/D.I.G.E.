@@ -9,10 +9,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CalcParams } from "../types/calc";
 import { takeCalcInput } from "./calcInputSnapshot";
+import { DEFAULT_PARAMS } from "./defaultParams";
 import {
   decideAutosave,
   decideModeSwitch,
   resolveInitialFeedMode,
+  shareNeedsCustomMode,
 } from "./feedModeDecision";
 
 const inputOf = (targetPower: number) =>
@@ -56,6 +58,35 @@ describe("decideModeSwitch：切模式该不该复用旧结果", () => {
 });
 
 describe("resolveInitialFeedMode：本地存储里的旧值", () => {
+  it("显式高级设置才覆盖分享会话的模式，停用池和零台数草稿保持原模式", () => {
+    const pool = {
+      id: "pool",
+      fuelId: "wulingMid",
+      deviceLimit: 48,
+      maxPerMin: 1.5,
+    };
+    for (const key of [
+      "phaseOffsetBranch1",
+      "phaseOffsetBranch2",
+      "phaseOffsetBranch3",
+      "phaseOffsetBranch4",
+    ]) {
+      assert.equal(shareNeedsCustomMode({ ...DEFAULT_PARAMS, [key]: 1 }), true);
+    }
+    assert.equal(
+      shareNeedsCustomMode({ ...DEFAULT_PARAMS, oscPools: [pool] }),
+      true,
+    );
+    assert.equal(
+      shareNeedsCustomMode({
+        ...DEFAULT_PARAMS,
+        oscPools: [{ ...pool, enabled: false }],
+        manualBaseLines: [{ id: "m1", fuelId: "wulingMid", count: 0 }],
+      }),
+      false,
+    );
+  });
+
   it("custom 还原为自定义", () => {
     assert.equal(resolveInitialFeedMode("custom"), "custom");
   });

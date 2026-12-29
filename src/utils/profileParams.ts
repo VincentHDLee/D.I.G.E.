@@ -188,6 +188,8 @@ export function normalizeProfileParams(raw: unknown): CalcParams {
       DEFAULT_PARAMS.autoPlanBasePools,
     oscPools: normalizePools(source.oscPools),
   };
+  // 分享模式只用于打开当次会话，不能成为存档、求解或缓存比较的输入。
+  delete result.sharedFeedMode;
 
   for (let index = 1; index <= PARAM_LIMITS.MAX_BRANCHES; index += 1) {
     result[`phaseOffsetBranch${index}`] =

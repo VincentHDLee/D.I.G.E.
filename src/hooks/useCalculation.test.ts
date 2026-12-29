@@ -27,9 +27,10 @@ it("常规、随机及外部参数计算统一投影，输入快照保留四路"
         recordCalcInput: (p) => snapshots.push(p),
         autoCalculatePendingRef: { current: false },
         solver: {
-          runCalculation: async (p) => {
+          runCalculation: async (p, onAccepted) => {
             assert.ok(p);
             calls.push(p);
+            onAccepted?.();
           },
         },
       });

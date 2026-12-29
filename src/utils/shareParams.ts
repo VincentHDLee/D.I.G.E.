@@ -1,6 +1,9 @@
 import { GAME_CONFIG } from "../config/game";
 import { SITE_CONFIG } from "../config/site";
+import type { CalcParams } from "../types/calc";
+import type { FeedMode } from "../types/feedMode";
 import { FUEL_OPTIONS } from "./constants";
+import { projectParamsForMode } from "./modePolicy";
 import { toFeedTenths } from "./poolFeedSplit";
 import {
   appendDraftState,
@@ -27,8 +30,23 @@ import {
 
 export type { ShareParams } from "./shareCodec/bitLayout";
 
+/** 界面分享和完整图二维码只带当前模式生效的设置。 */
+export function shareParamsForMode(
+  params: CalcParams,
+  mode: FeedMode,
+): ShareParams {
+  return { ...projectParamsForMode(params, mode), sharedFeedMode: mode };
+}
+
 export function encodeShareParams(params: ShareParams | null): string | null {
   if (!params) return null;
+  // 功率槽只支持整数瓦。二进制输入的小数在切换模式后仍可能留在共用参数中。
+  if (
+    params.sharedFeedMode != null &&
+    !Number.isSafeInteger(params.targetPower)
+  ) {
+    return null;
+  }
   // 对实际承载的配置无法证明保真时，只允许走原有失败路径。
   if (findSharePreservationIssue(params)) return null;
   const flat = flattenOverrides(params);
@@ -107,6 +125,7 @@ export function encodeShareParams(params: ShareParams | null): string | null {
     flat[`pool${idx}PreferUse`] = slot?.preferUse === true ? true : undefined;
     flat[`pool${idx}LockFeedRate`] =
       slot?.lockFeedRate === true ? true : undefined;
+    flat[`pool${idx}DisableGate`] = slot?.allowGate === false;
   }
 
   // 手动常驻行
@@ -224,6 +243,9 @@ export function decodeShareParams(value: unknown): ShareParams | null {
           maxPerMin: locked ? toFeedTenths(originalRate) / 10 : originalRate,
           preferUse: decoded[`pool${i}PreferUse`] === true,
           lockFeedRate: locked,
+          ...(decoded[`pool${i}DisableGate`] === true
+            ? { allowGate: false }
+            : {}),
         });
       }
     }
@@ -237,6 +259,7 @@ export function decodeShareParams(value: unknown): ShareParams | null {
     delete decoded[`pool${i}Enabled`];
     delete decoded[`pool${i}PreferUse`];
     delete decoded[`pool${i}LockFeedRate`];
+    delete decoded[`pool${i}DisableGate`];
     delete decoded[`pool${i}HasDraft`];
   }
   delete decoded._hasPools;

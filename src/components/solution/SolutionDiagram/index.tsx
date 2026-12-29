@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../../i18n";
 import type { CalcParams, SolutionResult } from "../../../types/calc";
+import type { FeedMode } from "../../../types/feedMode";
 import ShareStatusToast from "../../overlays/ShareStatusToast";
 import Icon from "../../ui/Icon";
 import ImagePreviewModal from "../../ui/ImagePreview/ImagePreviewModal";
@@ -21,6 +22,7 @@ import { useBlueprintZoom } from "./useBlueprintZoom";
 import { useDiagramExport } from "./useDiagramExport";
 
 export interface SolutionDiagramProps {
+  feedMode: FeedMode;
   solution: SolutionResult | null;
   params: CalcParams;
 }
@@ -35,6 +37,7 @@ export interface SolutionDiagramProps {
  *  ④ 两个区块各自成组件，缩放手势在 `useBlueprintZoom`
  */
 export default function SolutionDiagram({
+  feedMode,
   solution,
   params,
 }: SolutionDiagramProps) {
@@ -86,7 +89,7 @@ export default function SolutionDiagram({
     exportAllBranchesZip,
     exportCompleteImage,
     exportPoolBranch,
-  } = useDiagramExport({ solution, params, oscillating, t, locale });
+  } = useDiagramExport({ solution, params, feedMode, oscillating, t, locale });
 
   /** 按分支燃料聚合表头文案，避免混合方案误显示「N × 单一 oscillatingFuel」 */
   const oscillatingHeaderFuelLabel = useMemo(
@@ -115,10 +118,19 @@ export default function SolutionDiagram({
       buildPoolDiagramRows({
         oscPools: params.oscPools,
         fuelOverrides: params.fuelOverrides,
+        excludeItemGateLimiter: params.excludeItemGateLimiter,
+        factoryRegion: params.factoryRegion,
         excludeBelt: Boolean(solution?.excludeBelt),
         t,
       }),
-    [params.oscPools, params.fuelOverrides, solution?.excludeBelt, t],
+    [
+      params.oscPools,
+      params.fuelOverrides,
+      params.excludeItemGateLimiter,
+      params.factoryRegion,
+      solution?.excludeBelt,
+      t,
+    ],
   );
 
   const canExportBlueprint = mode === "blueprint" && hasOscillating;

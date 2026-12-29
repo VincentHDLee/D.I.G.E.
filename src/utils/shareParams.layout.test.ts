@@ -11,9 +11,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CalcParams } from "../types/calc";
+import { buildCandidateSignature } from "./candidateSignature";
+import { buildSudokuDecisionMatrix } from "./decisionMatrix";
 import { DEFAULT_PARAMS } from "./defaultParams";
-import { buildGridCode } from "./gridCode";
-import { decodeShareParams, encodeShareParams } from "./shareParams";
+import { FactoryDesigner } from "./FactoryDesigner";
+import { buildGridCode, parseImportInput } from "./gridCode";
+import { resolvePoolGateAllowed } from "./poolGatePolicy";
+import { normalizeProfileParams } from "./profileParams";
+import { fromBase52 } from "./shareCodec/bitLayout";
+import {
+  buildShareUrl,
+  decodeShareParams,
+  encodeShareParams,
+} from "./shareParams";
 
 const pool = (index: number, fuelId: string) => ({
   id: `pool_${index}`,
@@ -38,6 +48,7 @@ const MAX_PARAMS = {
   minBatteryPercent: 100,
   maxWaste: 5000,
   maxBranches: 4,
+  autoPhase: true,
   phaseOffsetBranch1: 16,
   phaseOffsetBranch2: 16,
   phaseOffsetBranch3: 16,
@@ -85,6 +96,7 @@ describe("分享码位布局：极值往返", () => {
       MAX_PARAMS.excludeItemGateLimiter,
     );
     assert.equal(restored?.phaseOffsetBranch4, MAX_PARAMS.phaseOffsetBranch4);
+    assert.equal(restored.autoPhase, true);
   });
 
   it("电网码头部保留用户可见的地区与功率前缀", () => {
@@ -111,4 +123,129 @@ describe("分享码位布局：极值往返", () => {
       null,
     );
   });
+});
+
+it("分享模式从偏移量 1069 开始占两位，缺省不影响旧码或存档参数", () => {
+  const plain = encodeShareParams(DEFAULT_PARAMS);
+  assert.ok(plain);
+  assert.equal(decodeShareParams(plain)?.sharedFeedMode, undefined);
+  const base = fromBase52(plain);
+  assert.ok(base !== null);
+  for (const [mode, bits] of [
+    ["oscillate", 1n],
+    ["custom", 2n],
+    ["binary", 3n],
+  ] as const) {
+    const encoded = encodeShareParams({
+      ...DEFAULT_PARAMS,
+      sharedFeedMode: mode,
+    });
+    assert.ok(encoded);
+    assert.equal(fromBase52(encoded), base | (bits << 1069n));
+    const decoded = decodeShareParams(encoded);
+    assert.equal(decoded?.sharedFeedMode, mode);
+    assert.deepEqual(
+      normalizeProfileParams(decoded),
+      normalizeProfileParams(decodeShareParams(plain)),
+    );
+  }
+});
+
+it("二进制输入的小数功率即使切换模式也不能取整分享", () => {
+  for (const sharedFeedMode of ["binary", "oscillate", "custom"] as const) {
+    for (const targetPower of [5600.9, 7665.4, 32770.1]) {
+      const input = { ...DEFAULT_PARAMS, sharedFeedMode, targetPower };
+      assert.equal(buildShareUrl(input), null);
+      assert.equal(buildGridCode(input), null);
+    }
+  }
+});
+
+describe("自动相位分享", () => {
+  const advanced = {
+    ...DEFAULT_PARAMS,
+    targetPower: 7665,
+    primaryFuelId: "wulingHigh",
+    secondaryFuelId: "wulingMid",
+    phaseOffsetBranch4: 16,
+    autoPhase: true,
+  };
+
+  it("未开启与缺省仍生成同一枚旧码，历史分享默认关闭", () => {
+    const legacy = "GOyurKkuBAqKAbmLJiwmwBVeMUUnlUeOCESqKsvrQmlPpYLIolSN";
+    assert.equal(decodeShareParams(legacy)?.autoPhase, false);
+    const manual = encodeShareParams({ ...advanced, autoPhase: false });
+    assert.ok(manual);
+    assert.equal(
+      encodeShareParams({ ...advanced, autoPhase: undefined }),
+      manual,
+    );
+    assert.notEqual(encodeShareParams(advanced), manual);
+    assert.equal(decodeShareParams(manual)?.autoPhase, false);
+  });
+
+  it("7665 W 的 URL 和 DIGE 码在高级模式复算出相同推荐和相位", () => {
+    const url = buildShareUrl(advanced);
+    const code = buildGridCode(advanced);
+    assert.ok(url && code);
+    const summary = (params: CalcParams) => {
+      const designer = new FactoryDesigner(params);
+      const candidates = designer.solveCandidates();
+      const [best] = buildSudokuDecisionMatrix(
+        candidates,
+        designer.secondaryFuel?.id,
+      ).solutions;
+      assert.ok(best?.autoPhaseReport);
+      return {
+        count: candidates.length,
+        signature: buildCandidateSignature(best),
+        cells: best.oscillating?.map((branch) => branch.phaseOffsetCells),
+        minBattery: best.minBattery,
+      };
+    };
+    const expected = summary(advanced);
+    for (const text of [url, code]) {
+      const decoded = parseImportInput(text);
+      assert.ok(decoded && !decoded.prefixMismatch);
+      const imported = normalizeProfileParams(decoded.params);
+      assert.equal(imported.autoPhase, true);
+      assert.equal(imported.phaseOffsetBranch4, advanced.phaseOffsetBranch4);
+      assert.deepEqual(summary(imported), expected);
+    }
+  });
+});
+
+it("池级禁用准入口随 URL 和电网码逐槽往返，不改变其他池或全局设置", () => {
+  const params = {
+    ...DEFAULT_PARAMS,
+    autoPhase: true,
+    targetPower: 4500,
+    factoryRegion: "wuling" as const,
+    excludeItemGateLimiter: false,
+    oscPools: [
+      { ...pool(1, "wulingHigh"), maxPerMin: 1.4, allowGate: false },
+      { ...pool(2, "wulingMid"), maxPerMin: 0, allowGate: false },
+      pool(3, "ore"),
+      { ...pool(4, "valleyHigh"), allowGate: false },
+    ],
+  };
+  const url = buildShareUrl(params);
+  const code = buildGridCode(params);
+  assert.ok(url && code);
+  for (const text of [url, code]) {
+    const decoded = parseImportInput(text);
+    assert.ok(decoded);
+    const imported = normalizeProfileParams(decoded.params);
+    assert.equal(imported.autoPhase, true);
+    assert.equal(imported.excludeItemGateLimiter, false);
+    assert.deepEqual(
+      imported.oscPools?.map((item) => item.allowGate),
+      [false, false, undefined, false],
+    );
+    assert.deepEqual(
+      imported.oscPools?.map((item) => resolvePoolGateAllowed(item, imported)),
+      [false, false, true, false],
+    );
+    assert.equal(encodeShareParams(decoded.params), encodeShareParams(params));
+  }
 });

@@ -24,6 +24,7 @@ import { useShareFlow } from "./hooks/useShareFlow";
 import { useSolverState } from "./hooks/useSolverState";
 import { I18nProvider, useI18n } from "./i18n";
 import type { CalcParams } from "./types/calc";
+import type { FeedMode } from "./types/feedMode";
 import type { ProfilesStorageState } from "./types/profile";
 import {
   type CalcInputSnapshot,
@@ -42,6 +43,7 @@ interface BootstrapState {
   params: CalcParams;
   profileState: ProfilesStorageState;
   isUrlSession: boolean;
+  sharedFeedMode?: FeedMode;
 }
 
 const getBootstrapState = (): BootstrapState => {
@@ -55,6 +57,7 @@ const getBootstrapState = (): BootstrapState => {
         params: normalizeProfileParams(sharedParams),
         profileState,
         isUrlSession: true,
+        sharedFeedMode: sharedParams.sharedFeedMode,
       };
     }
   }
@@ -124,6 +127,8 @@ function AppContent({
   const mode = useFeedModeState({
     params,
     solver,
+    initialIsUrlSession: bootstrap.isUrlSession,
+    initialSharedFeedMode: bootstrap.sharedFeedMode,
     onDirtyOverlay: setShowDirtyOverlay,
   });
   const {
@@ -147,7 +152,13 @@ function AppContent({
     recordCalcInput,
     autoCalculatePendingRef,
   });
-  const share = useShareFlow({ params, paramsDirty, solutions, selectedIndex });
+  const share = useShareFlow({
+    params,
+    feedMode,
+    paramsDirty,
+    solutions,
+    selectedIndex,
+  });
 
   /**
    * 存档：本地持久化、自动保存、切换与导入导出。
@@ -157,6 +168,7 @@ function AppContent({
     initialProfileState: bootstrap.profileState,
     initialIsUrlSession: bootstrap.isUrlSession,
     setParams,
+    onActivateSharedMode: mode.activateSharedMode,
     onActivateParams: (nextParams) => {
       setShowDirtyOverlay(false);
       calculation.calculate(nextParams);
@@ -216,7 +228,6 @@ function AppContent({
    * 计算入口与自动触发：唯一管线在这里，顶栏 / 侧栏 / 遮罩 / 首屏 / 切模式补算都走 runNow。
    */
   const { runNow, randomise, applyMaxWaste, applyPoolRate } = calculation;
-  // 切模式不再自动计算；只有首屏那一次、以及「计算」按钮与点选方案会触发求解。
 
   return (
     <div className="bg-endfield-black text-endfield-text-light font-sans h-screen flex flex-col overflow-hidden">
@@ -268,6 +279,7 @@ function AppContent({
               <BinaryStabilizer params={params} />
             ) : (
               <SolutionList
+                feedMode={feedMode}
                 solutions={solutions}
                 selectedIndex={selectedIndex}
                 isRefining={solver.isRefining}

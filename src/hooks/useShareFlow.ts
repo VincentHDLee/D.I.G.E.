@@ -4,8 +4,8 @@
  * 为什么单独拆：这套东西有 5 个 state、1 个计时器 ref 和 7 个回调，
  * 和求解器完全无关，却是 App 里最容易和别的逻辑搅在一起的部分。
  *
- * 口径保持不变：
- * 1. 结果未过期时分享「这份结果实际用的参数」，过期时分享当前输入；
+ * 分享规则：
+ * 1. 震荡结果未过期时分享实际用的参数，过期或二进制模式分享当前输入；
  * 2. 两种编码都失败才算失败，此时不打开弹窗；
  * 3. 状态提示用「先隐藏 → 下一帧显示 → 定时淡出」的两段动画，避免闪烁不触发。
  */
@@ -13,15 +13,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type { CalcParams, SolutionResult } from "../types/calc";
+import type { FeedMode } from "../types/feedMode";
 import { buildGridCode } from "../utils/gridCode";
 import { reportError } from "../utils/reportError";
-import { buildShareUrl, type ShareParams } from "../utils/shareParams";
+import { buildShareUrl, shareParamsForMode } from "../utils/shareParams";
 
 const SHARE_STATUS_VISIBLE_MS = 1800;
 const SHARE_STATUS_FADE_MS = 220;
 
 export interface UseShareFlowOptions {
   params: CalcParams;
+  feedMode: FeedMode;
   /** 当前结果是否与输入不符（不符时分享当前输入而不是结果里的参数） */
   paramsDirty: boolean;
   solutions: SolutionResult[];
@@ -44,6 +46,7 @@ export interface ShareFlow {
 
 export function useShareFlow({
   params,
+  feedMode,
   paramsDirty,
   solutions,
   selectedIndex,
@@ -116,10 +119,11 @@ export function useShareFlow({
   );
 
   const openShareModal = useCallback(() => {
-    const shareParams = !paramsDirty
-      ? (solutions[selectedIndex]?.effectiveParams ?? params)
-      : params;
-    const sharePayload = shareParams as ShareParams;
+    const shareParams =
+      feedMode !== "binary" && !paramsDirty
+        ? (solutions[selectedIndex]?.effectiveParams ?? params)
+        : params;
+    const sharePayload = shareParamsForMode(shareParams, feedMode);
     const nextUrl = buildShareUrl(sharePayload);
     const nextCode = buildGridCode(sharePayload);
     if (!nextUrl && !nextCode) {
@@ -127,15 +131,17 @@ export function useShareFlow({
       return;
     }
 
-    if (nextUrl) {
-      window.history.replaceState({}, "", nextUrl);
-      setShareUrl(nextUrl);
-    } else {
-      setShareUrl("");
+    if (nextUrl && new URL(nextUrl).origin === window.location.origin) {
+      try {
+        window.history.replaceState({}, "", nextUrl);
+      } catch {
+        // 浏览器限制更新地址栏时，链接和电网码仍可复制。
+      }
     }
+    setShareUrl(nextUrl || "");
     setGridCode(nextCode || "");
     setModalOpen(true);
-  }, [params, paramsDirty, solutions, selectedIndex, showStatus, t]);
+  }, [params, feedMode, paramsDirty, solutions, selectedIndex, showStatus, t]);
 
   const closeShareModal = useCallback(() => {
     setModalOpen(false);

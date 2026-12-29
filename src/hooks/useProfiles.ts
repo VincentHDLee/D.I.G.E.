@@ -3,12 +3,11 @@
  *
  * 为什么单独拆：存档是唯一会写 localStorage、又要和求解链路联动的模块——
  * 切存档、导入分享码、删存档之后都要按新参数重算一次。
- * 把这套规则铺在入口组件里，任何一处漏掉「跳过一次自动保存」就会把刚切过去的参数写坏。
+ * 自动保存与显式切换需要使用同一份当前编辑状态。
  *
  * 口径（与拆分前逐条一致）：
  * 1. 参数变化 300ms 后自动写入当前激活存档，URL 会话不写；
- * 2. 切存档 / 新建 / 导入 / 删激活存档时，**跳过一次**自动保存，
- *    否则会把"刚设置好的参数"当成用户改动再写一遍；
+ * 2. 只跳过刚载入或已写入的那份参数，切换前保留防抖期间的编辑；
  * 3. 至少保留一个存档，删除最后一个直接忽略。
  */
 
@@ -39,6 +38,11 @@ export interface UseProfilesOptions {
    * 由 App 提供，避免本 hook 直接依赖求解器。
    */
   onActivateParams: (nextParams: CalcParams) => void;
+  /** 新导入的设置若需切换模式，由模式切换安排计算。 */
+  onActivateSharedMode?: (
+    nextParams: CalcParams,
+    mode?: ShareParams["sharedFeedMode"],
+  ) => boolean;
   /** 提示条（导入成功 / 前缀不一致等） */
   onStatus: (message: string) => void;
   /** 导入成功/失败文案需要翻译 */
@@ -78,6 +82,7 @@ export function useProfiles({
   initialIsUrlSession,
   setParams,
   onActivateParams,
+  onActivateSharedMode,
   onStatus,
   t,
 }: UseProfilesOptions): ProfilesState {
@@ -85,8 +90,8 @@ export function useProfiles({
     useState<ProfilesStorageState>(initialProfileState);
   const [isUrlSession, setIsUrlSession] = useState(initialIsUrlSession);
 
-  /** 切存档 / 新建 / 导入后跳过一次自动保存，避免把"刚载入的参数"又写回去 */
-  const skipNextAutosaveRef = useRef(true);
+  // 另存时 params 可能完全不变，不能靠“下次 effect 跳过一次”来识别已保存的参数。
+  const savedParamsRef = useRef(params);
 
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileModalMode, setProfileModalMode] =
@@ -95,38 +100,55 @@ export function useProfiles({
   const [renameTargetId, setRenameTargetId] = useState<string | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
-  const commitProfileState = useCallback((next: ProfilesStorageState) => {
-    setProfileState(next);
-    saveProfilesStorage(next);
-  }, []);
+  const commitProfileState = useCallback(
+    (next: ProfilesStorageState, loadedParams: CalcParams) => {
+      savedParamsRef.current = loadedParams;
+      setProfileState(next);
+      saveProfilesStorage(next);
+    },
+    [],
+  );
 
-  /** 300ms 防抖自动写入当前激活存档（URL 会话跳过） */
-  useEffect(() => {
+  // 立即切换、导入或重命名时，先在旧的激活存档上合入尚未落盘的编辑。
+  const withPendingEdits = useCallback((): ProfilesStorageState => {
     const action = decideAutosave({
       isUrlSession,
-      pendingSkip: skipNextAutosaveRef.current,
+      pendingSkip: savedParamsRef.current === params,
     });
-    if (action === "disabled") return;
-    if (action === "skip-once") {
-      skipNextAutosaveRef.current = false;
-      return;
-    }
-    const timer = setTimeout(() => {
-      setProfileState((prev) => {
-        const next: ProfilesStorageState = {
-          ...prev,
-          profiles: prev.profiles.map((p) =>
-            p.id === prev.activeProfileId
-              ? { ...p, params: { ...params }, updatedAt: Date.now() }
-              : p,
-          ),
-        };
-        saveProfilesStorage(next);
-        return next;
-      });
-    }, PROFILE_AUTOSAVE_MS);
-    return () => clearTimeout(timer);
-  }, [params, isUrlSession]);
+    if (action !== "write") return profileState;
+    return {
+      ...profileState,
+      profiles: profileState.profiles.map((p) =>
+        p.id === profileState.activeProfileId
+          ? { ...p, params: { ...params }, updatedAt: Date.now() }
+          : p,
+      ),
+    };
+  }, [params, isUrlSession, profileState]);
+
+  /** 300ms 防抖写入，离开页面前立即保存。 */
+  useEffect(() => {
+    const previous = savedParamsRef.current;
+    if (isUrlSession || previous === params) return;
+    const flush = () => {
+      // 在 effect 清理前若已显式换档，不允许旧计时器或 pagehide 覆盖新存档。
+      if (savedParamsRef.current !== previous) return;
+      const next = withPendingEdits();
+      if (next !== profileState) commitProfileState(next, params);
+    };
+    const timer = setTimeout(flush, PROFILE_AUTOSAVE_MS);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [
+    params,
+    isUrlSession,
+    profileState,
+    withPendingEdits,
+    commitProfileState,
+  ]);
 
   const clearUrlSessionFlag = useCallback(() => {
     setIsUrlSession(false);
@@ -149,19 +171,27 @@ export function useProfiles({
 
   const selectProfile = useCallback(
     (id: string) => {
-      const target = profileState.profiles.find((p) => p.id === id);
+      const current = withPendingEdits();
+      const target = current.profiles.find((p) => p.id === id);
       if (!target) return;
-      skipNextAutosaveRef.current = true;
       const nextParams = { ...target.params };
       const nextState: ProfilesStorageState = {
-        ...profileState,
+        ...current,
         activeProfileId: id,
       };
-      commitProfileState(nextState);
+      markTargetPowerTouched();
+      commitProfileState(nextState, nextParams);
+      clearUrlSessionFlag();
       setParams(nextParams);
       onActivateParams(nextParams);
     },
-    [profileState, commitProfileState, setParams, onActivateParams],
+    [
+      withPendingEdits,
+      commitProfileState,
+      clearUrlSessionFlag,
+      setParams,
+      onActivateParams,
+    ],
   );
 
   const openSaveAsModal = useCallback(() => {
@@ -191,14 +221,15 @@ export function useProfiles({
   const confirmProfileModal = useCallback(
     (name: string) => {
       const now = Date.now();
+      const current = withPendingEdits();
       if (profileModalMode === "rename" && renameTargetId) {
         const next: ProfilesStorageState = {
-          ...profileState,
-          profiles: profileState.profiles.map((p) =>
+          ...current,
+          profiles: current.profiles.map((p) =>
             p.id === renameTargetId ? { ...p, name, updatedAt: now } : p,
           ),
         };
-        commitProfileState(next);
+        commitProfileState(next, params);
         return;
       }
 
@@ -211,18 +242,18 @@ export function useProfiles({
         params: { ...params },
       };
       const next: ProfilesStorageState = {
-        ...profileState,
+        ...current,
         activeProfileId: newId,
-        profiles: [...profileState.profiles, newProfile],
+        profiles: [...current.profiles, newProfile],
       };
-      skipNextAutosaveRef.current = true;
-      commitProfileState(next);
+      markTargetPowerTouched();
+      commitProfileState(next, params);
       clearUrlSessionFlag();
     },
     [
       profileModalMode,
       renameTargetId,
-      profileState,
+      withPendingEdits,
       params,
       commitProfileState,
       clearUrlSessionFlag,
@@ -231,31 +262,42 @@ export function useProfiles({
 
   const deleteProfile = useCallback(
     (id: string) => {
-      if (profileState.profiles.length <= 1) return;
-      const remaining = profileState.profiles.filter((p) => p.id !== id);
+      const current = withPendingEdits();
+      if (current.profiles.length <= 1) return;
+      const remaining = current.profiles.filter((p) => p.id !== id);
       if (remaining.length === 0) return;
 
-      const deletedActive = profileState.activeProfileId === id;
+      const deletedActive = current.activeProfileId === id;
       const nextActiveId = deletedActive
         ? remaining[0].id
-        : profileState.activeProfileId;
+        : current.activeProfileId;
       const next: ProfilesStorageState = {
-        version: profileState.version,
+        ...current,
         activeProfileId: nextActiveId,
         profiles: remaining,
       };
-      commitProfileState(next);
 
-      if (deletedActive) {
-        const target =
-          remaining.find((p) => p.id === nextActiveId) ?? remaining[0];
-        skipNextAutosaveRef.current = true;
-        const nextParams = { ...target.params };
-        setParams(nextParams);
-        onActivateParams(nextParams);
+      // URL 会话浏览的是分享参数，删除后台激活存档时保留这份分享。
+      if (!deletedActive || isUrlSession) {
+        commitProfileState(next, params);
+        return;
       }
+      const nextParams = { ...remaining[0].params };
+      markTargetPowerTouched();
+      commitProfileState(next, nextParams);
+      clearUrlSessionFlag();
+      setParams(nextParams);
+      onActivateParams(nextParams);
     },
-    [profileState, commitProfileState, setParams, onActivateParams],
+    [
+      withPendingEdits,
+      isUrlSession,
+      params,
+      commitProfileState,
+      clearUrlSessionFlag,
+      setParams,
+      onActivateParams,
+    ],
   );
 
   const saveUrlSessionToLocal = useCallback(() => {
@@ -285,6 +327,7 @@ export function useProfiles({
       const now = Date.now();
       const newId = createProfileId();
       const nextParams = normalizeProfileParams(importedShare);
+      const current = withPendingEdits();
       const newProfile = {
         id: newId,
         name: name.slice(0, 32),
@@ -293,17 +336,18 @@ export function useProfiles({
         params: { ...nextParams },
       };
       const next: ProfilesStorageState = {
-        ...profileState,
+        ...current,
         activeProfileId: newId,
-        profiles: [...profileState.profiles, newProfile],
+        profiles: [...current.profiles, newProfile],
       };
       // 导入分享码 = 用户提供了明确参数，之后不再按地区随机
       markTargetPowerTouched();
-      skipNextAutosaveRef.current = true;
-      commitProfileState(next);
+      commitProfileState(next, nextParams);
       clearUrlSessionFlag();
       setParams(nextParams);
-      onActivateParams(nextParams);
+      if (!onActivateSharedMode?.(nextParams, importedShare.sharedFeedMode)) {
+        onActivateParams(nextParams);
+      }
 
       if (prefixMismatch) {
         const powerLabel =
@@ -316,11 +360,12 @@ export function useProfiles({
       }
     },
     [
-      profileState,
+      withPendingEdits,
       commitProfileState,
       clearUrlSessionFlag,
       setParams,
       onActivateParams,
+      onActivateSharedMode,
       onStatus,
       t,
     ],

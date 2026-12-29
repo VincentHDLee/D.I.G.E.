@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import type { CalcParams, SolutionResult } from "../../types/calc";
+import type { FeedMode } from "../../types/feedMode";
 import type { DecisionMatrixGrid, MatrixSelection } from "../../types/matrix";
 import { MIN_BATTERY_CUTOFF } from "../../types/matrix";
 import type { PowerGridProfile } from "../../types/profile";
@@ -40,6 +41,7 @@ export interface SolutionListProfileProps {
 }
 
 export interface SolutionListProps {
+  feedMode: FeedMode;
   solutions: SolutionResult[];
   selectedIndex: number;
   isRefining?: boolean;
@@ -148,6 +150,7 @@ function StickyHud({
 }
 
 export default function SolutionList({
+  feedMode,
   solutions,
   selectedIndex,
   isRefining,
@@ -244,12 +247,8 @@ export default function SolutionList({
 
   /** 自定义震荡热能池分段：与 FactoryDesigner.poolSegments 同口径（亮灯段 = 燃料瞬时功率） */
   const poolSegments = useMemo(
-    () =>
-      buildPoolSegments({
-        oscPools: displayParams.oscPools,
-        fuelOverrides: displayParams.fuelOverrides,
-      }),
-    [displayParams.oscPools, displayParams.fuelOverrides],
+    () => buildPoolSegments(displayParams),
+    [displayParams],
   );
 
   const handleSelectCell = (
@@ -511,6 +510,7 @@ export default function SolutionList({
                 collapseLabel={t("collapseSection")}
               >
                 <SolutionDiagram
+                  feedMode={feedMode}
                   solution={selectedSolution}
                   params={displayParams}
                 />

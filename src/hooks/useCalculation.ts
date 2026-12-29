@@ -31,7 +31,7 @@ export interface UseCalculationOptions {
 }
 
 export interface CalculationState {
-  /** 计算入口：记录输入快照后按当前模式投影参数并求解 */
+  /** 计算入口：按当前模式投影参数并求解，收到结果时保留投影前的输入。 */
   runNow: () => void;
   calculate: (input: CalcParams) => void;
   /** 随机目标发电量并按新参数重算（按地区取值） */
@@ -57,13 +57,15 @@ export function useCalculation({
     [feedMode],
   );
 
+  const hasStartedRef = useRef(false);
   const calculate = useCallback(
     (input: CalcParams) => {
       // 二进制稳流是纯函数页面：不进入 worker、不记录求解输入快照
       if (feedMode === "binary") return;
-      // 快照在**发起**时记录，即使后面没算到方案 / 超时 / 取消，也算「已按这组输入算过」。
-      recordCalcInput(input);
-      void solver.runCalculation(projectParamsForMode(input));
+      hasStartedRef.current = true;
+      void solver.runCalculation(projectParamsForMode(input), () =>
+        recordCalcInput(input),
+      );
     },
     [feedMode, projectParamsForMode, recordCalcInput, solver.runCalculation],
   );
@@ -105,13 +107,14 @@ export function useCalculation({
   );
 
   /** 首屏自动计算：只跑一次，延迟 300ms 等首帧与语言包就位 */
-  const hasAutoCalculatedRef = useRef(false);
   useEffect(() => {
-    if (hasAutoCalculatedRef.current) return;
-    hasAutoCalculatedRef.current = true;
-    const timer = setTimeout(() => runNow(), 300);
+    if (hasStartedRef.current || feedMode === "binary") return;
+    // StrictMode 或首帧参数更新会先清理计时器，实际启动计算时才标记已执行。
+    const timer = setTimeout(() => {
+      if (!hasStartedRef.current) runNow();
+    }, 300);
     return () => clearTimeout(timer);
-  }, [runNow]);
+  }, [runNow, feedMode]);
 
   /** 切到没有缓存的模式时补算一次（由模式 hook 置位，这里消费） */
   useEffect(() => {

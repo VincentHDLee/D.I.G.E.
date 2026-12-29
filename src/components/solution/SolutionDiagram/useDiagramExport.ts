@@ -15,6 +15,7 @@ import type {
   OscillatingBranch,
   SolutionResult,
 } from "../../../types/calc";
+import type { FeedMode } from "../../../types/feedMode";
 import { describeBranch as describeBranchText } from "../../../utils/branchDescription";
 import {
   buildEndfieldBlueprintPng,
@@ -23,7 +24,7 @@ import {
   downloadEndfieldBlueprintZip,
 } from "../../../utils/endfieldBlueprint";
 import { reportError } from "../../../utils/reportError";
-import { buildShareUrl, type ShareParams } from "../../../utils/shareParams";
+import { buildShareUrl, shareParamsForMode } from "../../../utils/shareParams";
 import type { DiagramTranslate } from "./diagramTypes";
 import { buildCompleteExportLabelBundle } from "./exportLabels";
 import { branchExportTokens, branchesPowerToken } from "./exportNaming";
@@ -41,6 +42,7 @@ export interface UseDiagramExportOptions {
   solution: SolutionResult | null;
   /** 当前输入参数（分享链接与完整图的参数区都用它） */
   params: CalcParams;
+  feedMode: FeedMode;
   /** 已归一化的震荡支路（null 已由调用方折成空数组） */
   oscillating: OscillatingBranch[];
   t: DiagramTranslate;
@@ -79,6 +81,7 @@ export interface DiagramExport {
 export function useDiagramExport({
   solution,
   params,
+  feedMode,
   oscillating,
   t,
   locale,
@@ -217,7 +220,7 @@ export function useDiagramExport({
     try {
       setPreparingCompleteImage(true);
       const powerToken = branchesPowerToken(oscillating);
-      const shareUrl = buildShareUrl(params as ShareParams);
+      const shareUrl = buildShareUrl(shareParamsForMode(params, feedMode));
       const { chartLabels, completeLabels } = buildCompleteExportLabelBundle({
         t,
         locale,
@@ -246,7 +249,16 @@ export function useDiagramExport({
     } finally {
       setPreparingCompleteImage(false);
     }
-  }, [locale, openImagePreview, oscillating, params, solution, t, showToast]);
+  }, [
+    feedMode,
+    locale,
+    openImagePreview,
+    oscillating,
+    params,
+    solution,
+    t,
+    showToast,
+  ]);
 
   const exportPoolBranch = useCallback(
     (row: PoolDiagramRow) => {
