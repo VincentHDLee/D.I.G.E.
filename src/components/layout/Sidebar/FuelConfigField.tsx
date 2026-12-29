@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useI18n } from "../../../i18n";
 import type { CalcParams } from "../../../types/calc";
+import type { FeedMode } from "../../../types/feedMode";
 import type { Fuel } from "../../../utils/constants";
 import {
   FUEL_OPTIONS_DISPLAY,
@@ -19,17 +20,20 @@ export interface FuelConfigFieldProps {
   params: CalcParams;
   onChange: (key: keyof CalcParams | string, value: unknown) => void;
   locale: string;
+  feedMode: FeedMode;
 }
 
 export default function FuelConfigField({
   params,
   onChange,
   locale,
+  feedMode,
 }: FuelConfigFieldProps) {
   const { t } = useI18n();
   const [customModalTarget, setCustomModalTarget] = useState<string | null>(
     null,
   );
+  const binaryMode = feedMode === "binary";
 
   const getFuelName = (fuel: { name?: Fuel["name"] } | undefined) =>
     fuel?.name?.[locale] || fuel?.name?.en || "";
@@ -131,67 +135,75 @@ export default function FuelConfigField({
         {renderFuelInfo(params.primaryFuelId)}
       </div>
 
-      <div className="space-y-2">
-        <label
-          id="secondary-fuel-label"
-          htmlFor="secondary-fuel-select"
-          className="text-sm text-endfield-text"
-        >
-          {t("secondaryFuelLabel")}
-        </label>
-        <Select
-          id="secondary-fuel-select"
-          value={params.secondaryFuelId}
-          options={secondaryOptions}
-          onChange={(opt) => handleFuelChange("secondaryFuelId", opt.value)}
-          renderOption={renderFuelOption}
-          ariaLabelledby="secondary-fuel-label"
-        />
-        {params.secondaryFuelId === "none" ? (
-          <p className="text-sm text-endfield-text/50">
-            {t("secondaryFuelHint")}
-          </p>
-        ) : (
-          renderFuelInfo(params.secondaryFuelId)
-        )}
-      </div>
+      {!binaryMode && (
+        <>
+          <div className="space-y-2">
+            <label
+              id="secondary-fuel-label"
+              htmlFor="secondary-fuel-select"
+              className="text-sm text-endfield-text"
+            >
+              {t("secondaryFuelLabel")}
+            </label>
+            <Select
+              id="secondary-fuel-select"
+              value={params.secondaryFuelId}
+              options={secondaryOptions}
+              onChange={(opt) => handleFuelChange("secondaryFuelId", opt.value)}
+              renderOption={renderFuelOption}
+              ariaLabelledby="secondary-fuel-label"
+            />
+            {params.secondaryFuelId === "none" ? (
+              <p className="text-sm text-endfield-text/50">
+                {t("secondaryFuelHint")}
+              </p>
+            ) : (
+              renderFuelInfo(params.secondaryFuelId)
+            )}
+          </div>
 
-      {params.secondaryFuelId && params.secondaryFuelId !== "none" ? (
-        <div className="space-y-2">
-          <label
-            id="multi-fuel-mode-label"
-            htmlFor="multi-fuel-mode-select"
-            className="text-sm text-endfield-text"
-          >
-            {t("multiFuelMode")}
-          </label>
-          <Select
-            id="multi-fuel-mode-select"
-            value={params.multiFuelMode ?? "auto"}
-            options={[
-              { value: "auto", label: t("multiFuelModeAuto") },
-              { value: "legacy", label: t("multiFuelModeLegacy") },
-              { value: "mixed", label: t("multiFuelModeMixed") },
-              { value: "primaryOnly", label: t("multiFuelModePrimaryOnly") },
-              {
-                value: "secondaryOnly",
-                label: t("multiFuelModeSecondaryOnly"),
-              },
-            ]}
-            onChange={(opt) => onChange("multiFuelMode", opt.value)}
-            ariaLabelledby="multi-fuel-mode-label"
-          />
-        </div>
-      ) : null}
+          {params.secondaryFuelId && params.secondaryFuelId !== "none" ? (
+            <div className="space-y-2">
+              <label
+                id="multi-fuel-mode-label"
+                htmlFor="multi-fuel-mode-select"
+                className="text-sm text-endfield-text"
+              >
+                {t("multiFuelMode")}
+              </label>
+              <Select
+                id="multi-fuel-mode-select"
+                value={params.multiFuelMode ?? "auto"}
+                options={[
+                  { value: "auto", label: t("multiFuelModeAuto") },
+                  { value: "legacy", label: t("multiFuelModeLegacy") },
+                  { value: "mixed", label: t("multiFuelModeMixed") },
+                  {
+                    value: "primaryOnly",
+                    label: t("multiFuelModePrimaryOnly"),
+                  },
+                  {
+                    value: "secondaryOnly",
+                    label: t("multiFuelModeSecondaryOnly"),
+                  },
+                ]}
+                onChange={(opt) => onChange("multiFuelMode", opt.value)}
+                ariaLabelledby="multi-fuel-mode-label"
+              />
+            </div>
+          ) : null}
+        </>
+      )}
 
       {(shouldShowWulingCrossRegionLimiterHint(
         params.primaryFuelId ?? "",
         params.factoryRegion,
       ) ||
-        shouldShowWulingCrossRegionLimiterHint(
-          params.secondaryFuelId ?? "",
-          params.factoryRegion,
-        )) && (
+        (!binaryMode &&
+          shouldShowWulingCrossRegionLimiterHint(
+            params.secondaryFuelId ?? "",
+            params.factoryRegion,
+          ))) && (
         <output className="p-2.5 bg-endfield-yellow/10 border border-endfield-yellow/40 text-xs text-endfield-yellow flex items-start gap-2">
           <Icon name="warning" className="!w-4 !h-4 shrink-0 mt-0.5" />
           <span>{t("crossRegionWulingLimiterHint")}</span>

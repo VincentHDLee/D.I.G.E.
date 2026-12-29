@@ -73,11 +73,26 @@ describe("BinaryStabilizer：均匀二进制稳流页面", () => {
     assert.ok(high.includes("储电可能耗尽"));
   });
 
-  it("不支持的燃料：给出原因而不显示位串", () => {
-    const html = render(params({ primaryFuelId: "valleyHigh" }));
+  it("未知燃料：给出原因而不显示位串", () => {
+    const html = render(params({ primaryFuelId: "none" }));
 
-    assert.ok(html.includes("只覆盖标准武陵中容"), "应说明支持范围");
-    assert.ok(!html.includes("000111000010"), "不应显示中容位串");
+    assert.ok(html.includes("不适用"), "应说明当前燃料不适用");
+    assert.ok(!html.includes("000111000010"), "不应显示中源位串");
+  });
+
+  it("谷地高容与源矿可显示各自档位，稀疏档位给出最近目标", () => {
+    const valley = render(
+      params({ targetPower: 255, primaryFuelId: "valleyHigh" }),
+    );
+    assert.ok(valley.includes("55 × 1 = 255 W"), "应显示 55 W 档位公式");
+    assert.ok(valley.includes("255 W"));
+    const ore = render(params({ targetPower: 205, primaryFuelId: "ore" }));
+    assert.ok(ore.includes("5 × 1 = 205 W"), "源矿应命中 5 W 档位");
+    const missed = render(
+      params({ targetPower: 5600, primaryFuelId: "valleyHigh" }),
+    );
+    assert.ok(missed.includes("5590"), "应提示下方最近档位");
+    assert.ok(missed.includes("5645"), "应提示上方最近档位");
   });
 
   it("目标不是 5 W 步长：给出最近可构造目标", () => {

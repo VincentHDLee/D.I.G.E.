@@ -192,6 +192,7 @@ export default function Sidebar({
             params={params}
             onChange={handleChange}
             locale={locale}
+            feedMode={feedMode}
           />
 
           <div className="w-full shrink-0 border-t border-endfield-gray-light/90" />

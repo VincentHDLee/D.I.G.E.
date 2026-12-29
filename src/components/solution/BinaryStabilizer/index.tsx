@@ -11,8 +11,8 @@ import { useI18n } from "../../../i18n";
 import type { CalcParams } from "../../../types/calc";
 import {
   CONSTANTS,
-  FUELS,
   INPUT_SOURCES,
+  resolveFuel,
   SECONDARY_FUEL_OPTIONS,
 } from "../../../utils/constants";
 import {
@@ -86,6 +86,12 @@ function UnavailableMessage({ result }: { result: UniformBinaryResult }) {
         targets: result.nearestTargets?.join(" / ") ?? "—",
       });
       break;
+    case "not-constructible":
+      message = t("binaryErrConstructible", {
+        step: result.targetStep ?? 5,
+        targets: result.nearestTargets?.join(" / ") ?? "—",
+      });
+      break;
     case "out-of-range":
       if (result.bits == null || result.maxTargetPower == null) {
         message = t("binaryErrInvalid");
@@ -113,7 +119,7 @@ export default function BinaryStabilizer({ params }: BinaryStabilizerProps) {
   const [diagramView, setDiagramView] = useState<"simple" | "blueprint">(
     "simple",
   );
-  const fuel = FUELS[params.primaryFuelId];
+  const fuel = resolveFuel(params.primaryFuelId, params.fuelOverrides);
   const fuelName =
     fuel?.name?.[locale] ||
     fuel?.name?.en ||
@@ -198,8 +204,8 @@ export default function BinaryStabilizer({ params }: BinaryStabilizerProps) {
               <div className="mt-4 border-t border-endfield-gray-light/70 pt-3 space-y-1 text-[11px] sm:text-xs text-endfield-text/70">
                 <div>
                   <code className="font-mono text-endfield-text-light">
-                    {result.basePower} + 5 × {result.x} = {result.averagePower}{" "}
-                    W
+                    {result.basePower} + {result.targetStep} ×{" "}
+                    {result.targetStepIndex} = {result.averagePower} W
                   </code>
                 </div>
                 <div>
@@ -343,9 +349,11 @@ export default function BinaryStabilizer({ params }: BinaryStabilizerProps) {
             </section>
 
             <section className="text-[11px] text-endfield-text/60 space-y-1">
-              <div>
-                {t("binarySourceMin")}：{result.sourceMinPower} W
-              </div>
+              {result.sourceMinPower != null ? (
+                <div>
+                  {t("binarySourceMin")}：{result.sourceMinPower} W
+                </div>
+              ) : null}
               <div>
                 {t("binaryProjectMin")}：{result.projectMinPower} W
               </div>

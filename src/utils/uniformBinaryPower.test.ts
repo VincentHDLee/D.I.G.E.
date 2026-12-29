@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   evaluateUniformBinary,
+  type UniformBinaryInput,
   type UniformBinaryPlan,
   type UniformBinaryResult,
 } from "./uniformBinaryPower";
@@ -181,26 +182,132 @@ describe("evaluateUniformBinary：不可构造原因", () => {
     }
   });
 
-  it("只覆盖标准武陵中容/高容；其它燃料、改过的燃料数值不支持", () => {
+  it("所有标准燃料都受支持，并给出各自的档位步进", () => {
+    const ore = ok(evaluateUniformBinary({ targetPower: 205, fuelId: "ore" }));
+    assert.equal(ore.bits, 6);
+    assert.equal(ore.targetStep, 5);
+    assert.equal(ore.x, 5);
+    assert.equal(ore.netPower, 5);
+    const valleyLow = ok(
+      evaluateUniformBinary({ targetPower: 255, fuelId: "valleyLow" }),
+    );
+    assert.equal(valleyLow.bits, 7);
+    assert.equal(valleyLow.targetStep, 55);
+    assert.equal(valleyLow.x, 5);
+    assert.equal(valleyLow.averagePower, 255);
+    const valleyMid = ok(
+      evaluateUniformBinary({ targetPower: 305, fuelId: "valleyMid" }),
+    );
+    assert.equal(valleyMid.bits, 7);
+    assert.equal(valleyMid.targetStep, 105);
+    assert.equal(valleyMid.x, 5);
+    const valleyHigh = ok(
+      evaluateUniformBinary({ targetPower: 255, fuelId: "valleyHigh" }),
+    );
+    assert.equal(valleyHigh.bits, 7);
+    assert.equal(valleyHigh.targetStep, 55);
+    assert.equal(valleyHigh.x, 1);
+    const wulingLow = ok(
+      evaluateUniformBinary({ targetPower: 205, fuelId: "wulingLow" }),
+    );
+    assert.equal(wulingLow.bits, 11);
+    assert.equal(wulingLow.targetStep, 5);
+    assert.equal(wulingLow.x, 1);
+    assert.equal(wulingLow.sourceMinPower, null);
+  });
+
+  it("标准燃料上限与源矿/谷地稀疏档位按实际枚举处理", () => {
+    const oreMax = ok(
+      evaluateUniformBinary({ targetPower: 260, fuelId: "ore" }),
+    );
+    assert.equal(oreMax.bits, 6);
+    assert.equal(oreMax.x, 60);
     assert.equal(
       (
         evaluateUniformBinary({
-          targetPower: 5600,
-          fuelId: "valleyHigh",
-        }) as { reason: string }
+          targetPower: 265,
+          fuelId: "ore",
+        }) as { reason: string; maxTargetPower?: number }
       ).reason,
-      "unsupported-fuel",
+      "out-of-range",
     );
-    assert.equal(
-      (
-        evaluateUniformBinary({
-          targetPower: 5600,
-          fuelId: "wulingMid",
-          fuelOverrides: { wulingMid: { power: 3300 } },
-        }) as { reason: string }
-      ).reason,
-      "unsupported-fuel",
+    const valleyLowMax = ok(
+      evaluateUniformBinary({ targetPower: 1575, fuelId: "valleyLow" }),
     );
+    assert.equal(valleyLowMax.x, 125);
+    const missed = evaluateUniformBinary({
+      targetPower: 260,
+      fuelId: "valleyLow",
+    });
+    assert.equal(missed.status, "unavailable");
+    if (missed.status === "unavailable") {
+      assert.equal(missed.reason, "not-constructible");
+      assert.equal(missed.targetStep, 55);
+      assert.deepEqual(missed.nearestTargets, [255, 310]);
+    }
+    const valleyHighMissed = evaluateUniformBinary({
+      targetPower: 5600,
+      fuelId: "valleyHigh",
+    });
+    assert.equal(valleyHighMissed.status, "unavailable");
+    if (valleyHighMissed.status === "unavailable") {
+      assert.equal(valleyHighMissed.reason, "not-constructible");
+      assert.deepEqual(valleyHighMissed.nearestTargets, [5590, 5645]);
+    }
+    const valleyHighMax = ok(
+      evaluateUniformBinary({ targetPower: 7185, fuelId: "valleyHigh" }),
+    );
+    assert.equal(valleyHighMax.x, 127);
+    const lowMax = ok(
+      evaluateUniformBinary({ targetPower: 10435, fuelId: "wulingLow" }),
+    );
+    assert.equal(lowMax.x, 2047);
+  });
+
+  it("自定义燃料按实际整数功率/燃烧时长计算，并支持非 2 秒整倍燃烧时长", () => {
+    const defaultCustom = ok(
+      evaluateUniformBinary({
+        targetPower: 355,
+        fuelId: "customPrimary",
+      }),
+    );
+    assert.equal(defaultCustom.bits, 5);
+    assert.equal(defaultCustom.targetStep, 5);
+    assert.equal(defaultCustom.x, 31);
+    const oddBurn = ok(
+      evaluateUniformBinary({
+        targetPower: 255,
+        fuelId: "customPrimary",
+        fuelOverrides: { customPrimary: { power: 100, burnTime: 11 } },
+      }),
+    );
+    assert.equal(oddBurn.bits, 4);
+    assert.equal(oddBurn.targetStep, 55);
+    assert.equal(oddBurn.averagePower, 255);
+    assert.ok(oddBurn.cycle.worstSwingJ > 0);
+  });
+
+  it("未知燃料与改过的标准燃料数值仍不支持", () => {
+    const cases: UniformBinaryInput[] = [
+      { targetPower: 5600, fuelId: "none" },
+      { targetPower: 5600, fuelId: "constructor" },
+      {
+        targetPower: 5600,
+        fuelId: "wulingMid",
+        fuelOverrides: { wulingMid: { power: 3300 } },
+      },
+      {
+        targetPower: 5600,
+        fuelId: "customPrimary",
+        fuelOverrides: { customPrimary: { power: 100.5 } },
+      },
+    ];
+    for (const input of cases) {
+      assert.equal(
+        (evaluateUniformBinary(input) as { reason: string }).reason,
+        "unsupported-fuel",
+      );
+    }
   });
 
   it("封装机 0.1 个/秒不适用", () => {

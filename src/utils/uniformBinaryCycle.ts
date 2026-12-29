@@ -27,7 +27,12 @@ export function measureUniformBinaryCycle(
   fuel: { power: number; burnTime: number },
 ): UniformBinaryCycle {
   const interval = CONSTANTS.BELT_INTERVAL;
-  const burnSlots = fuel.burnTime / interval;
+  const burnTime = fuel.burnTime;
+  // 标准燃料的燃烧时长是 2 s 格位的整数倍；自定义燃料可能不是。
+  // 用 2 s 与燃烧时长的最大公约数做细分时间步，保证事件与熄火都落在 tick 边界。
+  const tick = gcd(interval, burnTime);
+  const slotTicks = interval / tick;
+  const burnTicks = burnTime / tick;
   const modulus = 3 * 2 ** bits;
   const common = gcd(x, modulus);
   const step = x / common;
@@ -38,11 +43,12 @@ export function measureUniformBinaryCycle(
   const groups = size / phaseCount;
   const slots = 25 * groups;
   const cellsPerPeriod = (24 * step) / phaseCount;
-  const netW = (cellsPerPeriod * fuel.power * burnSlots) / slots;
-  const history = new Uint8Array(burnSlots);
+  const netW = (cellsPerPeriod * fuel.power * burnTime) / (slots * interval);
+  const history = new Uint8Array(burnTicks);
   let bestSwingJ = Infinity;
   let worstSwingJ = 0;
   let peakBurning = 0;
+  const totalTicks = slots * slotTicks + burnTicks;
   for (let phase = 0; phase < phaseCount; phase++) {
     let accumulator = phase;
     let burning = 0;
@@ -51,17 +57,21 @@ export function measureUniformBinaryCycle(
     let high = 0;
     history.fill(0);
     // 先填满一个燃烧窗口，再积分整周期，包含上一周期延续的燃烧。
-    // 每个事件恰好落在格位边界，格内斜率恒定，极值一定在边界。
-    for (let i = 0; i < slots + burnSlots; i++) {
-      if (i % 25 !== 24) accumulator += step;
-      const lit = accumulator >= size ? 1 : 0;
-      if (lit) accumulator -= size;
-      const head = i % burnSlots;
+    // 每个事件恰好落在 tick 边界，tick 内斜率恒定，极值一定在边界。
+    for (let t = 0; t < totalTicks; t++) {
+      let lit = 0;
+      if (t % slotTicks === 0) {
+        const slot = t / slotTicks;
+        if (slot % 25 !== 24) accumulator += step;
+        lit = accumulator >= size ? 1 : 0;
+        if (lit) accumulator -= size;
+      }
+      const head = t % burnTicks;
       burning += lit - history[head];
       history[head] = lit;
-      if (i < burnSlots) continue;
+      if (t < burnTicks) continue;
       peakBurning = Math.max(peakBurning, burning);
-      energy += interval * (burning * fuel.power - netW);
+      energy += tick * (burning * fuel.power - netW);
       low = Math.min(low, energy);
       high = Math.max(high, energy);
     }
